@@ -46,6 +46,7 @@ public static class TenantClientExtensions
         services.AddSingleton<ContactImportService>();
         services.AddSingleton<ParcelService>();
         services.AddSingleton<ParcelPhotoService>();
+        services.AddSingleton<DocumentService>();
         services.AddSingleton<LeadService>();
         services.AddSingleton<InteractionService>();
         services.AddSingleton<CommissionService>();

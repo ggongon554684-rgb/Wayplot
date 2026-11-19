@@ -1,4 +1,5 @@
 using WayPlot.domain.Common;
+using WayPlot.domain.Contracts;
 using WayPlot.domain.Entities;
 using WayPlot.domain.Interfaces;
 
@@ -19,6 +20,9 @@ public sealed class TenantAccessPolicy(ICurrentUser user)
     public bool CanReadParcels =>
         (user.Role is Roles.Agent or Roles.TenantAdmin)
         || user.Role == Roles.BranchManager && user.BranchId is not null;
+    public bool CanShowDocuments => user.Role is Roles.Agent or Roles.TenantAdmin or Roles.BranchManager;
+    public bool CanRemoveDocuments => user.Role == Roles.TenantAdmin && user.UserId is not null;
+    public bool IsBranchManager => user.Role == Roles.BranchManager;
 
     public string MutationUnavailableReason => user.Role switch
     {
@@ -134,6 +138,15 @@ public sealed class TenantAccessPolicy(ICurrentUser user)
                 return RuleResult.Fail("Cannot view parcel photos: this parcel is outside your branch.");
         }
 
+        return RuleResult.Success();
+    }
+
+    public RuleResult CanReadDealDocuments(DealDocumentAccess deal, TenantDataScope scope)
+    {
+        if (scope.Kind == TenantDataScopeKind.Agent && deal.AgentStaffId != scope.StaffId)
+            return RuleResult.Fail("Cannot view deal documents: the deal was not found.");
+        if (scope.Kind == TenantDataScopeKind.Branch && deal.BranchId != scope.BranchId)
+            return RuleResult.Fail("Cannot view deal documents: the deal was not found.");
         return RuleResult.Success();
     }
 

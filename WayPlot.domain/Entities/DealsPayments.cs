@@ -85,6 +85,14 @@ public class Document : BaseEntity
     public Guid? UploadedByStaffId { get; set; }
 }
 
+public class DocumentData : BaseEntity
+{
+    public Guid DocumentId { get; set; }
+    public string ContentType { get; set; } = string.Empty;
+    public int SizeBytes { get; set; }
+    public byte[] Content { get; set; } = [];
+}
+
 public class LandownerPayout : BaseEntity
 {
     public Guid DealId { get; set; }

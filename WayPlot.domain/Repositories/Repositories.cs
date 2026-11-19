@@ -41,6 +41,19 @@ public interface IParcelPhotoRepository
     Task<int> DeleteDataAsync(Guid photoId, CancellationToken cancellationToken = default);
 }
 
+public interface IDocumentRepository
+{
+    Task<int> CountForDealAsync(Guid dealId);
+    Task<int> CountForParcelAsync(Guid parcelId);
+    Task<IReadOnlyList<DocumentListItem>> ListForDealAsync(Guid dealId);
+    Task<IReadOnlyList<DocumentListItem>> ListForParcelAsync(Guid parcelId);
+    Task<Document?> GetAsync(Guid documentId);
+    Task<DocumentData?> GetDataAsync(Guid documentId);
+    void Add(Document document);
+    void AddData(DocumentData data);
+    void Remove(Document document);
+}
+
 public interface IContactRepository
 {
     Task<Contact?> GetAsync(Guid id, TenantDataScope? scope = null);
@@ -147,6 +160,8 @@ public interface IDealRepository
 {
     /// <summary>The tracked deal with its lead, contact, parcel and payments loaded.</summary>
     Task<Deal?> GetAsync(Guid id);
+    Task<DealDocumentAccess?> GetDocumentAccessAsync(Guid id);
+    Task<Deal?> GetForDocumentMutationAsync(Guid id);
     /// <summary>Deals for the deal-management screen, without tracking.</summary>
     Task<IReadOnlyList<Deal>> ListAsync(Guid? agentStaffId, Guid? branchId);
     /// <summary>Confirmed FullyPaid deals without any commission rows, for idempotent backfill.</summary>

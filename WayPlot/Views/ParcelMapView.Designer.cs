@@ -37,6 +37,7 @@ partial class ParcelMapView
     private FlowLayoutPanel photoActions = null!;
     private Button btnAddPhotos = null!;
     private Button btnRemovePhoto = null!;
+    private Button btnDocuments = null!;
     private FlowLayoutPanel flowPhotos = null!;
     private FlowLayoutPanel photoStatusLayout = null!;
     private Label lblPhotoStatus = null!;
@@ -92,6 +93,7 @@ partial class ParcelMapView
         photoActions = new FlowLayoutPanel();
         btnAddPhotos = new Button();
         btnRemovePhoto = new Button();
+        btnDocuments = new Button();
         flowPhotos = new FlowLayoutPanel();
         photoStatusLayout = new FlowLayoutPanel();
         lblPhotoStatus = new Label();
@@ -339,6 +341,7 @@ partial class ParcelMapView
         photoActions.AutoSize = true;
         photoActions.Controls.Add(btnRemovePhoto);
         photoActions.Controls.Add(btnAddPhotos);
+        photoActions.Controls.Add(btnDocuments);
         photoActions.FlowDirection = FlowDirection.RightToLeft;
         photoActions.Margin = new Padding(0);
         photoActions.Name = "photoActions";
@@ -353,6 +356,11 @@ partial class ParcelMapView
         btnRemovePhoto.Name = "btnRemovePhoto";
         btnRemovePhoto.Text = "Remove";
         btnRemovePhoto.UseVisualStyleBackColor = false;
+        btnDocuments.AutoSize = true;
+        btnDocuments.Margin = new Padding(4, 0, 0, 0);
+        btnDocuments.Name = "btnDocuments";
+        btnDocuments.Text = "Documents...";
+        btnDocuments.UseVisualStyleBackColor = false;
         flowPhotos.AutoScroll = true;
         flowPhotos.Dock = DockStyle.Fill;
         flowPhotos.FlowDirection = FlowDirection.LeftToRight;

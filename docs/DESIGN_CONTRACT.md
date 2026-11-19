@@ -140,3 +140,11 @@ Code walk: `DealScheduleBuilder` emits reservation, down payment, and one full-p
 - Amounts must be positive with at most two decimal places. References are trimmed, required, and limited to 100 characters; a second payout for the same deal with the same reference (case-insensitive) and amount is refused.
 - `PaidAtUtc` is the request's local date converted to UTC and cannot be in the future. Payouts are append-only in this run: there is no edit or delete path. Deal cancellation or default does not change landowner payouts.
 - Each recorded payout raises the existing `PayoutChanged` event with `PayoutKind.LandownerPayout`.
+
+## Documents
+
+- `DocumentService.ListForDealAsync(Guid)` and `ListForParcelAsync(Guid)` return metadata only, newest first. `OpenAsync(Guid)` returns content only after the caller passes the target's read-scope check.
+- `AddForDealAsync(AddDealDocumentRequest)` allows Tenant Admins and Agents on their own deals; `AddForParcelAsync(AddParcelDocumentRequest)` allows Tenant Admins and Agents assigned to the parcel. Branch Managers have Tier C, branch-scoped read-only access; Super Admin is refused. `RemoveAsync(Guid)` is Tenant Admin only.
+- Each document targets exactly one deal or parcel. Deal types are Contract, DeedOfSale, BuyerId and Receipt; parcel types are Title and TaxDeclaration. PDF, JPG and PNG signatures must match the extension; files are limited to 5 MB and 20 documents per target. Display names are cleaned and capped at 150 characters.
+- Any deal status allows attachment when the caller can access the deal. Bytes are stored in the one-to-one `DocumentData` row; `Document.StoragePath` remains a database locator (`db:<document id>`), never a filesystem path. `UploadedByStaffId` is the current staff ID. Adds re-count within a transaction and touch the target's Version token; removal uses the Document Version token and soft delete.
+- Open writes a GUID-named temporary file under the WayPlot user-temp folder. The app clears these files at startup and sign-out. No existing domain event fits document changes, so document operations raise none.

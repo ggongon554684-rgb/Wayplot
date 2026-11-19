@@ -23,6 +23,7 @@ public partial class DealsView : UserControl, IDealsView
         btnDefaultDeal.Click += (_, _) => AsyncUiEvent.Run(this, DefaultDealAsync, "Could not default the deal. Try again.");
         btnRecordPayment.Click += (_, _) => AsyncUiEvent.Run(this, RecordPaymentAsync, "Could not record the payment. Try again.");
         btnLandownerPayouts.Click += (_, _) => AsyncUiEvent.Run(this, OpenLandownerPayoutsAsync, "Could not load landowner payouts. Try again.");
+        btnDocuments.Click += (_, _) => AsyncUiEvent.Run(this, OpenDocumentsAsync, "Could not load deal documents. Try again.");
         btnConfirmPayment.Click += (_, _) => AsyncUiEvent.Run(this, ConfirmPaymentAsync, "Could not confirm the payment. Try again.");
         btnReturnPayment.Click += (_, _) => AsyncUiEvent.Run(this, ReturnPaymentAsync, "Could not return the payment. Try again.");
         listDeals.SelectedIndexChanged += (_, _) => AsyncUiEvent.Run(this, DealSelectionChangedAsync, "Could not load the deal. Try again.");
@@ -43,6 +44,10 @@ public partial class DealsView : UserControl, IDealsView
             UpdateActionButtons();
         }
     }
+
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Func<DocumentsDialog>? DocumentsDialogFactory { get; set; }
 
     protected override async void OnLoad(EventArgs e)
     {
@@ -95,7 +100,8 @@ public partial class DealsView : UserControl, IDealsView
             new(btnRecordPayment, true, true, null, true),
             new(btnConfirmPayment, true, true, null, false),
             new(btnReturnPayment, true, true, null, false),
-            new(btnLandownerPayouts, false, false, null, true)
+            new(btnLandownerPayouts, false, false, null, true),
+            new(btnDocuments, false, false, null, false)
         ], actionToolTip);
     }
 
@@ -246,6 +252,25 @@ public partial class DealsView : UserControl, IDealsView
             dialog.ShowDialog(FindForm());
     }
 
+    private async Task OpenDocumentsAsync()
+    {
+        var presenter = _presenter;
+        if (presenter is null || SelectedDeal is not { } deal)
+            return;
+
+        using var dialog = DocumentsDialogFactory?.Invoke() ?? new DocumentsDialog();
+        dialog.Target = DocumentTargetKind.Deal;
+        dialog.LoadHandler = () => presenter.ListDocumentsForDealAsync(deal.Id);
+        dialog.AddHandler = (type, fileName, bytes) =>
+            presenter.AddDocumentForDealAsync(new AddDealDocumentRequest(deal.Id, type, fileName, bytes));
+        dialog.OpenHandler = presenter.OpenDocumentAsync;
+        dialog.RemoveHandler = presenter.RemoveDocumentAsync;
+        dialog.SetAccess(canAdd: true, addUnavailableReason: null, canRemove: true);
+        await dialog.LoadAsync();
+        if (!IsDisposed)
+            dialog.ShowDialog(FindForm());
+    }
+
     private async Task ConfirmPaymentAsync()
     {
         if (_presenter is null || SelectedPaymentId is not { } paymentId || SelectedDealId is not { } dealId)
@@ -365,7 +390,7 @@ public partial class DealsView : UserControl, IDealsView
         var actions = _presenter?.GetActionStates(SelectedDeal, SelectedPayment)
             ?? new DealActionStates(
                 unavailable, unavailable, unavailable, unavailable,
-                unavailable, unavailable, unavailable, unavailable, unavailable);
+                unavailable, unavailable, unavailable, unavailable, unavailable, unavailable);
 
         ButtonStyle.ApplyAvailability(
         [
@@ -377,7 +402,8 @@ public partial class DealsView : UserControl, IDealsView
             new(btnRecordPayment, actions.RecordPayment.Visible, actions.RecordPayment.Enabled, actions.RecordPayment.DisabledReason, true),
             new(btnConfirmPayment, actions.ConfirmPayment.Visible, actions.ConfirmPayment.Enabled, actions.ConfirmPayment.DisabledReason, false),
             new(btnReturnPayment, actions.ReturnPayment.Visible, actions.ReturnPayment.Enabled, actions.ReturnPayment.DisabledReason, false),
-            new(btnLandownerPayouts, actions.LandownerPayouts.Visible, actions.LandownerPayouts.Enabled, actions.LandownerPayouts.DisabledReason, true)
+            new(btnLandownerPayouts, actions.LandownerPayouts.Visible, actions.LandownerPayouts.Enabled, actions.LandownerPayouts.DisabledReason, true),
+            new(btnDocuments, actions.Documents.Visible, actions.Documents.Enabled, actions.Documents.DisabledReason, false)
         ], actionToolTip);
     }
 

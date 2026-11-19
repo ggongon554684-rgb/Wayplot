@@ -22,6 +22,7 @@ internal sealed class TenantUnitOfWork : ITenantUnitOfWork
         Owners = new OwnerRepository(db);
         Parcels = new ParcelRepository(db);
         ParcelPhotos = new ParcelPhotoRepository(db);
+        Documents = new DocumentRepository(db);
         Contacts = new ContactRepository(db);
         Staff = new StaffRepository(db);
         Branches = new BranchRepository(db);
@@ -40,6 +41,7 @@ internal sealed class TenantUnitOfWork : ITenantUnitOfWork
     public IOwnerRepository Owners { get; }
     public IParcelRepository Parcels { get; }
     public IParcelPhotoRepository ParcelPhotos { get; }
+    public IDocumentRepository Documents { get; }
     public IContactRepository Contacts { get; }
     public IStaffRepository Staff { get; }
     public IBranchRepository Branches { get; }
@@ -67,6 +69,10 @@ internal sealed class TenantUnitOfWork : ITenantUnitOfWork
         catch (DbUpdateConcurrencyException ex) when (ex.Entries.Any(entry => entry.Entity is Parcel or ParcelPhoto))
         {
             throw new ParcelConcurrencyConflictException(ex);
+        }
+        catch (DbUpdateConcurrencyException ex) when (ex.Entries.Any(entry => entry.Entity is Document))
+        {
+            throw new DocumentConcurrencyConflictException(ex);
         }
         catch (DbUpdateConcurrencyException ex) when (ex.Entries.Any(entry =>
             entry.Entity is Deal or Payment or Commission or ReferralBonus or Contact or Lead))

@@ -29,6 +29,8 @@ public partial class DealCardControl : UserControl
         }
     }
 
+    public void RefreshActions() => Render();
+
     [Browsable(false)]
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Func<Guid, Task<IReadOnlyList<DealPaymentDto>>>? LoadPayments { get; set; }
@@ -53,6 +55,9 @@ public partial class DealCardControl : UserControl
     [Browsable(false)]
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Action<DealSummaryDto>? DefaultRequested { get; set; }
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Func<DealSummaryDto, Task>? DocumentsRequested { get; set; }
     [Browsable(false)]
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Action<DealPaymentDto>? ConfirmPaymentRequested { get; set; }
@@ -141,6 +146,8 @@ public partial class DealCardControl : UserControl
         if (DefaultRequested is not null && !_deal.IsPendingConfirmation
             && _deal.Status is DealStatus.Current or DealStatus.Overdue)
             AddAction("Default", () => DefaultRequested(_deal));
+        if (DocumentsRequested is not null)
+            AddAsyncAction("Documents", () => DocumentsRequested(_deal));
 
         btnPayments.Text = paymentsExpanded ? "Hide payments" : "Payments";
         paymentsPanel.Visible = paymentsExpanded;
@@ -155,6 +162,14 @@ public partial class DealCardControl : UserControl
         var button = new Button { Text = text, AutoSize = true, Margin = new Padding(4, 0, 4, 0) };
         ButtonStyle.Apply(button, false);
         button.Click += (_, _) => action();
+        actions.Controls.Add(button);
+    }
+
+    private void AddAsyncAction(string text, Func<Task> action)
+    {
+        var button = new Button { Text = text, AutoSize = true, Margin = new Padding(4, 0, 4, 0) };
+        ButtonStyle.Apply(button, false);
+        button.Click += (_, _) => AsyncUiEvent.Run(this, action, "Could not open documents. Try again.");
         actions.Controls.Add(button);
     }
 

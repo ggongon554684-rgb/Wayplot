@@ -86,6 +86,10 @@ public partial class ContactsView : UserControl, IContactsView
         }
     }
 
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Func<DocumentsDialog>? DocumentsDialogFactory { get; set; }
+
     protected override async void OnLoad(EventArgs e)
     {
         try
@@ -480,6 +484,9 @@ public partial class ContactsView : UserControl, IContactsView
     {
         if (_presenter is null) return;
         var deal = card.Deal;
+        if (_presenter.CanShowDealDocuments)
+            card.DocumentsRequested = summary => OpenDealDocumentsAsync(summary);
+
         if (deal.IsPendingConfirmation)
         {
             if (_presenter.IsAdmin)
@@ -508,6 +515,29 @@ public partial class ContactsView : UserControl, IContactsView
             card.ConfirmPaymentRequested = async payment => await ConfirmPaymentAsync(payment);
             card.ReturnPaymentRequested = async payment => await ReturnPaymentAsync(payment);
         }
+        card.RefreshActions();
+    }
+
+    private async Task OpenDealDocumentsAsync(DealSummaryDto deal)
+    {
+        var presenter = _presenter;
+        if (presenter is null)
+            return;
+
+        using var dialog = DocumentsDialogFactory?.Invoke() ?? new DocumentsDialog();
+        dialog.Target = DocumentTargetKind.Deal;
+        dialog.LoadHandler = () => presenter.ListDocumentsForDealAsync(deal.DealId);
+        dialog.AddHandler = (type, fileName, bytes) =>
+            presenter.AddDocumentForDealAsync(new AddDealDocumentRequest(deal.DealId, type, fileName, bytes));
+        dialog.OpenHandler = presenter.OpenDocumentAsync;
+        dialog.RemoveHandler = presenter.RemoveDocumentAsync;
+        dialog.SetAccess(
+            presenter.CanAttachDealDocuments,
+            presenter.DealDocumentAddUnavailableReason,
+            presenter.IsAdmin);
+        await dialog.LoadAsync();
+        if (!IsDisposed)
+            dialog.ShowDialog(FindForm());
     }
 
     private async Task RecordPaymentAsync(DealSummaryDto summary)

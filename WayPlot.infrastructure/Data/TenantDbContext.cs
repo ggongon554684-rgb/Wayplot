@@ -41,6 +41,7 @@ public class TenantDbContext : DbContext
     public DbSet<Commission> Commissions => Set<Commission>();
     public DbSet<ReferralBonus> ReferralBonuses => Set<ReferralBonus>();
     public DbSet<Document> Documents => Set<Document>();
+    public DbSet<DocumentData> DocumentData => Set<DocumentData>();
     public DbSet<LandownerPayout> LandownerPayouts => Set<LandownerPayout>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder c)
@@ -68,7 +69,8 @@ public class TenantDbContext : DbContext
         // Soft-delete filter and the Version concurrency token on every syncable table.
         Base<Staff>(b); Base<Branch>(b); Base<Setting>(b); Base<Owner>(b); Base<Parcel>(b); Base<ParcelPhoto>(b); Base<ParcelPhotoData>(b);
         Base<Contact>(b); Base<DuplicateInquiry>(b); Base<Lead>(b); Base<Interaction>(b); Base<StageHistory>(b); Base<Deal>(b);
-        Base<Payment>(b); Base<Commission>(b); Base<ReferralBonus>(b); Base<Document>(b); Base<LandownerPayout>(b);
+        Base<Payment>(b); Base<Commission>(b); Base<ReferralBonus>(b); Base<Document>(b); Base<DocumentData>(b);
+        Base<LandownerPayout>(b);
 
         b.Entity<Staff>(e =>
         {
@@ -176,7 +178,26 @@ public class TenantDbContext : DbContext
             e.HasOne<Staff>().WithMany().HasForeignKey(bonus => bonus.ReferrerStaffId).OnDelete(DeleteBehavior.Restrict));
 
         b.Entity<Document>(e =>
-            e.HasOne<Staff>().WithMany().HasForeignKey(document => document.UploadedByStaffId).OnDelete(DeleteBehavior.Restrict));
+        {
+            e.ToTable(table => table.HasCheckConstraint(
+                "CK_Documents_ExactlyOneTarget",
+                "([DealId] IS NOT NULL AND [ParcelId] IS NULL) OR ([DealId] IS NULL AND [ParcelId] IS NOT NULL)"));
+            e.HasOne(document => document.Deal).WithMany().HasForeignKey(document => document.DealId)
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(document => document.Parcel).WithMany().HasForeignKey(document => document.ParcelId)
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Staff>().WithMany().HasForeignKey(document => document.UploadedByStaffId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<DocumentData>(e =>
+        {
+            e.Property(data => data.ContentType).HasMaxLength(100).IsRequired();
+            e.Property(data => data.Content).IsRequired();
+            e.HasIndex(data => data.DocumentId).IsUnique();
+            e.HasOne<Document>().WithOne().HasForeignKey<DocumentData>(data => data.DocumentId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
 
         b.Entity<LandownerPayout>(e =>
         {

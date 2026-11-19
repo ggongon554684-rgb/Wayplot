@@ -33,6 +33,7 @@ public sealed class ParcelMapPresenter(
     ContactService contacts,
     InteractionService interactions,
     ParcelPhotoService photos,
+    DocumentService documents,
     TenantAccessPolicy access)
 {
     private readonly Dictionary<Guid, ParcelDto> _byId = [];
@@ -52,6 +53,27 @@ public sealed class ParcelMapPresenter(
     public RuleResult PlotPermission => access.CanPlotParcel();
     public bool CanPlotParcel => PlotPermission.Ok;
     public bool CanShowPhotoActions => access.CanMutateData;
+    public bool CanShowDocumentActions => access.CanShowDocuments;
+    public bool CanRemoveDocuments => access.CanRemoveDocuments;
+
+    public RuleResult GetDocumentAddPermission(Guid? parcelId)
+    {
+        if (parcelId is null || !_byId.TryGetValue(parcelId.Value, out var parcel))
+            return RuleResult.Fail("Select a parcel first.");
+        return access.CanEditParcel(parcel.AssignedStaffId);
+    }
+
+    public Task<ServiceResult<IReadOnlyList<DocumentListItem>>> ListDocumentsForParcelAsync(Guid parcelId) =>
+        documents.ListForParcelAsync(parcelId);
+
+    public Task<ServiceResult<DocumentListItem>> AddDocumentForParcelAsync(AddParcelDocumentRequest request) =>
+        documents.AddForParcelAsync(request);
+
+    public Task<ServiceResult<DocumentContent>> OpenDocumentAsync(Guid documentId) =>
+        documents.OpenAsync(documentId);
+
+    public Task<ServiceResult<bool>> RemoveDocumentAsync(Guid documentId) =>
+        documents.RemoveAsync(documentId);
 
     public RuleResult GetPhotoMutationPermission(Guid? parcelId)
     {

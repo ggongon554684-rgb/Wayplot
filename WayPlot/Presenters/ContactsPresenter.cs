@@ -23,6 +23,7 @@ public sealed class ContactsPresenter(
     ParcelService parcels,
     StaffService staff,
     DealService deals,
+    DocumentService documents,
     ICurrentUser user,
     TenantAccessPolicy access)
 {
@@ -34,6 +35,11 @@ public sealed class ContactsPresenter(
     public string CaptureUnavailableReason => access.MutationUnavailableReason;
     public bool IsAdmin => user.Role == Roles.TenantAdmin;
     public bool IsAgent => user.Role == Roles.Agent;
+    public bool CanShowDealDocuments => access.IsAgent || access.IsBranchManager;
+    public bool CanAttachDealDocuments => access.IsAgent && access.CanMutateData;
+    public string DealDocumentAddUnavailableReason => access.IsBranchManager
+        ? "Branch Managers can view deal documents only."
+        : "Only Agents and Tenant Admins can add deal documents.";
     public bool CanAddOrSwitchLeads => access.CanMutateData;
     public string LeadMutationUnavailableReason => access.MutationUnavailableReason;
 
@@ -94,6 +100,46 @@ public sealed class ContactsPresenter(
 
     public async Task<ServiceResult<IReadOnlyList<DealSummaryDto>>> GetDealSummariesAsync(Guid contactId) =>
         await deals.GetDealSummariesForContactAsync(contactId);
+
+    public async Task<ServiceResult<IReadOnlyList<DocumentListItem>>> ListDocumentsForDealAsync(Guid dealId)
+    {
+        try { return await documents.ListForDealAsync(dealId); }
+        catch (Exception)
+        {
+            return ServiceResult<IReadOnlyList<DocumentListItem>>.Fail(
+                "Could not load deal documents. Reload and try again.");
+        }
+    }
+
+    public async Task<ServiceResult<DocumentListItem>> AddDocumentForDealAsync(AddDealDocumentRequest request)
+    {
+        try { return await documents.AddForDealAsync(request); }
+        catch (Exception)
+        {
+            return ServiceResult<DocumentListItem>.Fail(
+                "Could not add the deal document. Reload and try again.");
+        }
+    }
+
+    public async Task<ServiceResult<DocumentContent>> OpenDocumentAsync(Guid documentId)
+    {
+        try { return await documents.OpenAsync(documentId); }
+        catch (Exception)
+        {
+            return ServiceResult<DocumentContent>.Fail(
+                "Could not open the document. Reload and try again.");
+        }
+    }
+
+    public async Task<ServiceResult<bool>> RemoveDocumentAsync(Guid documentId)
+    {
+        try { return await documents.RemoveAsync(documentId); }
+        catch (Exception)
+        {
+            return ServiceResult<bool>.Fail(
+                "Could not remove the document. Reload and try again.");
+        }
+    }
 
     public async Task<ServiceResult<IReadOnlyList<DealPaymentDto>>> GetPaymentsAsync(Guid dealId) =>
         await deals.GetPaymentsAsync(dealId);

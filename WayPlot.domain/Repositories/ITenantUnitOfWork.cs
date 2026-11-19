@@ -8,6 +8,7 @@ public interface ITenantUnitOfWork : IAsyncDisposable
     IOwnerRepository Owners { get; }
     IParcelRepository Parcels { get; }
     IParcelPhotoRepository ParcelPhotos { get; }
+    IDocumentRepository Documents { get; }
     IContactRepository Contacts { get; }
     IStaffRepository Staff { get; }
     IBranchRepository Branches { get; }

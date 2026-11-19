@@ -27,6 +27,7 @@ public partial class ParcelMapView : UserControl, IParcelMapView
     private Guid? _currentParcelId;
     private readonly ToolTip _actionToolTip = new();
     private readonly ToolTip _photoToolTip = new();
+    private readonly ToolTip _documentToolTip = new();
     private CancellationTokenSource? _photoLoadCancellation;
     private Guid? _selectedPhotoId;
     private bool _photoOperationInProgress;
@@ -79,6 +80,7 @@ public partial class ParcelMapView : UserControl, IParcelMapView
         btnArchive.Click += (_, _) => AsyncUiEvent.Run(this, ArchiveAsync, "Could not archive the parcel. Try again.");
         btnAddPhotos.Click += (_, _) => AsyncUiEvent.Run(this, AddPhotosAsync, "Could not add parcel photos. Try again.");
         btnRemovePhoto.Click += (_, _) => AsyncUiEvent.Run(this, RemovePhotoAsync, "Could not remove the photo. Try again.");
+        btnDocuments.Click += (_, _) => AsyncUiEvent.Run(this, OpenParcelDocumentsAsync, "Could not load parcel documents. Try again.");
         btnClosePanel.Click += (_, _) => AsyncUiEvent.Run(this, async () =>
         {
             if (_presenter is not null)
@@ -123,9 +125,14 @@ public partial class ParcelMapView : UserControl, IParcelMapView
             _presenter = value;
             UpdateAttachAction();
             UpdateParcelActions();
+            UpdateDocumentActions();
             UpdateMapActions();
         }
     }
+
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Func<DocumentsDialog>? DocumentsDialogFactory { get; set; }
 
     protected override async void OnLoad(EventArgs e)
     {
@@ -186,6 +193,7 @@ public partial class ParcelMapView : UserControl, IParcelMapView
         ButtonStyle.Apply(btnArchive, primary: false);
         ButtonStyle.Apply(btnAddPhotos, primary: false);
         ButtonStyle.Apply(btnRemovePhoto, primary: false);
+        ButtonStyle.Apply(btnDocuments, primary: false);
         lblPhotosHeader.ForeColor = Theme.Navy;
         lblPhotoStatus.ForeColor = Theme.Muted;
         flowPhotos.BackColor = Theme.Surface;
@@ -295,6 +303,7 @@ public partial class ParcelMapView : UserControl, IParcelMapView
         UpdateAttachAction();
         UpdateParcelActions();
         UpdatePhotoActions();
+        UpdateDocumentActions();
         if (parcelChanged)
             StartPhotoLoad(parcel.Id);
 
@@ -340,6 +349,7 @@ public partial class ParcelMapView : UserControl, IParcelMapView
         UpdateAttachAction();
         UpdateParcelActions();
         UpdatePhotoActions();
+        UpdateDocumentActions();
         layoutMain.Panel2Collapsed = true;
     }
 
@@ -414,6 +424,18 @@ public partial class ParcelMapView : UserControl, IParcelMapView
                     : disabledReason,
                 Primary: false)
         ], _photoToolTip);
+    }
+
+    private void UpdateDocumentActions()
+    {
+        var visible = _presenter?.CanShowDocumentActions == true;
+        var selected = _currentParcelId is not null;
+        var reason = selected ? null : "Select a parcel first.";
+        ButtonStyle.ApplyAvailability(
+        [
+            new ButtonAvailability(btnDocuments, visible, selected,
+                reason, Primary: false)
+        ], _documentToolTip);
     }
 
     private void StartPhotoLoad(Guid parcelId)
@@ -585,6 +607,7 @@ public partial class ParcelMapView : UserControl, IParcelMapView
         if (flowPhotos is not null)
             ClearPhotoThumbnails();
         _photoToolTip.Dispose();
+        _documentToolTip.Dispose();
         _actionToolTip.Dispose();
     }
 
@@ -695,6 +718,27 @@ public partial class ParcelMapView : UserControl, IParcelMapView
                 UpdatePhotoActions();
             }
         }
+    }
+
+    private async Task OpenParcelDocumentsAsync()
+    {
+        var presenter = _presenter;
+        if (presenter is null || _currentParcelId is not { } parcelId)
+            return;
+
+        using var dialog = DocumentsDialogFactory?.Invoke() ?? new DocumentsDialog();
+        dialog.Target = DocumentTargetKind.Parcel;
+        dialog.LoadHandler = () => presenter.ListDocumentsForParcelAsync(parcelId);
+        dialog.AddHandler = (type, fileName, bytes) =>
+            presenter.AddDocumentForParcelAsync(new AddParcelDocumentRequest(parcelId, type, fileName, bytes));
+        dialog.OpenHandler = presenter.OpenDocumentAsync;
+        dialog.RemoveHandler = presenter.RemoveDocumentAsync;
+
+        var addPermission = presenter.GetDocumentAddPermission(parcelId);
+        dialog.SetAccess(addPermission.Ok, addPermission.Message, presenter.CanRemoveDocuments);
+        await dialog.LoadAsync();
+        if (!IsDisposed)
+            dialog.ShowDialog(FindForm());
     }
 
     private Task OpenPhotoViewerAsync(Guid photoId)

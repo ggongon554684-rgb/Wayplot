@@ -18,6 +18,18 @@ internal static class Program
     private static void Main()
     {
         ApplicationConfiguration.Initialize();
+        try
+        {
+            DocumentTempFiles.Cleanup();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            MessageBox.Show(
+                "Some temporary document files could not be cleared.",
+                "WayPlot CRM",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Warning);
+        }
 
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
         {
@@ -50,7 +62,9 @@ internal static class Program
                         view, sp.GetRequiredService<ParcelService>(), sp.GetRequiredService<LeadService>(),
                         sp.GetRequiredService<ContactService>(), sp.GetRequiredService<InteractionService>(),
                         sp.GetRequiredService<ParcelPhotoService>(),
+                        sp.GetRequiredService<DocumentService>(),
                         sp.GetRequiredService<TenantAccessPolicy>());
+                    view.DocumentsDialogFactory = sp.GetRequiredService<DocumentsDialog>;
                     return view;
                 },
                 ["contacts"] = () =>
@@ -64,8 +78,10 @@ internal static class Program
                         sp.GetRequiredService<ParcelService>(),
                         sp.GetRequiredService<WayPlot.domain.Services.Admin.StaffService>(),
                         sp.GetRequiredService<DealService>(),
+                        sp.GetRequiredService<DocumentService>(),
                         sp.GetRequiredService<ICurrentUser>(),
                         sp.GetRequiredService<TenantAccessPolicy>());
+                    view.DocumentsDialogFactory = sp.GetRequiredService<DocumentsDialog>;
                     return view;
                 },
                 ["pipeline"] = () =>
@@ -91,8 +107,10 @@ internal static class Program
                         view,
                         sp.GetRequiredService<DealService>(),
                         sp.GetRequiredService<LandownerPayoutService>(),
+                        sp.GetRequiredService<DocumentService>(),
                         sp.GetRequiredService<ICurrentUser>(),
                         sp.GetRequiredService<IPipelineStageProvider>());
+                    view.DocumentsDialogFactory = sp.GetRequiredService<DocumentsDialog>;
                     return view;
                 },
                 ["commissions"] = () =>
@@ -135,6 +153,7 @@ internal static class Program
         });
 
         builder.Services.AddTransient<LoginForm>();
+        builder.Services.AddTransient<DocumentsDialog>();
 
         using var host = builder.Build();
         Application.Run(host.Services.GetRequiredService<LoginForm>());

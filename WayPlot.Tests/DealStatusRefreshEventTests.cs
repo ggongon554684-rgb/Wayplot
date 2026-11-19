@@ -85,6 +85,7 @@ public sealed class DealStatusRefreshEventTests
         public IOwnerRepository Owners => null!;
         public IParcelRepository Parcels => null!;
         public IParcelPhotoRepository ParcelPhotos => null!;
+        public IDocumentRepository Documents => null!;
         public IContactRepository Contacts => null!;
         public IStaffRepository Staff => null!;
         public IBranchRepository Branches => throw new NotSupportedException();
@@ -114,6 +115,8 @@ public sealed class DealStatusRefreshEventTests
         private sealed class DealRepository(IReadOnlyList<Deal> deals, Action<Deal> touch) : IDealRepository
         {
             public Task<Deal?> GetAsync(Guid id) => Task.FromResult(deals.FirstOrDefault(deal => deal.Id == id));
+            public Task<DealDocumentAccess?> GetDocumentAccessAsync(Guid id) => throw new NotImplementedException();
+            public Task<Deal?> GetForDocumentMutationAsync(Guid id) => throw new NotImplementedException();
             public Task<IReadOnlyList<Deal>> ListAsync(Guid? agentStaffId, Guid? branchId) => Task.FromResult(deals);
             public Task<IReadOnlyList<Deal>> ListFullyPaidMissingCommissionAsync() => throw new NotImplementedException();
             public Task<bool> ActiveForParcelExistsAsync(Guid parcelId) => throw new NotImplementedException();

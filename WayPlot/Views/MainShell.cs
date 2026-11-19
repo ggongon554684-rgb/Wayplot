@@ -60,6 +60,20 @@ public partial class MainShell : Form
             view.Dispose();
         }
 
+        try
+        {
+            DocumentTempFiles.Cleanup();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            MessageBox.Show(
+                this,
+                "Some temporary document files could not be cleared.",
+                "WayPlot CRM",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Warning);
+        }
+
         IsSigningOut = true;
         SignOutRequested?.Invoke(this, EventArgs.Empty);
         Close();

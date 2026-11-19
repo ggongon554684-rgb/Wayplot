@@ -1,6 +1,7 @@
 using WayPlot.domain.Common;
 using WayPlot.domain.Contracts;
 using WayPlot.domain.Interfaces;
+using WayPlot.domain.Services.DataCollection;
 using WayPlot.domain.Services.MainTransaction;
 
 namespace WayPlot.Presenters;
@@ -25,12 +26,14 @@ public sealed record DealActionStates(
     ActionAvailability RecordPayment,
     ActionAvailability ConfirmPayment,
     ActionAvailability ReturnPayment,
-    ActionAvailability LandownerPayouts);
+    ActionAvailability LandownerPayouts,
+    ActionAvailability Documents);
 
 public sealed class DealsPresenter(
     IDealsView view,
     DealService deals,
     LandownerPayoutService landownerPayouts,
+    DocumentService documents,
     ICurrentUser user,
     IPipelineStageProvider pipelineStages)
 {
@@ -52,7 +55,48 @@ public sealed class DealsPresenter(
             ForRole(canRequestOrReturn, RecordPaymentDisabledReason(deal)),
             ForRole(isTenantAdmin, ConfirmPaymentDisabledReason(deal, payment)),
             ForRole(isTenantAdmin, ReturnPaymentDisabledReason(deal, payment)),
+            ForRole(isTenantAdmin, deal is null ? "Select a deal first." : null),
             ForRole(isTenantAdmin, deal is null ? "Select a deal first." : null));
+    }
+
+    public async Task<ServiceResult<IReadOnlyList<DocumentListItem>>> ListDocumentsForDealAsync(Guid dealId)
+    {
+        try { return await documents.ListForDealAsync(dealId); }
+        catch (Exception)
+        {
+            return ServiceResult<IReadOnlyList<DocumentListItem>>.Fail(
+                "Could not load deal documents. Reload and try again.");
+        }
+    }
+
+    public async Task<ServiceResult<DocumentListItem>> AddDocumentForDealAsync(AddDealDocumentRequest request)
+    {
+        try { return await documents.AddForDealAsync(request); }
+        catch (Exception)
+        {
+            return ServiceResult<DocumentListItem>.Fail(
+                "Could not add the deal document. Reload and try again.");
+        }
+    }
+
+    public async Task<ServiceResult<DocumentContent>> OpenDocumentAsync(Guid documentId)
+    {
+        try { return await documents.OpenAsync(documentId); }
+        catch (Exception)
+        {
+            return ServiceResult<DocumentContent>.Fail(
+                "Could not open the document. Reload and try again.");
+        }
+    }
+
+    public async Task<ServiceResult<bool>> RemoveDocumentAsync(Guid documentId)
+    {
+        try { return await documents.RemoveAsync(documentId); }
+        catch (Exception)
+        {
+            return ServiceResult<bool>.Fail(
+                "Could not remove the document. Reload and try again.");
+        }
     }
 
     public async Task LoadAsync(string? notice = null)
