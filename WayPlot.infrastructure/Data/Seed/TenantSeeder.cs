@@ -181,12 +181,14 @@ public sealed class TenantSeeder(
                 await db.Payments.IgnoreQueryFilters().ExecuteDeleteAsync();
                 await db.Commissions.IgnoreQueryFilters().ExecuteDeleteAsync();
                 await db.ReferralBonuses.IgnoreQueryFilters().ExecuteDeleteAsync();
+                await db.DocumentData.IgnoreQueryFilters().ExecuteDeleteAsync();
                 await db.Documents.IgnoreQueryFilters().ExecuteDeleteAsync();
                 await db.LandownerPayouts.IgnoreQueryFilters().ExecuteDeleteAsync();
                 await db.Deals.IgnoreQueryFilters().ExecuteDeleteAsync();
                 await db.StageHistories.IgnoreQueryFilters().ExecuteDeleteAsync();
                 await db.Interactions.IgnoreQueryFilters().ExecuteDeleteAsync();
                 await db.Leads.IgnoreQueryFilters().ExecuteDeleteAsync();
+                await db.ParcelPhotoData.IgnoreQueryFilters().ExecuteDeleteAsync();
                 await db.ParcelPhotos.IgnoreQueryFilters().ExecuteDeleteAsync();
                 await db.Parcels.IgnoreQueryFilters().ExecuteDeleteAsync();
                 await db.Contacts.IgnoreQueryFilters().ExecuteDeleteAsync();
@@ -400,9 +402,10 @@ public sealed class TenantSeeder(
                 throw new SeedFailure($"The duplicate check did not match {original.FullName}.");
         }
 
+        var coreRecordCount = owners.Count + parcels.Count + contacts.Count + leadCount;
         return RuleResult.Success(
             $"Demo data created: {owners.Count} owners, {parcels.Count} parcels, {contacts.Count} contacts, " +
-            $"{leadCount} leads, {duplicateCandidates.Count} duplicate captures merged.");
+            $"{leadCount} leads ({coreRecordCount} core records), {duplicateCandidates.Count} duplicate captures merged.");
     }
 
     private async Task<ParcelDto> CreateSeedParcelAsync(CreateParcelRequest request)
