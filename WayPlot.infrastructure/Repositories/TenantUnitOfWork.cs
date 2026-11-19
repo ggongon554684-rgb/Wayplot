@@ -32,6 +32,7 @@ internal sealed class TenantUnitOfWork : ITenantUnitOfWork
         DuplicateInquiries = new DuplicateInquiryRepository(db);
         Deals = new DealRepository(db);
         Payments = new PaymentRepository(db);
+        LandownerPayouts = new LandownerPayoutRepository(db);
         Commissions = new CommissionRepository(db);
         ReferralBonuses = new ReferralBonusRepository(db);
     }
@@ -49,6 +50,7 @@ internal sealed class TenantUnitOfWork : ITenantUnitOfWork
     public IDuplicateInquiryRepository DuplicateInquiries { get; }
     public IDealRepository Deals { get; }
     public IPaymentRepository Payments { get; }
+    public ILandownerPayoutRepository LandownerPayouts { get; }
     public ICommissionRepository Commissions { get; }
     public IReferralBonusRepository ReferralBonuses { get; }
 

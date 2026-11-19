@@ -64,6 +64,30 @@ public sealed record PaymentListItem(
     PaymentStatus Status,
     string? ReviewNote);
 
+public sealed record RecordLandownerPayoutRequest(
+    Guid DealId,
+    decimal Amount,
+    DateTime PaidDate,
+    string? Reference);
+
+public sealed record LandownerPayoutListItem(
+    Guid Id,
+    string OwnerName,
+    decimal Amount,
+    DateTime PaidAtLocal,
+    string Reference,
+    string? RecordedByName);
+
+public sealed record LandownerPayoutsSummary(
+    Guid DealId,
+    string OwnerName,
+    IReadOnlyList<LandownerPayoutListItem> Payouts,
+    decimal ConfirmedPaidReceived,
+    decimal TotalPaidOut,
+    decimal RemainingPayable,
+    bool CanRecord,
+    string? RecordDisabledReason);
+
 public sealed record ReviewPaymentListItem(
     PaymentListItem Payment,
     string ContactName,

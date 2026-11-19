@@ -18,6 +18,7 @@ public interface ITenantUnitOfWork : IAsyncDisposable
     IDuplicateInquiryRepository DuplicateInquiries { get; }
     IDealRepository Deals { get; }
     IPaymentRepository Payments { get; }
+    ILandownerPayoutRepository LandownerPayouts { get; }
     ICommissionRepository Commissions { get; }
     IReferralBonusRepository ReferralBonuses { get; }
 

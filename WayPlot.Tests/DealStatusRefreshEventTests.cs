@@ -95,6 +95,7 @@ public sealed class DealStatusRefreshEventTests
         public IDuplicateInquiryRepository DuplicateInquiries => null!;
         public IDealRepository Deals => _deals;
         public IPaymentRepository Payments => null!;
+        public ILandownerPayoutRepository LandownerPayouts => null!;
         public ICommissionRepository Commissions => null!;
         public IReferralBonusRepository ReferralBonuses => null!;
 

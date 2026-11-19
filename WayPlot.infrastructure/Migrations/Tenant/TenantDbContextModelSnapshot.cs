@@ -378,6 +378,8 @@ namespace WayPlot.infrastructure.Migrations.Tenant
                         .HasDatabaseName("UX_Deal_OneActivePerParcel")
                         .HasFilter("[IsActive] = 1 AND [IsDeleted] = 0");
 
+                    b.HasIndex("TerminatedByStaffId");
+
                     b.HasIndex("LeadId", "ContactId", "ParcelId");
 
                     b.ToTable("Deals");
@@ -634,6 +636,9 @@ namespace WayPlot.infrastructure.Migrations.Tenant
                     b.Property<DateTime>("PaidAtUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<Guid?>("RecordedByStaffId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("Reference")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -660,6 +665,8 @@ namespace WayPlot.infrastructure.Migrations.Tenant
                     b.HasIndex("DealId");
 
                     b.HasIndex("OwnerId");
+
+                    b.HasIndex("RecordedByStaffId");
 
                     b.ToTable("LandownerPayouts");
                 });
@@ -1472,6 +1479,11 @@ namespace WayPlot.infrastructure.Migrations.Tenant
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("WayPlot.domain.Entities.Staff", null)
+                        .WithMany()
+                        .HasForeignKey("TerminatedByStaffId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("WayPlot.domain.Entities.Lead", "Lead")
                         .WithMany()
                         .HasForeignKey("LeadId", "ContactId", "ParcelId")
@@ -1560,6 +1572,11 @@ namespace WayPlot.infrastructure.Migrations.Tenant
                         .HasForeignKey("OwnerId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("WayPlot.domain.Entities.Staff", null)
+                        .WithMany()
+                        .HasForeignKey("RecordedByStaffId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Deal");
 

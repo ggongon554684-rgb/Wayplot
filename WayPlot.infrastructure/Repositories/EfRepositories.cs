@@ -495,6 +495,7 @@ internal sealed class DealRepository(TenantDbContext db) : IDealRepository
         db.Deals
             .Include(d => d.Lead).ThenInclude(l => l.Contact)
             .Include(d => d.Lead).ThenInclude(l => l.Parcel)
+            .Include(d => d.Parcel).ThenInclude(parcel => parcel.Owner)
             .Include(d => d.Payments)
             .FirstOrDefaultAsync(d => d.Id == id);
 
@@ -606,4 +607,16 @@ internal sealed class PaymentRepository(TenantDbContext db) : IPaymentRepository
         db.Payments.AnyAsync(payment => payment.ReceiptNo == receiptNo);
 
     public void Add(Payment payment) => db.Payments.Add(payment);
+}
+
+internal sealed class LandownerPayoutRepository(TenantDbContext db) : ILandownerPayoutRepository
+{
+    public async Task<IReadOnlyList<LandownerPayout>> ListByDealAsync(Guid dealId) =>
+        await db.LandownerPayouts.AsNoTracking()
+            .Where(payout => payout.DealId == dealId)
+            .OrderByDescending(payout => payout.PaidAtUtc)
+            .ThenByDescending(payout => payout.Id)
+            .ToListAsync();
+
+    public void Add(LandownerPayout payout) => db.LandownerPayouts.Add(payout);
 }

@@ -130,3 +130,13 @@ As-of date: **2026-11-18**. Confirmation date: **2026-09-01**. Terms: net price 
 - Installments paid: 0 of 0.
 
 Code walk: `DealScheduleBuilder` emits reservation, down payment, and one full-payment remainder obligation on 2026-09-01. Confirmed payments cover all obligations in order. Balance is zero, PercentPaid is 100, and no next obligation remains.
+
+## Landowner payouts
+
+- `LandownerPayoutService.ListPayoutsForDealAsync(Guid)` and `RecordPayoutAsync(RecordLandownerPayoutRequest)` are Tenant Admin only. Agent, Branch Manager, and Super Admin are refused by the service; the Deals UI hides payouts from those roles.
+- A payout belongs to the selected deal and the owner on that deal's parcel. The service derives `OwnerId` from the deal and records the current staff ID; callers cannot supply an owner.
+- Payouts may be recorded only for confirmed deals in Current, Overdue, or FullyPaid status. Unconfirmed, Cancelled, and Defaulted deals are refused.
+- The sum of a deal's landowner payouts cannot exceed its confirmed payments received. Only `PaymentStatus.Confirmed` payments count; AwaitingAdmin and Returned payments are excluded. Recording rereads deal payments and payouts inside a transaction, touches the deal's Version token, and refuses a Version conflict.
+- Amounts must be positive with at most two decimal places. References are trimmed, required, and limited to 100 characters; a second payout for the same deal with the same reference (case-insensitive) and amount is refused.
+- `PaidAtUtc` is the request's local date converted to UTC and cannot be in the future. Payouts are append-only in this run: there is no edit or delete path. Deal cancellation or default does not change landowner payouts.
+- Each recorded payout raises the existing `PayoutChanged` event with `PayoutKind.LandownerPayout`.

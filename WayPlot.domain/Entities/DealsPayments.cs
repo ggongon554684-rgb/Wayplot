@@ -91,6 +91,7 @@ public class LandownerPayout : BaseEntity
     public Deal Deal { get; set; } = null!;
     public Guid OwnerId { get; set; }
     public Owner Owner { get; set; } = null!;
+    public Guid? RecordedByStaffId { get; set; }
     public decimal Amount { get; set; }
     public DateTime PaidAtUtc { get; set; }
     public string Reference { get; set; } = string.Empty;

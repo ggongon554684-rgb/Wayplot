@@ -90,6 +90,7 @@ internal static class Program
                     view.Presenter = new DealsPresenter(
                         view,
                         sp.GetRequiredService<DealService>(),
+                        sp.GetRequiredService<LandownerPayoutService>(),
                         sp.GetRequiredService<ICurrentUser>(),
                         sp.GetRequiredService<IPipelineStageProvider>());
                     return view;

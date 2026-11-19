@@ -35,6 +35,7 @@ namespace WayPlot.Views
             btnRecordPayment = new Button();
             btnConfirmPayment = new Button();
             btnReturnPayment = new Button();
+            btnLandownerPayouts = new Button();
             lblPaymentSummary = new Label();
             listDeals = new ListView();
             colContact = new ColumnHeader();
@@ -185,6 +186,7 @@ namespace WayPlot.Views
             paymentToolbar.Controls.Add(btnRecordPayment);
             paymentToolbar.Controls.Add(btnConfirmPayment);
             paymentToolbar.Controls.Add(btnReturnPayment);
+            paymentToolbar.Controls.Add(btnLandownerPayouts);
             paymentToolbar.AutoSize = true;
             paymentToolbar.Dock = DockStyle.Fill;
             paymentToolbar.FlowDirection = FlowDirection.RightToLeft;
@@ -206,6 +208,11 @@ namespace WayPlot.Views
             btnReturnPayment.Name = "btnReturnPayment";
             btnReturnPayment.Text = "Return payment";
             btnReturnPayment.UseVisualStyleBackColor = false;
+            btnLandownerPayouts.AutoSize = true;
+            btnLandownerPayouts.Margin = new Padding(8, 0, 0, 0);
+            btnLandownerPayouts.Name = "btnLandownerPayouts";
+            btnLandownerPayouts.Text = "Landowner payouts";
+            btnLandownerPayouts.UseVisualStyleBackColor = false;
             lblPaymentSummary.Anchor = AnchorStyles.Left;
             lblPaymentSummary.AutoSize = true;
             lblPaymentSummary.Margin = new Padding(0, 2, 0, 6);
@@ -260,6 +267,7 @@ namespace WayPlot.Views
         private Button btnRecordPayment;
         private Button btnConfirmPayment;
         private Button btnReturnPayment;
+        private Button btnLandownerPayouts;
         private Label lblPaymentSummary;
         private ListView listDeals;
         private ColumnHeader colContact;

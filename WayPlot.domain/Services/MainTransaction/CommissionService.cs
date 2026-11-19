@@ -333,8 +333,8 @@ public sealed class CommissionService(
             return ServiceResult<bool>.Fail(permission.Message);
         if (user.Role != Roles.TenantAdmin)
             return ServiceResult<bool>.Fail("Only a Tenant Admin can approve or pay commissions and referral bonuses.");
-        if (!Enum.IsDefined(kind))
-            return ServiceResult<bool>.Fail("Select a valid payout type.");
+        if (kind is not (PayoutKind.Commission or PayoutKind.ReferralBonus))
+            return ServiceResult<bool>.Fail("Select a commission or referral bonus payout type.");
 
         await using var uow = uowFactory.Create();
         var payableTiming = markPaid

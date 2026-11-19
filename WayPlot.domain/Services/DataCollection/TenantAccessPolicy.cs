@@ -78,6 +78,22 @@ public sealed class TenantAccessPolicy(ICurrentUser user)
             : $"Cannot {action}: only a Tenant Admin can do this.");
     }
 
+    public RuleResult RequireLandownerPayoutAccess(string action)
+    {
+        if (user.Role == Roles.TenantAdmin)
+            return user.UserId is not null
+                ? RuleResult.Success()
+                : RuleResult.Fail($"Cannot {action} landowner payouts: your staff account could not be identified. Sign in again.");
+
+        return RuleResult.Fail(user.Role switch
+        {
+            Roles.Agent => $"Agents cannot {action} landowner payouts; only a Tenant Admin can.",
+            Roles.BranchManager => $"Branch Managers cannot {action} landowner payouts; only a Tenant Admin can.",
+            Roles.SuperAdmin => $"Super Admin cannot {action} landowner payouts or access tenant records.",
+            _ => $"Only a Tenant Admin can {action} landowner payouts."
+        });
+    }
+
     public RuleResult RequireLeadMutation(Lead lead, string action)
     {
         var mutation = RequireDataMutation(action);

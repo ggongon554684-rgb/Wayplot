@@ -172,3 +172,10 @@ public interface IPaymentRepository
     Task<bool> ReceiptExistsAsync(string receiptNo);
     void Add(Payment payment);
 }
+
+public interface ILandownerPayoutRepository
+{
+    /// <summary>Payouts for one deal, newest first.</summary>
+    Task<IReadOnlyList<LandownerPayout>> ListByDealAsync(Guid dealId);
+    void Add(LandownerPayout payout);
+}

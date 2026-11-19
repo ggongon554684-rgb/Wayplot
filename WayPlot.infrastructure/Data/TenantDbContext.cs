@@ -154,6 +154,8 @@ public class TenantDbContext : DbContext
                 .HasDatabaseName("UX_Deal_OneActivePerParcel");
             e.HasOne<Staff>().WithMany().HasForeignKey(d => d.AgentStaffId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<Staff>().WithMany().HasForeignKey(d => d.ConfirmedByStaffId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(d => d.TerminatedByStaffId);
+            e.HasOne<Staff>().WithMany().HasForeignKey(d => d.TerminatedByStaffId).OnDelete(DeleteBehavior.Restrict);
         });
 
         b.Entity<Payment>(e =>
@@ -175,6 +177,12 @@ public class TenantDbContext : DbContext
 
         b.Entity<Document>(e =>
             e.HasOne<Staff>().WithMany().HasForeignKey(document => document.UploadedByStaffId).OnDelete(DeleteBehavior.Restrict));
+
+        b.Entity<LandownerPayout>(e =>
+        {
+            e.HasIndex(payout => payout.RecordedByStaffId);
+            e.HasOne<Staff>().WithMany().HasForeignKey(payout => payout.RecordedByStaffId).OnDelete(DeleteBehavior.Restrict);
+        });
 
         b.Entity<Interaction>(e =>
             e.HasOne<Staff>().WithMany().HasForeignKey(interaction => interaction.LoggedByStaffId).OnDelete(DeleteBehavior.Restrict));

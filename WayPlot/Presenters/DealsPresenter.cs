@@ -24,11 +24,13 @@ public sealed record DealActionStates(
     ActionAvailability DefaultDeal,
     ActionAvailability RecordPayment,
     ActionAvailability ConfirmPayment,
-    ActionAvailability ReturnPayment);
+    ActionAvailability ReturnPayment,
+    ActionAvailability LandownerPayouts);
 
 public sealed class DealsPresenter(
     IDealsView view,
     DealService deals,
+    LandownerPayoutService landownerPayouts,
     ICurrentUser user,
     IPipelineStageProvider pipelineStages)
 {
@@ -49,7 +51,8 @@ public sealed class DealsPresenter(
             ForRole(isTenantAdmin, TerminationBlockedReason(deal, "default")),
             ForRole(canRequestOrReturn, RecordPaymentDisabledReason(deal)),
             ForRole(isTenantAdmin, ConfirmPaymentDisabledReason(deal, payment)),
-            ForRole(isTenantAdmin, ReturnPaymentDisabledReason(deal, payment)));
+            ForRole(isTenantAdmin, ReturnPaymentDisabledReason(deal, payment)),
+            ForRole(isTenantAdmin, deal is null ? "Select a deal first." : null));
     }
 
     public async Task LoadAsync(string? notice = null)
@@ -216,6 +219,33 @@ public sealed class DealsPresenter(
         {
             return ServiceResult<PaymentListItem>.Fail(
                 "The payment could not be recorded. Reload and try again.");
+        }
+    }
+
+    public async Task<ServiceResult<LandownerPayoutsSummary>> ListPayoutsForDealAsync(Guid dealId)
+    {
+        try
+        {
+            return await landownerPayouts.ListPayoutsForDealAsync(dealId);
+        }
+        catch (Exception)
+        {
+            return ServiceResult<LandownerPayoutsSummary>.Fail(
+                "Could not load landowner payouts. Reload and try again.");
+        }
+    }
+
+    public async Task<ServiceResult<LandownerPayoutListItem>> RecordLandownerPayoutAsync(
+        RecordLandownerPayoutRequest request)
+    {
+        try
+        {
+            return await landownerPayouts.RecordPayoutAsync(request);
+        }
+        catch (Exception)
+        {
+            return ServiceResult<LandownerPayoutListItem>.Fail(
+                "The landowner payout could not be recorded. Reload and try again.");
         }
     }
 

@@ -20,5 +20,5 @@ public enum PaymentMethod { Cash, BankTransfer, GCash }
 public enum CommissionStatus { Pending, Approved, Paid, Cancelled, PaidNeedsReview }
 public enum CommissionCalculationType { Fixed, Percent }
 public enum CommissionPayableTiming { OnConfirmation, AfterDownPayment }
-public enum PayoutKind { Commission, ReferralBonus }
+public enum PayoutKind { Commission, ReferralBonus, LandownerPayout }
 public enum DocumentType { Contract, DeedOfSale, Title, TaxDeclaration, BuyerId, Receipt }

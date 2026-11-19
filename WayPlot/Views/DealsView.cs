@@ -22,6 +22,7 @@ public partial class DealsView : UserControl, IDealsView
         btnCancelDeal.Click += (_, _) => AsyncUiEvent.Run(this, CancelDealAsync, "Could not cancel the deal. Try again.");
         btnDefaultDeal.Click += (_, _) => AsyncUiEvent.Run(this, DefaultDealAsync, "Could not default the deal. Try again.");
         btnRecordPayment.Click += (_, _) => AsyncUiEvent.Run(this, RecordPaymentAsync, "Could not record the payment. Try again.");
+        btnLandownerPayouts.Click += (_, _) => AsyncUiEvent.Run(this, OpenLandownerPayoutsAsync, "Could not load landowner payouts. Try again.");
         btnConfirmPayment.Click += (_, _) => AsyncUiEvent.Run(this, ConfirmPaymentAsync, "Could not confirm the payment. Try again.");
         btnReturnPayment.Click += (_, _) => AsyncUiEvent.Run(this, ReturnPaymentAsync, "Could not return the payment. Try again.");
         listDeals.SelectedIndexChanged += (_, _) => AsyncUiEvent.Run(this, DealSelectionChangedAsync, "Could not load the deal. Try again.");
@@ -93,7 +94,8 @@ public partial class DealsView : UserControl, IDealsView
             new(btnDefaultDeal, true, true, null, false),
             new(btnRecordPayment, true, true, null, true),
             new(btnConfirmPayment, true, true, null, false),
-            new(btnReturnPayment, true, true, null, false)
+            new(btnReturnPayment, true, true, null, false),
+            new(btnLandownerPayouts, false, false, null, true)
         ], actionToolTip);
     }
 
@@ -228,6 +230,22 @@ public partial class DealsView : UserControl, IDealsView
         await presenter.LoadPaymentsAsync(deal.Id);
     }
 
+    private async Task OpenLandownerPayoutsAsync()
+    {
+        var presenter = _presenter;
+        if (presenter is null || SelectedDeal is not { } deal) return;
+
+        using var dialog = new LandownerPayoutsDialog
+        {
+            Deal = deal,
+            LoadHandler = presenter.ListPayoutsForDealAsync,
+            RecordHandler = presenter.RecordLandownerPayoutAsync
+        };
+        await dialog.LoadAsync();
+        if (!IsDisposed)
+            dialog.ShowDialog(FindForm());
+    }
+
     private async Task ConfirmPaymentAsync()
     {
         if (_presenter is null || SelectedPaymentId is not { } paymentId || SelectedDealId is not { } dealId)
@@ -347,7 +365,7 @@ public partial class DealsView : UserControl, IDealsView
         var actions = _presenter?.GetActionStates(SelectedDeal, SelectedPayment)
             ?? new DealActionStates(
                 unavailable, unavailable, unavailable, unavailable,
-                unavailable, unavailable, unavailable, unavailable);
+                unavailable, unavailable, unavailable, unavailable, unavailable);
 
         ButtonStyle.ApplyAvailability(
         [
@@ -358,7 +376,8 @@ public partial class DealsView : UserControl, IDealsView
             new(btnDefaultDeal, actions.DefaultDeal.Visible, actions.DefaultDeal.Enabled, actions.DefaultDeal.DisabledReason, false),
             new(btnRecordPayment, actions.RecordPayment.Visible, actions.RecordPayment.Enabled, actions.RecordPayment.DisabledReason, true),
             new(btnConfirmPayment, actions.ConfirmPayment.Visible, actions.ConfirmPayment.Enabled, actions.ConfirmPayment.DisabledReason, false),
-            new(btnReturnPayment, actions.ReturnPayment.Visible, actions.ReturnPayment.Enabled, actions.ReturnPayment.DisabledReason, false)
+            new(btnReturnPayment, actions.ReturnPayment.Visible, actions.ReturnPayment.Enabled, actions.ReturnPayment.DisabledReason, false),
+            new(btnLandownerPayouts, actions.LandownerPayouts.Visible, actions.LandownerPayouts.Enabled, actions.LandownerPayouts.DisabledReason, true)
         ], actionToolTip);
     }
 
