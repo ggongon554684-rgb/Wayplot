@@ -347,6 +347,8 @@ public sealed class LeadService(
             ? scope.Value.StaffId
             : user.Role == Roles.TenantAdmin ? filter.AssignedStaffId : null;
         var leads = await uow.Leads.ListAsync(null, filter.SearchText, assignedId, scope.Value);
+        TimingLog.Info?.Invoke($"LeadService.GetPipelineBoardAsync: queried={leads.Count}, " +
+            $"scope={scope.Value.Kind}, assignedId={assignedId}, search='{filter.SearchText}'");
         if (filter.ParcelId is { } parcelId)
             leads = leads.Where(lead => lead.ParcelId == parcelId).ToList();
 
@@ -354,6 +356,8 @@ public sealed class LeadService(
         if (!filter.IncludeAllClosedAndLost)
             leads = leads.Where(lead => lead.Stage is not LeadStage.Closed and not LeadStage.Lost
                 || lead.LastActivityAtUtc >= cutoff).ToList();
+        TimingLog.Info?.Invoke($"LeadService.GetPipelineBoardAsync: afterFilters={leads.Count}, " +
+            $"cutoff={cutoff:O}, includeAll={filter.IncludeAllClosedAndLost}");
 
         var staffIds = leads.Where(lead => lead.AssignedStaffId is not null)
             .Select(lead => lead.AssignedStaffId!.Value).Distinct().ToArray();
@@ -396,6 +400,8 @@ public sealed class LeadService(
             columns.Add(new PipelineColumnDto(stageInfo.Key, stageInfo.Name,
                 leads.Count(lead => lead.Stage == stage), cards));
         }
+        TimingLog.Info?.Invoke($"LeadService.GetPipelineBoardAsync: columns={columns.Count}, " +
+            $"cards={columns.Sum(column => column.Cards.Count)}");
         return ServiceResult<PipelineBoardDto>.Success(new PipelineBoardDto(columns));
     }
 

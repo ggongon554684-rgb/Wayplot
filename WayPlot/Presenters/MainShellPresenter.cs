@@ -23,7 +23,7 @@ public sealed class MainShellPresenter(LoginResult login, ITenantFeatures featur
             [
                 Tab("parcel-map", "Parcel map", features.DataCollection),
                 Tab("contacts", "Contacts", features.DataCollection),
-                Tab("pipeline", "Pipeline", features.MainTransaction)
+                Tab("pipeline-summary", "Pipeline summary", features.MainTransaction)
             ]);
             if (login.Role != Roles.Agent)
                 tabs.Add(Tab("deals", "Deals & payments", features.DealsPayments));

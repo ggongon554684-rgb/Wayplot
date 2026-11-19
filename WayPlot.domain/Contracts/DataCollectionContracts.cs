@@ -148,6 +148,12 @@ public sealed record ParcelDto(
     string UpdatedBy = "",
     DateTime UpdatedAtUtc = default);
 
+/// <summary>Minimal row used by filter combos; deliberately excludes GeoJson and owner fields.</summary>
+public sealed record ParcelFilterOption(Guid Id, string Label);
+
+/// <summary>Minimal row used for staff assignment counts.</summary>
+public sealed record ParcelAssignmentInfo(Guid? AssignedStaffId, ParcelStatus Status);
+
 public static class ParcelPhotoLimits
 {
     public const int MaxPhotosPerParcel = 10;

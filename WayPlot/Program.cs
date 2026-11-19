@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using WayPlot.domain.Common;
 using WayPlot.domain.Contracts;
 using WayPlot.domain.Interfaces;
 using WayPlot.infrastructure;
@@ -18,6 +19,7 @@ internal static class Program
     private static void Main()
     {
         ApplicationConfiguration.Initialize();
+        TimingLog.Info = AppLog.Info;
         try
         {
             DocumentTempFiles.Cleanup();
@@ -84,20 +86,16 @@ internal static class Program
                     view.DocumentsDialogFactory = sp.GetRequiredService<DocumentsDialog>;
                     return view;
                 },
-                ["pipeline"] = () =>
+                ["pipeline-summary"] = () =>
                 {
-                    var view = new PipelineView();
-                    view.Presenter = new PipelinePresenter(
+                    var view = new PipelineSummaryView();
+                    view.Presenter = new PipelineSummaryPresenter(
                         view,
                         sp.GetRequiredService<LeadService>(),
-                        sp.GetRequiredService<InteractionService>(),
                         sp.GetRequiredService<ParcelService>(),
-                        sp.GetRequiredService<DealService>(),
                         sp.GetRequiredService<WayPlot.domain.Services.Admin.StaffService>(),
-                        sp.GetRequiredService<IPipelineStageProvider>(),
                         sp.GetRequiredService<PipelineConfigService>(),
-                        sp.GetRequiredService<ICurrentUser>(),
-                        sp.GetRequiredService<TenantAccessPolicy>());
+                        sp.GetRequiredService<ICurrentUser>());
                     return view;
                 },
                 ["deals"] = () =>

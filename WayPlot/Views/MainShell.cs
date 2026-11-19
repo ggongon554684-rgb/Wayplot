@@ -105,10 +105,9 @@ public partial class MainShell : Form
             contactsView.ShowContactSelection = _pendingContactId;
             _pendingContactId = null;
         }
-        if (view is PipelineView pipelineView)
+        if (view is PipelineSummaryView summaryView)
         {
-            pipelineView.ShowParcelOnMap = ShowParcelOnMap;
-            pipelineView.ShowContactRequested = ShowContact;
+            summaryView.ShowContactRequested = ShowContact;
         }
         if (key == "parcel-map" && _pendingParcelId is { } parcelId
             && view is ParcelMapView mapView)

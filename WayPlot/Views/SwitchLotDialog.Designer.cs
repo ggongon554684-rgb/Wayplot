@@ -68,6 +68,8 @@ namespace WayPlot.Views
 
             AcceptButton = btnSave;
             CancelButton = btnCancel;
+            AutoScaleDimensions = new SizeF(96F, 96F);
+            AutoScaleMode = AutoScaleMode.Dpi;
             ClientSize = new Size(520, 560);
             Controls.Add(layout);
             Text = "Switch lot";

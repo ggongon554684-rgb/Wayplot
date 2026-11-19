@@ -28,9 +28,12 @@ public sealed class StaffService(
             return ServiceResult<IReadOnlyList<StaffListItem>>.Fail(scope.Message);
 
         await using var uow = uowFactory.Create();
-        var staff = await uow.Staff.ListAsync(scope.Value);
-        var leads = await uow.Leads.ListAsync(null, null, scope: scope.Value);
-        var parcels = await uow.Parcels.ListVisibleToAsync(scope.Value);
+        var staff = await TimingLog.Run(
+            "StaffService.ListStaffAsync.staff", () => uow.Staff.ListAsync(scope.Value));
+        var leads = await TimingLog.Run(
+            "StaffService.ListStaffAsync.leads", () => uow.Leads.ListAsync(null, null, scope: scope.Value));
+        var parcels = await TimingLog.Run(
+            "StaffService.ListStaffAsync.parcels", () => uow.Parcels.ListAssignmentInfoAsync(scope.Value));
         var items = staff.Select(member => new StaffListItem(
             member.Id,
             member.Username,

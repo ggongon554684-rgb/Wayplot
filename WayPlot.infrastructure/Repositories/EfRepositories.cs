@@ -44,6 +44,22 @@ internal sealed class ParcelRepository(TenantDbContext db) : IParcelRepository
             .OrderBy(parcel => parcel.Label)
             .ToListAsync();
 
+    public async Task<IReadOnlyList<ParcelFilterOption>> ListFilterOptionsAsync() =>
+        await db.Parcels.AsNoTracking()
+            .OrderBy(parcel => parcel.Label)
+            .Select(parcel => new ParcelFilterOption(parcel.Id, parcel.Label))
+            .ToListAsync();
+
+    public async Task<IReadOnlyList<ParcelAssignmentInfo>> ListAssignmentInfoAsync(TenantDataScope scope) =>
+        await ApplyParcelScope(db.Parcels.AsNoTracking(), scope)
+            .Select(parcel => new ParcelAssignmentInfo(parcel.AssignedStaffId, parcel.Status))
+            .ToListAsync();
+
+    public async Task<IReadOnlyList<Guid>> ListOwnerIdsAsync(TenantDataScope scope) =>
+        await ApplyParcelScope(db.Parcels.AsNoTracking(), scope)
+            .Select(parcel => parcel.OwnerId)
+            .ToListAsync();
+
     public Task<bool> LabelExistsAsync(string label, Guid? exceptParcelId = null)
     {
         var normalizedLabel = label.Trim().ToUpper();

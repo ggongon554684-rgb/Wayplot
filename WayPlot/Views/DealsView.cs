@@ -100,7 +100,7 @@ public partial class DealsView : UserControl, IDealsView
             new(btnRecordPayment, true, true, null, true),
             new(btnConfirmPayment, true, true, null, false),
             new(btnReturnPayment, true, true, null, false),
-            new(btnLandownerPayouts, false, false, null, true),
+            new(btnLandownerPayouts, false, false, null, false),
             new(btnDocuments, false, false, null, false)
         ], actionToolTip);
     }
@@ -402,7 +402,7 @@ public partial class DealsView : UserControl, IDealsView
             new(btnRecordPayment, actions.RecordPayment.Visible, actions.RecordPayment.Enabled, actions.RecordPayment.DisabledReason, true),
             new(btnConfirmPayment, actions.ConfirmPayment.Visible, actions.ConfirmPayment.Enabled, actions.ConfirmPayment.DisabledReason, false),
             new(btnReturnPayment, actions.ReturnPayment.Visible, actions.ReturnPayment.Enabled, actions.ReturnPayment.DisabledReason, false),
-            new(btnLandownerPayouts, actions.LandownerPayouts.Visible, actions.LandownerPayouts.Enabled, actions.LandownerPayouts.DisabledReason, true),
+            new(btnLandownerPayouts, actions.LandownerPayouts.Visible, actions.LandownerPayouts.Enabled, actions.LandownerPayouts.DisabledReason, false),
             new(btnDocuments, actions.Documents.Visible, actions.Documents.Enabled, actions.Documents.DisabledReason, false)
         ], actionToolTip);
     }
@@ -415,8 +415,8 @@ public partial class DealsView : UserControl, IDealsView
         colPrice.Width = LogicalToDeviceUnits(110);
         colDownPayment.Width = LogicalToDeviceUnits(110);
         colReservationDue.Width = LogicalToDeviceUnits(120);
-        colRemaining.Width = LogicalToDeviceUnits(120);
-        colStatus.Width = LogicalToDeviceUnits(130);
+        colRemaining.Width = LogicalToDeviceUnits(170);
+        colStatus.Width = LogicalToDeviceUnits(120);
         var used = colContact.Width + colParcel.Width + colPrice.Width + colDownPayment.Width + colReservationDue.Width
             + colRemaining.Width + colStatus.Width;
         colCreated.Width = Math.Max(0, listDeals.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - used);

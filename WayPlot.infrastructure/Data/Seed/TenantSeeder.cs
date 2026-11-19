@@ -32,6 +32,7 @@ public sealed class TenantSeeder(
     // ---- Fixed demo data (hand-written, so every run is identical) ----
 
     private const string DemoSeedStateKey = "demo.seed-state";
+    private const string DemoExpansionStateKey = "demo.expansion-40-state";
     private const string DemoSeedInProgress = "InProgress";
     private const string DemoSeedComplete = "Complete";
 
@@ -81,6 +82,13 @@ public sealed class TenantSeeder(
         "Isabel Cruz", "Daniel Ramos", "Camila Bautista", "Adrian Castillo", "Lucia Navarro",
         "Mateo Aquino", "Valentina Reyes", "Nicolas Dela Vega", "Bianca Santos", "Lorenzo Perez",
         "Andrea Villanueva", "Emilio Fernandez", "Carla Dominguez", "Joaquin Herrera", "Teresa Lim"
+    ];
+
+    private static readonly string[] ExpansionBuyerNames =
+    [
+        "Olivia Mercado", "Nathaniel Yu", "Patricia Ramos", "Lucas Garcia", "Isabella Torres",
+        "Samuel Flores", "Mia Castillo", "Ethan Villanueva", "Chloe Herrera", "Gabriel Lim",
+        "Ariana Dela Cruz", "Noah Mendoza", "Samantha Reyes", "Daniela Bautista", "Marco Aquino"
     ];
 
     private static readonly string[] PhonePrefixes = ["0917", "0918", "0927", "0905", "0956", "0998"];
@@ -137,22 +145,45 @@ public sealed class TenantSeeder(
                 .Where(setting => setting.Key == DemoSeedStateKey)
                 .Select(setting => setting.Value)
                 .FirstOrDefaultAsync();
+            var expansionState = await lockContext.Settings.AsNoTracking()
+                .Where(setting => setting.Key == DemoExpansionStateKey)
+                .Select(setting => setting.Value)
+                .FirstOrDefaultAsync();
             var parcelCount = await lockContext.Parcels.CountAsync();
 
             if (state == DemoSeedInProgress)
                 return RuleResult.Fail("A previous demo seed stopped partway through. Use Reset demo data before trying again.");
-            if (parcelCount > 0)
-                return RuleResult.Success("Demo data skipped: this tenant already has parcels.");
+            if (expansionState == DemoSeedInProgress)
+                return RuleResult.Fail("The 40-record demo expansion stopped partway through. Use Reset demo data before trying again.");
 
-            await SetDemoSeedStateAsync(lockContext, DemoSeedInProgress);
-            if (userSession.Tier == Tier.C)
-                await EnsureTierCBranchesAsync();
+            var initialSeeded = false;
+            var initialSeedMessage = string.Empty;
+            if (parcelCount == 0)
+            {
+                await SetDemoSeedStateAsync(lockContext, DemoSeedInProgress);
+                if (userSession.Tier == Tier.C)
+                    await EnsureTierCBranchesAsync();
 
-            var seeded = await SeedCoreAsync(companyName);
-            if (!seeded.Ok)
-                return seeded;
-            await SetDemoSeedStateAsync(lockContext, DemoSeedComplete);
-            return seeded;
+                var initialSeed = await SeedCoreAsync(companyName);
+                if (!initialSeed.Ok)
+                    return initialSeed;
+                initialSeeded = true;
+                initialSeedMessage = initialSeed.Message;
+                await SetDemoSeedStateAsync(lockContext, DemoSeedComplete);
+            }
+
+            if (!isDevelopment() || expansionState == DemoSeedComplete)
+                return initialSeeded
+                    ? RuleResult.Success(initialSeedMessage)
+                    : RuleResult.Success("Demo data skipped: this tenant already has parcels.");
+
+            await SetDemoSeedStateAsync(lockContext, DemoSeedInProgress, DemoExpansionStateKey);
+            var expansion = await SeedAdditional40Async();
+            await SetDemoSeedStateAsync(lockContext, DemoSeedComplete, DemoExpansionStateKey);
+
+            if (initialSeeded)
+                return RuleResult.Success($"{initialSeedMessage} Added 40 development demo records: 15 parcels, 15 contacts, and 10 leads.");
+            return RuleResult.Success($"{expansion.Message} Added 40 development demo records: 15 parcels, 15 contacts, and 10 leads.");
         }
         catch (SeedFailure ex)
         {
@@ -210,7 +241,7 @@ public sealed class TenantSeeder(
                 await db.Owners.IgnoreQueryFilters().ExecuteDeleteAsync();
                 await db.Outbox.ExecuteDeleteAsync();
                 await db.Settings.IgnoreQueryFilters()
-                    .Where(setting => setting.Key == DemoSeedStateKey)
+                    .Where(setting => setting.Key == DemoSeedStateKey || setting.Key == DemoExpansionStateKey)
                     .ExecuteDeleteAsync();
 
                 await tx.CommitAsync();
@@ -259,14 +290,115 @@ public sealed class TenantSeeder(
         }
     }
 
-    private static async Task SetDemoSeedStateAsync(TenantDbContext db, string state)
+    private static async Task SetDemoSeedStateAsync(
+        TenantDbContext db,
+        string state,
+        string key = DemoSeedStateKey)
     {
-        var setting = await db.Settings.FirstOrDefaultAsync(item => item.Key == DemoSeedStateKey);
+        var setting = await db.Settings.FirstOrDefaultAsync(item => item.Key == key);
         if (setting is null)
-            db.Settings.Add(new Setting { Key = DemoSeedStateKey, Value = state });
+            db.Settings.Add(new Setting { Key = key, Value = state });
         else
             setting.Value = state;
         await db.SaveChangesAsync();
+    }
+
+    private async Task<RuleResult> SeedAdditional40Async()
+    {
+        await pipelineStages.EnsureLoadedAsync();
+        if (userSession.Tier == Tier.C)
+            await EnsureTierCBranchesAsync();
+
+        IReadOnlyList<Staff> activeAgents;
+        await using (var staffUow = uowFactory.Create())
+            activeAgents = await staffUow.Staff.ListActiveAgentsAsync();
+        var seedAgent = activeAgents
+            .Where(agent => userSession.Tier != Tier.C || agent.BranchId is not null)
+            .OrderBy(agent => agent.Username, StringComparer.OrdinalIgnoreCase)
+            .FirstOrDefault();
+        if (seedAgent is null)
+            throw new SeedFailure("An active Agent is required to seed the additional demo records.");
+        userSession.BranchId = seedAgent.BranchId;
+
+        Owner? owner;
+        await using (var ownerUow = uowFactory.Create())
+            owner = (await ownerUow.Owners.ListAsync()).FirstOrDefault();
+        if (owner is null)
+            throw new SeedFailure("An existing owner is required to seed the additional demo parcels.");
+
+        var rnd = new Random(4040);
+        var parcels = new List<ParcelDto>();
+
+        for (var i = 0; i < 15; i++)
+        {
+            var column = i % 4;
+            var row = 8 + i / 4;
+            var parcelIndex = ParcelStatuses.Length + AdditionalBuyerNames.Length + i;
+            var area = 250m + rnd.Next(0, 31) * 5;
+            var perSqm = 8_500 + rnd.Next(0, 11) * 500;
+            var price = Math.Round(area * perSqm / 1000m, MidpointRounding.AwayFromZero) * 1000m;
+            var fee = Math.Round(price * (rnd.Next(0, 2) == 0 ? 0.03m : 0.05m) / 1000m,
+                MidpointRounding.AwayFromZero) * 1000m;
+            var width = Math.Min(20.0, Math.Max(16 + rnd.Next(0, 5), (double)area / 23.0));
+            var depth = (double)area / width;
+
+            parcels.Add(await CreateSeedParcelAsync(new CreateParcelRequest(
+                $"Blk {row + 1} Lot {column + 1}",
+                Descriptions[rnd.Next(Descriptions.Length)],
+                area,
+                rnd.Next(0, 2) == 0 ? "R-1" : "R-2",
+                price,
+                fee,
+                Polygon(rnd, -52 + column * 26, -45 + row * 30, width, depth),
+                null,
+                null,
+                $"TD-2026-{1000 + parcelIndex * 17:0000}",
+                $"TCT-{210000 + parcelIndex * 331}",
+                UtilitiesOptions[rnd.Next(UtilitiesOptions.Length)],
+                RoadOptions[rnd.Next(RoadOptions.Length)],
+                owner.Id,
+                ParcelStatus.Available,
+                seedAgent.Id)));
+        }
+
+        var contacts = new List<SeedContact>();
+        for (var i = 0; i < ExpansionBuyerNames.Length; i++)
+        {
+            var name = ExpansionBuyerNames[i];
+            var digits = $"0999800{i + 1:0000}";
+            var phone = $"{digits[..4]} {digits[4..7]} {digits[7..]}";
+            var created = Need(
+                await contactService.CaptureAsync(new CaptureContactRequest(
+                    name,
+                    phone,
+                    $"demo.expansion.buyer.{i + 1:000}@example.com",
+                    Sources[i % Sources.Length],
+                    ContactType.Customer,
+                    ConsentSms: true,
+                    ConsentEmail: true,
+                    AssignedStaffId: seedAgent.Id)),
+                $"Expansion contact {name}");
+            if (created.MatchedExisting)
+                throw new SeedFailure($"{name} was unexpectedly matched to an existing contact.");
+            contacts.Add(new SeedContact(created.ContactId, name, phone, ContactType.Customer));
+        }
+
+        SeedLeadPosition[] leadPositions =
+        [
+            SeedLeadPosition.First, SeedLeadPosition.New, SeedLeadPosition.Middle, SeedLeadPosition.New,
+            SeedLeadPosition.First, SeedLeadPosition.Middle, SeedLeadPosition.New, SeedLeadPosition.First,
+            SeedLeadPosition.New, SeedLeadPosition.Middle
+        ];
+        for (var i = 0; i < leadPositions.Length; i++)
+        {
+            var lead = Need(
+                await leadService.AttachContactToParcelAsync(
+                    new AttachLeadRequest(contacts[i].Id, parcels[i].Id, seedAgent.Id)),
+                $"Expansion lead for {contacts[i].FullName} on {parcels[i].Label}");
+            await AdvanceAsync(lead.Id, leadPositions[i], parcels[i], rnd);
+        }
+
+        return RuleResult.Success("Additional demo records prepared.");
     }
 
     private async Task<RuleResult> SeedCoreAsync(string? companyName)

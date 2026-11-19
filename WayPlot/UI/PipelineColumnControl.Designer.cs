@@ -33,7 +33,7 @@ namespace WayPlot.UI
             lblHeader.AutoSize = true;
             lblHeader.Margin = new Padding(4, 4, 4, 8);
             lblNotice.AutoSize = true;
-            lblNotice.MaximumSize = new Size(280, 0);
+            lblNotice.MaximumSize = new Size(280, int.MaxValue);
             lblNotice.Margin = new Padding(4, 0, 4, 6);
             lblNotice.Visible = false;
             cards.Dock = DockStyle.Fill;
@@ -42,6 +42,8 @@ namespace WayPlot.UI
             cards.WrapContents = false;
             cards.AutoScroll = true;
             Controls.Add(layout);
+            AutoScaleDimensions = new SizeF(96F, 96F);
+            AutoScaleMode = AutoScaleMode.Dpi;
             MinimumSize = new Size(300, 240);
             Size = new Size(300, 500);
             Name = "PipelineColumnControl";

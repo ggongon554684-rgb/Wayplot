@@ -49,8 +49,10 @@ public partial class CommissionRulesDialog : Form
                 return;
             }
             _expectedVersion = current.Version;
-            lblCurrentVersion.Text = $"Current version {current.Version}; last changed by {current.ChangedBy} " +
-                $"on {current.ChangedAtUtc.ToLocalTime():g}.";
+            lblCurrentVersion.Text = current.Version == 0
+                ? "Default rules (version 0). Save to keep these rules for future deals."
+                : $"Current version {current.Version}; last changed by {current.ChangedBy} " +
+                  $"on {current.ChangedAtUtc.ToLocalTime():g}.";
             cboCommissionType.SelectedIndex = Array.IndexOf(CalculationTypes, current.CommissionType);
             nudCommissionAmount.Value = Clamp(nudCommissionAmount, current.CommissionAmount);
             nudAgentShare.Value = Clamp(nudAgentShare, current.AgentSharePercent);

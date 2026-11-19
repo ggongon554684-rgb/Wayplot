@@ -131,6 +131,8 @@ namespace WayPlot.Views
             btnApprove.Text = "Approve payout";
             btnMarkPaid.Text = "Mark Paid";
             Controls.Add(root);
+            AutoScaleDimensions = new SizeF(96F, 96F);
+            AutoScaleMode = AutoScaleMode.Dpi;
             Name = "AdminReviewView";
             Size = new Size(1100, 700);
             root.ResumeLayout(false);

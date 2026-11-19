@@ -79,10 +79,10 @@ namespace WayPlot.Views
 
             columnHeaders.ColumnCount = 5;
             columnHeaders.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20F));
-            columnHeaders.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 12F));
-            columnHeaders.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 38F));
+            columnHeaders.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 10F));
+            columnHeaders.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 35F));
             columnHeaders.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 15F));
-            columnHeaders.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 15F));
+            columnHeaders.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20F));
             columnHeaders.Controls.Add(lblSlotHeader, 0, 0);
             columnHeaders.Controls.Add(lblActiveHeader, 1, 0);
             columnHeaders.Controls.Add(lblNameHeader, 2, 0);
@@ -104,6 +104,8 @@ namespace WayPlot.Views
             flowStages.Dock = DockStyle.Fill;
             flowStages.FlowDirection = FlowDirection.TopDown;
             flowStages.WrapContents = false;
+            flowStages.Margin = new Padding(0);
+            flowStages.Padding = new Padding(0);
             flowStages.TabIndex = 0;
             lblClosedFixed.AutoSize = true;
             lblClosedFixed.Text = "Closed (fixed; always before Lost)";
@@ -129,6 +131,8 @@ namespace WayPlot.Views
             Controls.Add(layout);
             AcceptButton = btnSave;
             CancelButton = btnCancel;
+            AutoScaleDimensions = new SizeF(96F, 96F);
+            AutoScaleMode = AutoScaleMode.Dpi;
             FormBorderStyle = FormBorderStyle.Sizable;
             MinimumSize = new Size(800, 560);
             Name = "PipelineStagesDialog";

@@ -71,7 +71,7 @@ public partial class PipelineStagesDialog : Form
         var rowPanel = new Panel
         {
             Height = 40,
-            Width = flowStages.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 8,
+            Width = Math.Max(200, flowStages.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 8),
             Margin = new Padding(0, 0, 0, 4),
             AccessibleName = $"{PipelineStageDefinition.Key(stage.Stage)} stage settings"
         };
@@ -83,10 +83,10 @@ public partial class PipelineStagesDialog : Form
             Margin = new Padding(0)
         };
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20F));
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 12F));
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 38F));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 10F));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 35F));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 15F));
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 15F));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20F));
 
         var slot = new Label
         {

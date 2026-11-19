@@ -47,6 +47,9 @@ public sealed class PipelinePresenter(
         {
             var result = await leads.GetPipelineBoardAsync(filter);
             if (ticket != _latest || view.IsDisposed) return;
+            WayPlot.UI.AppLog.Info("PipelinePresenter.LoadAsync: ok=" + result.Ok +
+                ", columns=" + (result.Value?.Columns.Count ?? -1) +
+                ", cards=" + (result.Value?.Columns.Sum(column => column.Cards.Count) ?? -1));
             if (!result.Ok || result.Value is null)
             {
                 view.ShowStatus(result.Message, true);
@@ -86,6 +89,9 @@ public sealed class PipelinePresenter(
 
     public Task<ServiceResult<IReadOnlyList<ParcelDto>>> ParcelsAsync() =>
         parcels.ListAsync();
+
+    public Task<ServiceResult<IReadOnlyList<ParcelFilterOption>>> ParcelFilterOptionsAsync() =>
+        parcels.ListFilterOptionsAsync();
 
     public Task<ServiceResult<IReadOnlyList<StaffListItem>>> StaffAsync() =>
         staff.ListStaffAsync();

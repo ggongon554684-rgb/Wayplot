@@ -37,6 +37,7 @@ namespace WayPlot.Views
             cboBranch = new ComboBox();
             btnChangeBranch = new Button();
             reassignment = new GroupBox();
+            reassignmentScroll = new Panel();
             reassignmentLayout = new TableLayoutPanel();
             lblRecordType = new Label();
             cboRecordType = new ComboBox();
@@ -71,9 +72,9 @@ namespace WayPlot.Views
             root.RowCount = 5;
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            root.RowStyles.Add(new RowStyle(SizeType.Percent, 58F));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            root.RowStyles.Add(new RowStyle(SizeType.Percent, 42F));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
             header.ColumnCount = 2;
             header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -149,6 +150,8 @@ namespace WayPlot.Views
             reassignment.Dock = DockStyle.Fill;
             reassignment.Text = "Reassign records";
             reassignment.Padding = new Padding(10);
+            reassignmentScroll.AutoScroll = true;
+            reassignmentScroll.Dock = DockStyle.Fill;
             reassignmentLayout.ColumnCount = 4;
             reassignmentLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             reassignmentLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
@@ -201,8 +204,11 @@ namespace WayPlot.Views
             }
             btnReassign.Text = "Reassign selected record";
             btnReassignAll.Text = "Reassign all from Agent";
-            reassignment.Controls.Add(reassignmentLayout);
+            reassignmentScroll.Controls.Add(reassignmentLayout);
+            reassignment.Controls.Add(reassignmentScroll);
             Controls.Add(root);
+            AutoScaleDimensions = new SizeF(96F, 96F);
+            AutoScaleMode = AutoScaleMode.Dpi;
             Name = "TeamAdminView";
             Size = new Size(1100, 700);
             root.ResumeLayout(false);
@@ -243,6 +249,7 @@ namespace WayPlot.Views
         private ComboBox cboBranch;
         private Button btnChangeBranch;
         private GroupBox reassignment;
+        private Panel reassignmentScroll;
         private TableLayoutPanel reassignmentLayout;
         private Label lblRecordType;
         private ComboBox cboRecordType;

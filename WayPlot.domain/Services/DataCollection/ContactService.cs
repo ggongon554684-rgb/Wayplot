@@ -270,6 +270,16 @@ public sealed class ContactService(
         return ServiceResult<IReadOnlyList<ContactListItem>>.Success(items, string.Empty);
     }
 
+    /// <summary>
+    /// A Client is a Customer whose deal was confirmed, so the Customers filter keeps approved
+    /// customers visible in the Contacts tab. Landowners stay in their own filter.
+    /// </summary>
+    public static bool MatchesKindFilter(PersonKind kind, IReadOnlySet<PersonKind> kinds)
+    {
+        if (kinds.Count == 0 || kinds.Contains(kind)) return true;
+        return kind == PersonKind.Client && kinds.Contains(PersonKind.Customer);
+    }
+
     public async Task<ServiceResult<IReadOnlyList<PeopleListItemDto>>> ListPeopleAsync(PeopleFilter filter)
     {
         var scope = access.GetDataReadScope("people");
@@ -289,7 +299,9 @@ public sealed class ContactService(
         var allDeals = await uow.Deals.ListAsync(
             scope.Value.Kind == TenantDataScopeKind.Agent ? scope.Value.StaffId : null,
             scope.Value.Kind == TenantDataScopeKind.Branch ? scope.Value.BranchId : null);
-        var parcels = await uow.Parcels.ListVisibleToAsync(scope.Value);
+        var parcelOwnerIds = await TimingLog.Run(
+            "ContactService.ListPeopleAsync.parcelOwners",
+            () => uow.Parcels.ListOwnerIdsAsync(scope.Value));
 
         var staffIds = contacts.Where(contact => contact.AssignedStaffId is not null)
             .Select(contact => contact.AssignedStaffId!.Value)
@@ -298,8 +310,8 @@ public sealed class ContactService(
         var staff = await uow.Staff.ListByIdsAsync(staffIds);
         var staffNames = staff.ToDictionary(member => member.Id, member => member.FullName);
 
-        var ownerParcelCounts = parcels
-            .GroupBy(parcel => parcel.OwnerId)
+        var ownerParcelCounts = parcelOwnerIds
+            .GroupBy(ownerId => ownerId)
             .ToDictionary(group => group.Key, group => group.Count());
         var owners = await uow.Owners.ListForVisibleParcelsAsync(scope.Value);
 
@@ -315,7 +327,7 @@ public sealed class ContactService(
                     ContactType.Landowner => PersonKind.Landowner,
                     _ => PersonKind.Customer
                 };
-                if (kinds.Count > 0 && !kinds.Contains(kind))
+                if (!MatchesKindFilter(kind, kinds))
                     continue;
 
                 var matchingOwner = kind == PersonKind.Landowner

@@ -255,10 +255,10 @@ public sealed class DealService(
             }
 
             var closingStage = PipelineStageDefinition.ClosingStage(configuration);
-            if (lead.Stage != closingStage)
+            var closeRule = PipelineRules.CanRequestClosed(lead, closingStage);
+            if (!closeRule.Ok)
             {
-                result = ServiceResult<DealListItem>.Fail(
-                    "The pipeline stages were just changed. Refresh and try again.");
+                result = ServiceResult<DealListItem>.Fail(closeRule.Message);
                 return;
             }
             if (lead.CloseRequested)

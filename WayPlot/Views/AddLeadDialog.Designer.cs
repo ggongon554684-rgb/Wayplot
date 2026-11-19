@@ -30,6 +30,7 @@ namespace WayPlot.Views
             SuspendLayout();
 
             layout.ColumnCount = 1;
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             layout.Controls.Add(lblParcel, 0, 0);
             layout.Controls.Add(picker, 0, 1);
             layout.Controls.Add(lblAgent, 0, 2);
@@ -63,6 +64,8 @@ namespace WayPlot.Views
             txtNote.Dock = DockStyle.Fill;
 
             buttons.FlowDirection = FlowDirection.RightToLeft;
+            buttons.Dock = DockStyle.Fill;
+            buttons.WrapContents = false;
             buttons.Controls.Add(btnSave);
             buttons.Controls.Add(btnCancel);
             btnSave.Text = "Add lead";
@@ -71,6 +74,8 @@ namespace WayPlot.Views
 
             AcceptButton = btnSave;
             CancelButton = btnCancel;
+            AutoScaleDimensions = new SizeF(96F, 96F);
+            AutoScaleMode = AutoScaleMode.Dpi;
             ClientSize = new Size(520, 520);
             Controls.Add(layout);
             Text = "Add lead";

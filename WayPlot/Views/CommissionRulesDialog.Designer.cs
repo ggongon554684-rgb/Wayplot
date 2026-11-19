@@ -91,13 +91,13 @@ namespace WayPlot.Views
             layout.Controls.Add(lblHistory, 0, 20);
             layout.Controls.Add(listHistory, 0, 21);
             layout.Controls.Add(lblError, 0, 22);
-            layout.Controls.Add(buttons, 0, 23);
+            layout.AutoScroll = true;
             layout.Dock = DockStyle.Fill;
             layout.Name = "layout";
             layout.Padding = new Padding(24);
             layout.RowCount = 24;
             for (var index = 0; index < 24; index++)
-                layout.RowStyles.Add(new RowStyle(index == 21 ? SizeType.Percent : SizeType.AutoSize, index == 21 ? 100F : 0F));
+                layout.RowStyles.Add(new RowStyle(index == 21 ? SizeType.Absolute : SizeType.AutoSize, index == 21 ? 180F : 0F));
             lblTitle.AutoSize = true;
             lblTitle.Margin = new Padding(0, 0, 0, 12);
             lblTitle.Name = "lblTitle";
@@ -288,7 +288,7 @@ namespace WayPlot.Views
             buttons.AutoSize = true;
             buttons.Controls.Add(btnSave);
             buttons.Controls.Add(btnCancel);
-            buttons.Dock = DockStyle.Fill;
+            buttons.Dock = DockStyle.Bottom;
             buttons.FlowDirection = FlowDirection.RightToLeft;
             buttons.Margin = new Padding(0);
             buttons.Name = "buttons";
@@ -307,12 +307,14 @@ namespace WayPlot.Views
             AutoScaleDimensions = new SizeF(96F, 96F);
             AutoScaleMode = AutoScaleMode.Dpi;
             CancelButton = btnCancel;
-            ClientSize = new Size(780, 1120);
+            ClientSize = new Size(780, 760);
             Controls.Add(layout);
+            Controls.Add(buttons);
             FormBorderStyle = FormBorderStyle.Sizable;
             MaximizeBox = false;
             MinimizeBox = false;
-            MinimumSize = new Size(700, 900);
+            MaximumSize = new Size(1024, 900);
+            MinimumSize = new Size(700, 620);
             Name = "CommissionRulesDialog";
             ShowIcon = false;
             ShowInTaskbar = false;

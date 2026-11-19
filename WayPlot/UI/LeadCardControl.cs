@@ -79,6 +79,20 @@ public partial class LeadCardControl : UserControl
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Func<LeadCardDto, Task<IReadOnlyList<LeadMoveOptionDto>>>? DragStarting { get; set; }
 
+    /// <summary>
+    /// The column owns the card width. Height still follows the content, but the width is pinned
+    /// and capped so AutoSize can never grow a card past the column's usable width.
+    /// </summary>
+    public void SetCardWidth(int width, int verticalGap)
+    {
+        Margin = new Padding(0, 0, 0, verticalGap);
+        // A 0 in MaximumSize.Height is a real zero limit, not "unlimited": with AutoSize
+        // it collapses the card to Height=0, so the card renders but is invisible.
+        // Cap the width only and let the height follow the content.
+        MaximumSize = new Size(width, int.MaxValue);
+        Width = width;
+    }
+
     public void SetCard(LeadCardDto card, bool isAdmin)
     {
         Card = card;

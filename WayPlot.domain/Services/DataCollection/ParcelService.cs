@@ -384,8 +384,22 @@ public sealed class ParcelService(
             return ServiceResult<IReadOnlyList<ParcelDto>>.Fail(permission.Message);
 
         await using var uow = uowFactory.Create();
+        var parcels = await TimingLog.Run(
+            "ParcelService.ListAsync.parcels", () => uow.Parcels.ListAsync());
         return ServiceResult<IReadOnlyList<ParcelDto>>.Success(
-            (await uow.Parcels.ListAsync()).Select(parcel => ToDto(parcel, parcel.Owner)).ToList());
+            parcels.Select(parcel => ToDto(parcel, parcel.Owner)).ToList());
+    }
+
+    public async Task<ServiceResult<IReadOnlyList<ParcelFilterOption>>> ListFilterOptionsAsync()
+    {
+        var permission = access.RequireParcelRead();
+        if (!permission.Ok)
+            return ServiceResult<IReadOnlyList<ParcelFilterOption>>.Fail(permission.Message);
+
+        await using var uow = uowFactory.Create();
+        var options = await TimingLog.Run(
+            "ParcelService.ListFilterOptionsAsync.parcels", () => uow.Parcels.ListFilterOptionsAsync());
+        return ServiceResult<IReadOnlyList<ParcelFilterOption>>.Success(options);
     }
 
     public async Task<ParcelResult> GetAsync(Guid id)

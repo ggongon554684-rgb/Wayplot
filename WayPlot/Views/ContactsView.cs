@@ -100,28 +100,57 @@ public partial class ContactsView : UserControl, IContactsView
             if (_presenter is not null && !DesignMode)
             {
                 AppLog.Info("Contacts: load started");
-                await LoadAgentsAsync();
-                AppLog.Info("Contacts: agents loaded");
-                await _presenter.RefreshDealStatusesAsync();
-                AppLog.Info("Contacts: deal statuses refreshed");
+                if (!await AppLog.TimeAsync(
+                        "Contacts.LoadAgentsAsync", LoadAgentsAsync, AppLog.ScreenLoadTimeout))
+                {
+                    ShowStatus("Loading agents took too long. Try again.", true);
+                    return;
+                }
+                if (!await AppLog.TimeAsync(
+                        "Contacts.RefreshDealStatusesAsync",
+                        () => _presenter.RefreshDealStatusesAsync(),
+                        AppLog.ScreenLoadTimeout))
+                {
+                    ShowStatus("Refreshing deal statuses took too long. Try again.", true);
+                    return;
+                }
                 if (ShowContactSelection is { } contactId)
                 {
                     _kinds = new HashSet<PersonKind>();
                     _presenter.SetKindFilter(_kinds);
                     ApplyKindSelection(null);
                 }
-                await _presenter.LoadAsync();
-                AppLog.Info("Contacts: list loaded");
+                if (!await AppLog.TimeAsync(
+                        "Contacts.LoadAsync", () => _presenter.LoadAsync(), AppLog.ScreenLoadTimeout))
+                {
+                    ShowStatus("Loading contacts took too long. Try again.", true);
+                    return;
+                }
                 if (ShowContactSelection is { } pendingId)
                 {
                     var person = _people.FirstOrDefault(item => item.Id == pendingId);
                     if (person is null)
                     {
-                        var contact = await _presenter.GetContactAsync(pendingId);
-                        if (contact.Ok && contact.Value is not null)
+                        var contact = await AppLog.TimeAsync(
+                            "Contacts.GetContactAsync",
+                            () => _presenter.GetContactAsync(pendingId),
+                            AppLog.ScreenLoadTimeout);
+                        if (!contact.Completed)
                         {
-                            txtSearch.Text = contact.Value.FullName;
-                            await _presenter.LoadAsync(contact.Value.FullName);
+                            ShowStatus("Loading the selected contact took too long.", true);
+                            return;
+                        }
+                        if (contact.Value is { Ok: true, Value: not null } selected)
+                        {
+                            txtSearch.Text = selected.Value.FullName;
+                            if (!await AppLog.TimeAsync(
+                                    "Contacts.LoadAsync(search)",
+                                    () => _presenter.LoadAsync(selected.Value.FullName),
+                                    AppLog.ScreenLoadTimeout))
+                            {
+                                ShowStatus("Loading contacts took too long. Try again.", true);
+                                return;
+                            }
                             person = _people.FirstOrDefault(item => item.Id == pendingId);
                         }
                     }

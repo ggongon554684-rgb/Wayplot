@@ -175,6 +175,13 @@ public partial class TeamAdminView : UserControl
     private void UpdateStaffActions()
     {
         var member = SelectedStaff;
+        var hasBranching = _presenter?.HasBranching == true;
+        lblBranch.Visible = hasBranching;
+        cboBranch.Visible = hasBranching;
+        if (hasBranching && !listStaff.Columns.Contains(colBranch))
+            listStaff.Columns.Add(colBranch);
+        else if (!hasBranching && listStaff.Columns.Contains(colBranch))
+            listStaff.Columns.Remove(colBranch);
         var selectedBranch = cboBranch.SelectedItem as BranchListItem;
         var branchUnavailable = member is null ? "Select a staff member first."
             : selectedBranch is null ? "No existing branches are available."
@@ -193,8 +200,8 @@ public partial class TeamAdminView : UserControl
             new(btnReactivate, member is not null && !member.IsActive,
                 member is not null && !member.IsActive,
                 member is null ? "Select a staff member first." : null, false),
-            new(btnChangeBranch, _presenter?.HasBranching == true,
-                _presenter?.HasBranching == true && branchUnavailable is null,
+            new(btnChangeBranch, hasBranching,
+                hasBranching && branchUnavailable is null,
                 branchUnavailable, false)
         ], toolTip);
     }

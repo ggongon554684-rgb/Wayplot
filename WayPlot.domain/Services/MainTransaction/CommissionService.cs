@@ -20,7 +20,14 @@ public sealed class CommissionService(
 {
     private const string RulesSettingKey = "deals.commission-rules";
     private const string CompanyRecipientRole = "Company";
+    private const string DefaultChangedBy = "System default";
     private const decimal MaximumAmount = 9999999999999999.99m;
+
+    // Safe fallback so a missing rules row never blocks a Closed deal or its dependent payouts.
+    private const decimal DefaultCommissionPercent = 5m;
+    private const decimal DefaultAgentSharePercent = 50m;
+    private const decimal DefaultCompanySharePercent = 50m;
+    private const decimal DefaultReferralAmount = 100m;
     private static readonly JsonSerializerOptions RuleJsonOptions = new()
     {
         Converters = { new JsonStringEnumConverter() }
@@ -38,6 +45,10 @@ public sealed class CommissionService(
         if (!TryReadRules(await uow.Settings.GetForDisplayAsync(RulesSettingKey), out var snapshot))
             return ServiceResult<CommissionRulesSnapshot>.Fail("Commission rule history could not be read. No changes were made.");
 
+        // Show the fallback as version 0 so the dialog is populated and the first save writes version 1.
+        if (snapshot.Current is null)
+            snapshot = snapshot with { Current = DefaultRules(clock.UtcNow) };
+
         return ServiceResult<CommissionRulesSnapshot>.Success(snapshot);
     }
 
@@ -54,6 +65,8 @@ public sealed class CommissionService(
             return ServiceResult<CommissionRulesSnapshot>.Fail(validation);
 
         await using var uow = uowFactory.Create();
+        // Read the setting as a tracked entity so its Version token is sent on update.
+        // GetForDisplayAsync is no-tracking and would lose the concurrency token.
         var setting = await uow.Settings.GetByKeyAsync(RulesSettingKey);
         if (!TryReadRules(setting, out var current))
             return ServiceResult<CommissionRulesSnapshot>.Fail("Commission rule history could not be read. No changes were made.");
@@ -171,11 +184,11 @@ public sealed class CommissionService(
         if (commissionExists && bonusExists)
             return ServiceResult<bool>.Success(true);
 
-        if (!TryReadRules(await uow.Settings.GetForDisplayAsync(RulesSettingKey), out var rules)
-            || rules.Current is not { } current)
-            return ServiceResult<bool>.Fail("Set valid commission and referral rules before confirming Closed.");
+        if (!TryReadRules(await uow.Settings.GetForDisplayAsync(RulesSettingKey), out var rules))
+            return ServiceResult<bool>.Fail("Commission rule history could not be read. No changes were made.");
 
-        return await AddMissingPayoutsAsync(uow, deal, current, commissionExists, bonusExists);
+        return await AddMissingPayoutsAsync(
+            uow, deal, PayoutRules(rules), commissionExists, bonusExists);
     }
 
     internal async Task<IReadOnlyList<PayoutChanged>> HandleDealEndedAsync(
@@ -202,9 +215,9 @@ public sealed class CommissionService(
         if (deals.Count == 0)
             return ServiceResult<bool>.Success(true);
 
-        if (!TryReadRules(await uow.Settings.GetForDisplayAsync(RulesSettingKey), out var rules)
-            || rules.Current is not { } current)
-            return ServiceResult<bool>.Fail("Configure commission rules before generating payouts for fully paid deals.");
+        if (!TryReadRules(await uow.Settings.GetForDisplayAsync(RulesSettingKey), out var rules))
+            return ServiceResult<bool>.Fail("Commission rule history could not be read. No changes were made.");
+        var current = PayoutRules(rules);
 
         foreach (var deal in deals)
         {
@@ -440,6 +453,22 @@ public sealed class CommissionService(
         return null;
     }
 
+    private CommissionRulesVersion PayoutRules(CommissionRulesSnapshot rules) =>
+        rules.Current ?? DefaultRules(clock.UtcNow);
+
+    private static CommissionRulesVersion DefaultRules(DateTime changedAtUtc) => new(
+        0,
+        changedAtUtc,
+        DefaultChangedBy,
+        CommissionCalculationType.Percent,
+        DefaultCommissionPercent,
+        DefaultAgentSharePercent,
+        DefaultCompanySharePercent,
+        0m,
+        CommissionCalculationType.Fixed,
+        DefaultReferralAmount,
+        CommissionPayableTiming.AfterDownPayment);
+
     private async Task<CommissionPayableTiming> GetPayableTimingAsync(ITenantUnitOfWork uow) =>
         ReadPayableTiming(await uow.Settings.GetForDisplayAsync(RulesSettingKey));
 
@@ -596,7 +625,7 @@ public sealed class CommissionService(
 
     private static bool TryReadRules(Setting? setting, out CommissionRulesSnapshot snapshot)
     {
-        if (setting is null)
+        if (setting is null || string.IsNullOrWhiteSpace(setting.Value))
         {
             snapshot = new CommissionRulesSnapshot(null, Array.Empty<CommissionRulesVersion>());
             return true;

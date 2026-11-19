@@ -73,16 +73,31 @@ public partial class PipelineColumnControl : UserControl
         lblNotice.Visible = !string.IsNullOrEmpty(lblNotice.Text);
     }
 
+    private const int MinimumCardWidth = 160;
+    private const int CardVerticalGap = 6;
+    private bool _fittingCards;
+
     /// <summary>
-    /// Sizes every card to the list width minus the scrollbar, so a card is never wider than its
-    /// column (which is what produced the horizontal scrollbar under each card). Uses the outer
-    /// Width, not ClientSize, so a scrollbar appearing cannot trigger a resize loop.
+    /// Single source of truth for card width. The scrollbar gutter is reserved unconditionally so
+    /// the value does not change when a scrollbar appears or disappears; using the outer Width
+    /// (rather than ClientSize) keeps a scrollbar from starting a resize loop. Cards get zero
+    /// horizontal margin and a capped width, so the value below is exactly what they render at.
     /// </summary>
     private void FitCards()
     {
-        var width = Math.Max(160, cards.Width - SystemInformation.VerticalScrollBarWidth - 8);
-        foreach (Control card in cards.Controls)
-            card.Width = width;
+        if (_fittingCards || cards.IsDisposed) return;
+        _fittingCards = true;
+        try
+        {
+            var width = Math.Max(
+                MinimumCardWidth, cards.Width - SystemInformation.VerticalScrollBarWidth);
+            foreach (var card in cards.Controls.OfType<LeadCardControl>())
+                card.SetCardWidth(width, CardVerticalGap);
+        }
+        finally
+        {
+            _fittingCards = false;
+        }
     }
 
     public void SetDropState(bool allowed, string? reason)

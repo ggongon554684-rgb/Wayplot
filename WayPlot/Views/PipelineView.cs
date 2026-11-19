@@ -64,6 +64,10 @@ public partial class PipelineView : UserControl, IPipelineView
         {
             _presenter = value;
             UpdateRoleActions();
+            // OnLoad can fire before the presenter is handed over. If that happened,
+            // start the one-time initial load here instead of losing it entirely.
+            if (_onLoadFired && value is not null)
+                _ = RunUiAsync(EnsureInitialLoadAsync);
         }
     }
 
@@ -75,23 +79,42 @@ public partial class PipelineView : UserControl, IPipelineView
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Action<Guid>? ShowContactRequested { get; set; }
 
+    private bool _onLoadFired;
+    private bool _initialLoadStarted;
+
     protected override async void OnLoad(EventArgs e)
     {
+        _onLoadFired = true;
         try
         {
             base.OnLoad(e);
+            AppLog.Info($"PipelineView.OnLoad: presenter={_presenter is not null}, designMode={DesignMode}");
             LoadDetailWidth();
-            if (_presenter is not null && !DesignMode)
-            {
-                await LoadFiltersAsync();
-                await ReloadAsync();
-            }
+            await EnsureInitialLoadAsync();
         }
         catch (Exception ex)
         {
             AppLog.Error("PipelineView.OnLoad", ex);
             if (!IsDisposed)
                 ShowStatus("Could not load the pipeline. Try again.", true);
+        }
+    }
+
+    /// <summary>Loads filters and the board once, whichever arrives first: OnLoad or the presenter.</summary>
+    private async Task EnsureInitialLoadAsync()
+    {
+        if (_initialLoadStarted || _presenter is null || DesignMode || IsDisposed) return;
+        _initialLoadStarted = true;
+        if (!await AppLog.TimeAsync(
+                "Pipeline.LoadFiltersAsync", LoadFiltersAsync, AppLog.ScreenLoadTimeout))
+        {
+            ShowStatus("Loading filters took too long. Try again.", true);
+            return;
+        }
+        if (!await AppLog.TimeAsync(
+                "Pipeline.ReloadAsync", ReloadAsync, AppLog.ScreenLoadTimeout))
+        {
+            ShowStatus("Loading the pipeline took too long. Try again.", true);
         }
     }
 
@@ -136,7 +159,8 @@ public partial class PipelineView : UserControl, IPipelineView
         _filterLoading++;
         try
         {
-            var parcels = await _presenter.ParcelsAsync();
+            var parcels = await AppLog.TimeAsync(
+                "Pipeline.ParcelFilterOptionsAsync", () => _presenter.ParcelFilterOptionsAsync());
             if (parcels.Ok && parcels.Value is not null)
             {
                 cboParcel.Items.Clear();
@@ -154,7 +178,8 @@ public partial class PipelineView : UserControl, IPipelineView
 
             if (_presenter.IsAdmin)
             {
-                var staff = await _presenter.StaffAsync();
+                var staff = await AppLog.TimeAsync(
+                    "Pipeline.StaffAsync", () => _presenter.StaffAsync());
                 if (staff.Ok && staff.Value is not null)
                 {
                     cboAgent.Items.Clear();
@@ -188,6 +213,8 @@ public partial class PipelineView : UserControl, IPipelineView
     {
         if (IsDisposed) return;
         _board = board;
+        AppLog.Info($"PipelineView.ShowBoard: columns={board.Columns.Count}, cards=" +
+            board.Columns.Sum(column => column.Cards.Count));
         var selectedId = _selectedLeadId;
         boardPanel.SuspendLayout();
         boardPanel.Controls.Clear();
@@ -477,7 +504,7 @@ public partial class PipelineView : UserControl, IPipelineView
             {
                 Text = $"Viewing date: {viewingDate.ToLocalTime():g}",
                 AutoSize = true,
-                MaximumSize = new Size(360, 0),
+                MaximumSize = new Size(360, int.MaxValue),
                 Margin = new Padding(8)
             });
         }
@@ -495,7 +522,7 @@ public partial class PipelineView : UserControl, IPipelineView
                            (string.IsNullOrWhiteSpace(item.Detail) ? "" : $" — {item.Detail}") +
                            (string.IsNullOrWhiteSpace(item.ByStaffName) ? "" : $" ({item.ByStaffName})"),
                     AutoSize = true,
-                    MaximumSize = new Size(360, 0),
+                    MaximumSize = new Size(360, int.MaxValue),
                     Margin = new Padding(8)
                 });
             }

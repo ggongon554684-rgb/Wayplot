@@ -70,7 +70,8 @@ namespace WayPlot.Views
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             layout.Dock = DockStyle.Fill;
             layout.Name = "layout";
-            layout.Padding = new Padding(24);
+            // RoundedPanel already supplies the 24px inset; a second one doubled the gap above the grid.
+            layout.Padding = new Padding(0);
             layout.RowCount = 7;
             layout.RowStyles.Add(new RowStyle());
             layout.RowStyles.Add(new RowStyle());

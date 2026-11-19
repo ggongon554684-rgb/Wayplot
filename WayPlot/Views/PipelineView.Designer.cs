@@ -111,7 +111,7 @@ namespace WayPlot.Views
             detailLayout.Controls.Add(timelineList, 0, 6);
             detailLayout.Controls.Add(btnCloseDetail, 0, 7);
             lblContact.AutoSize = true;
-            lblContact.MaximumSize = new Size(360, 0);
+            lblContact.MaximumSize = new Size(360, int.MaxValue);
             lblParcel.AutoSize = true;
             lblStage.AutoSize = true;
             lblAgent.AutoSize = true;
@@ -198,6 +198,8 @@ namespace WayPlot.Views
 
             filterTimer.Interval = 300;
             Controls.Add(layout);
+            AutoScaleDimensions = new SizeF(96F, 96F);
+            AutoScaleMode = AutoScaleMode.Dpi;
             Name = "PipelineView";
             Size = new Size(1100, 560);
 

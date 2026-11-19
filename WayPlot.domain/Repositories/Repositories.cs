@@ -23,6 +23,9 @@ public interface IParcelRepository
     /// <summary>All parcels with Owner loaded, ordered by Label.</summary>
     Task<IReadOnlyList<Parcel>> ListAsync();
     Task<IReadOnlyList<Parcel>> ListVisibleToAsync(TenantDataScope scope);
+    Task<IReadOnlyList<ParcelFilterOption>> ListFilterOptionsAsync();
+    Task<IReadOnlyList<ParcelAssignmentInfo>> ListAssignmentInfoAsync(TenantDataScope scope);
+    Task<IReadOnlyList<Guid>> ListOwnerIdsAsync(TenantDataScope scope);
     /// <summary>Checks labels across active and archived parcels, optionally excluding the edited parcel.</summary>
     Task<bool> LabelExistsAsync(string label, Guid? exceptParcelId = null);
     Task<bool> HasNonArchivedForOwnerAsync(Guid ownerId);

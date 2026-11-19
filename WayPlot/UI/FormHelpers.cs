@@ -28,8 +28,11 @@ public static class ButtonStyle
         button.FlatAppearance.BorderColor = primary ? Theme.Navy : Theme.Border;
         button.FlatAppearance.MouseOverBackColor = primary ? Theme.Navy : Theme.SurfaceHover;
         button.FlatAppearance.MouseDownBackColor = primary ? Theme.Navy : Theme.SurfaceHover;
+        // Designer buttons default to a fixed 75px width; the 16px side padding below would clip
+        // their text. GrowAndShrink sizes to text + padding, while MinimumSize keeps the theme height.
+        button.AutoSize = true;
+        button.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         button.MinimumSize = new Size(0, height);
-        button.Height = height;
         button.Padding = new Padding(16, 0, 16, 0);
     }
 

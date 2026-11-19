@@ -12,7 +12,6 @@ Multi-tenant, map-based CRM for land and real estate businesses. Staff are the o
 - Projects: WayPlot (WinForms), WayPlot.api, WayPlot.domain, WayPlot.infrastructure. All net10.0.
 - NuGet packages are pinned to 10.0.*. Do not add packages unless the run says so. Version 11.x breaks the build.
 - Build with: dotnet build WayPlot\WayPlot.csproj
-- Do not start the API. Do not connect to or change any database.
 - Do not commit bin, obj or .vs.
 
 ## Code rules
