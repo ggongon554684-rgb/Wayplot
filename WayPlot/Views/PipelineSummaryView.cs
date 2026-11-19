@@ -189,17 +189,24 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView
 
     private async Task RunWithBusyState(Func<Task> action)
     {
-        btnRefresh.Enabled = false;
-        _tooltip.SetToolTip(btnRefresh, "Wait for the summary to finish loading.");
+        SetRefreshBusy(true);
         try
         {
             await action();
         }
         finally
         {
-            if (!IsDisposed) btnRefresh.Enabled = true;
-            if (!IsDisposed) _tooltip.SetToolTip(btnRefresh, "Reload the current filters.");
+            if (!IsDisposed) SetRefreshBusy(false);
         }
+    }
+
+    /// <summary>Mutes Refresh while a load is running and explains why it cannot be clicked.</summary>
+    private void SetRefreshBusy(bool busy)
+    {
+        ButtonStyle.ApplyAvailability(
+            [new ButtonAvailability(btnRefresh, true, !busy,
+                busy ? "Wait for the summary to finish loading." : "Reload the current filters.", false)],
+            _tooltip);
     }
 
     private async Task ReloadAsync()
