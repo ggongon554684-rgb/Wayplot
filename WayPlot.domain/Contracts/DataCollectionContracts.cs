@@ -19,6 +19,14 @@ public sealed record CaptureContactRequest(
     string? ReferrerName = null,
     string? ReferrerPhone = null);
 
+public sealed record UpdateContactRequest(
+    Guid ContactId,
+    string FullName,
+    string? Phone,
+    string? Email,
+    bool ConsentSms,
+    bool ConsentEmail);
+
 /// <summary>MatchedExisting: a contact with the same phone or email already existed, so no duplicate was created.
 /// InquiryRecorded: the inquiry was written to that contact's history.</summary>
 public sealed record CaptureContactResult(Guid ContactId, string FullName, bool MatchedExisting, bool InquiryRecorded);
@@ -66,6 +74,7 @@ public sealed record ContactImportSummary(
 
 // ---- Owners and parcels ----
 public sealed record CreateOwnerRequest(string Name, string? Phone, string? Email, bool ListingAgreementOnFile);
+public sealed record UpdateOwnerRequest(Guid OwnerId, string Name, string? Phone, string? Email, bool ListingAgreementOnFile);
 
 public sealed record OwnerDto(Guid Id, string Name, string Phone, string? Email, bool ListingAgreementOnFile);
 
@@ -135,7 +144,9 @@ public sealed record ParcelDto(
     string OwnerPhone = "",
     string? OwnerEmail = null,
     bool OwnerListingAgreementOnFile = false,
-    Guid? AssignedStaffId = null);
+    Guid? AssignedStaffId = null,
+    string UpdatedBy = "",
+    DateTime UpdatedAtUtc = default);
 
 public static class ParcelPhotoLimits
 {

@@ -18,10 +18,12 @@ public partial class ContactDialog : Form
         .ToArray();
     private static readonly ContactType[] Types = [ContactType.Customer, ContactType.Landowner];
     private ContactReferralOptions _referralOptions = new([], []);
+    private readonly ContactListItem? _editingContact;
 
-    public ContactDialog()
+    public ContactDialog(ContactListItem? contact = null)
     {
         InitializeComponent();
+        _editingContact = contact;
 
         foreach (var source in Sources) cboSource.Items.Add(EnumText.Pretty(source));
         foreach (var type in Types) cboType.Items.Add(EnumText.Pretty(type));
@@ -33,12 +35,39 @@ public partial class ContactDialog : Form
         ApplyTheme();
         cboReferrerType.SelectedIndexChanged += (_, _) => UpdateReferrerControls();
         btnSave.Click += (_, _) => AsyncUiEvent.Run(this, SaveAsync, "Could not save the contact. Try again.");
+
+        if (contact is not null)
+        {
+            Text = "Edit contact";
+            btnSave.Text = "Save changes";
+            txtName.Text = contact.FullName;
+            txtPhone.Text = contact.Phone ?? string.Empty;
+            txtEmail.Text = contact.Email ?? string.Empty;
+            chkSms.Checked = contact.ConsentSms;
+            chkEmail.Checked = contact.ConsentEmail;
+            pairLayout.Visible = false;
+            lblReferrerType.Visible = false;
+            cboReferrerType.Visible = false;
+            lblReferrerChoice.Visible = false;
+            cboReferrerChoice.Visible = false;
+            lblReferrerName.Visible = false;
+            txtReferrerName.Visible = false;
+            lblReferrerPhone.Visible = false;
+            txtReferrerPhone.Visible = false;
+            lblNote.Visible = false;
+            txtNote.Visible = false;
+            layout.PerformLayout();
+        }
     }
 
     /// <summary>Set by the screen that opens the dialog. The Designer never saves it.</summary>
     [Browsable(false)]
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Func<CaptureContactRequest, Task<ServiceResult<CaptureContactResult>>>? SaveHandler { get; set; }
+
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Func<UpdateContactRequest, Task<ServiceResult<ContactListItem>>>? UpdateHandler { get; set; }
 
     [Browsable(false)]
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -55,6 +84,10 @@ public partial class ContactDialog : Form
     [Browsable(false)]
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public ServiceResult<CaptureContactResult>? Result { get; private set; }
+
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public ServiceResult<ContactListItem>? UpdatedContact { get; private set; }
 
     private void ApplyTheme()
     {
@@ -103,12 +136,35 @@ public partial class ContactDialog : Form
 
     private async Task SaveAsync()
     {
-        if (SaveHandler is null) return;
+        if (_editingContact is null && SaveHandler is null
+            || _editingContact is not null && UpdateHandler is null)
+            return;
 
         lblError.Visible = false;
         btnSave.Enabled = false;
         try
         {
+            if (_editingContact is { } existing)
+            {
+                var updateResult = await UpdateHandler!(new UpdateContactRequest(
+                    existing.Id,
+                    txtName.Text,
+                    txtPhone.Text,
+                    txtEmail.Text,
+                    chkSms.Checked,
+                    chkEmail.Checked));
+                if (!updateResult.Ok)
+                {
+                    lblError.Text = updateResult.Message;
+                    lblError.Visible = true;
+                    return;
+                }
+
+                UpdatedContact = updateResult;
+                DialogResult = DialogResult.OK;
+                return;
+            }
+
             Guid? referrerContactId = null;
             Guid? referrerStaffId = null;
             string? referrerName = null;
@@ -137,7 +193,7 @@ public partial class ContactDialog : Form
                 ReferrerName: referrerName,
                 ReferrerPhone: referrerPhone);
 
-            var result = await SaveHandler(request);
+            var result = await SaveHandler!(request);
             if (!result.Ok)
             {
                 lblError.Text = result.Message;

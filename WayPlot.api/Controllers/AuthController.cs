@@ -34,8 +34,20 @@ public class AuthController(UserManager<AppUser> users, MasterDbContext master) 
             : await master.Tenants.Include(t => t.Plan).FirstOrDefaultAsync(t => t.Id == user.TenantId, ct);
 
         var role = (await users.GetRolesAsync(user)).FirstOrDefault() ?? string.Empty;
-        var readOnly = tenant is not null &&
-            (tenant.Status != TenantStatus.Active || (tenant.ExpiresAtUtc is { } expiry && expiry < DateTime.UtcNow));
+        var latestSubscription = tenant is null
+            ? null
+            : await master.Subscriptions.AsNoTracking()
+                .Where(subscription => subscription.TenantId == tenant.Id)
+                .OrderByDescending(subscription => subscription.StartsAtUtc)
+                .ThenByDescending(subscription => subscription.Id)
+                .Select(subscription => new { subscription.Status, subscription.ExpiresAtUtc })
+                .FirstOrDefaultAsync(ct);
+        var readOnly = tenant is not null && TenantReadOnlyPolicy.IsReadOnly(
+            tenant.Status,
+            tenant.ExpiresAtUtc,
+            latestSubscription?.Status,
+            latestSubscription?.ExpiresAtUtc,
+            DateTime.UtcNow);
 
         return new LoginResult(user.Id, user.UserName!, user.DisplayName, role,
             tenant?.Id, tenant?.Name, tenant?.Plan?.Tier, tenant?.DatabaseName, readOnly);

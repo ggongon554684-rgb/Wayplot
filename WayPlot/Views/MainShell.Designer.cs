@@ -23,6 +23,7 @@ namespace WayPlot.Views
             pnlHeader = new Panel();
             headerActions = new FlowLayoutPanel();
             lblWorkspace = new Label();
+            lblReadOnly = new Label();
             btnSignOut = new Button();
             lblAppName = new Label();
             tabBar = new WayPlot.UI.PillTabBar();
@@ -36,15 +37,25 @@ namespace WayPlot.Views
             layoutRoot.ColumnCount = 1;
             layoutRoot.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             layoutRoot.Controls.Add(pnlHeader, 0, 0);
-            layoutRoot.Controls.Add(tabBar, 0, 1);
-            layoutRoot.Controls.Add(pnlContent, 0, 2);
+            layoutRoot.Controls.Add(lblReadOnly, 0, 1);
+            layoutRoot.Controls.Add(tabBar, 0, 2);
+            layoutRoot.Controls.Add(pnlContent, 0, 3);
             layoutRoot.Dock = DockStyle.Fill;
             layoutRoot.Location = new Point(28, 12);
             layoutRoot.Name = "layoutRoot";
-            layoutRoot.RowCount = 3;
+            layoutRoot.RowCount = 4;
             layoutRoot.RowStyles.Add(new RowStyle(SizeType.Absolute, 64F));
+            layoutRoot.RowStyles.Add(new RowStyle(SizeType.Absolute, 0F));
             layoutRoot.RowStyles.Add(new RowStyle(SizeType.Absolute, 56F));
             layoutRoot.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            lblReadOnly.Dock = DockStyle.Fill;
+            lblReadOnly.Margin = new Padding(0);
+            lblReadOnly.Name = "lblReadOnly";
+            lblReadOnly.Padding = new Padding(12, 4, 12, 4);
+            lblReadOnly.TabIndex = 1;
+            lblReadOnly.Text = "Read-only workspace: subscription not active.";
+            lblReadOnly.TextAlign = ContentAlignment.MiddleLeft;
+            lblReadOnly.UseMnemonic = false;
             layoutRoot.Size = new Size(1104, 624);
             layoutRoot.TabIndex = 0;
             // 
@@ -156,6 +167,7 @@ namespace WayPlot.Views
         private Panel pnlHeader;
         private FlowLayoutPanel headerActions;
         private Label lblWorkspace;
+        private Label lblReadOnly;
         private Button btnSignOut;
         private Label lblAppName;
         private WayPlot.UI.PillTabBar tabBar;

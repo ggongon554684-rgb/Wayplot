@@ -30,7 +30,8 @@ public sealed record PeopleListItemDto(
     decimal? BalanceTotal,
     int ParcelCount,
     Guid? OwnerId = null,
-    bool HasOverdueDeal = false);
+    bool HasOverdueDeal = false,
+    Guid? ContactId = null);
 
 public sealed record ContactLeadCardDto(
     Guid LeadId,
@@ -127,7 +128,10 @@ public sealed record LeadCardDto(
     int DaysInStage,
     DateTime LastActivityAt,
     bool HasPendingClosedRequest,
-    DealStatus? DealStatus);
+    DealStatus? DealStatus,
+    DateTime? AppointmentAtUtc = null,
+    bool CanText = false,
+    bool CanEmail = false);
 
 public sealed record LeadMoveOption(
     LeadStage ToStage,

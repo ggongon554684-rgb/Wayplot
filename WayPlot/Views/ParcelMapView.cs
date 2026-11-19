@@ -74,6 +74,8 @@ public partial class ParcelMapView : UserControl, IParcelMapView
         btnFinish.Click += (_, _) => _map.FinishMode();
         btnCancel.Click += (_, _) => _map.CancelMode();
         btnEditDetails.Click += (_, _) => AsyncUiEvent.Run(this, EditDetailsAsync, "Could not edit parcel details. Try again.");
+        btnEditOwner.Click += (_, _) => AsyncUiEvent.Run(this, EditOwnerAsync, "Could not edit the owner. Try again.");
+        btnArchiveOwner.Click += (_, _) => AsyncUiEvent.Run(this, ArchiveOwnerAsync, "Could not archive the owner. Try again.");
         btnEditShape.Click += (_, _) => StartShapeEdit();
         btnChangePrice.Click += (_, _) => AsyncUiEvent.Run(this, ChangePriceAsync, "Could not change parcel price. Try again.");
         btnReassign.Click += (_, _) => AsyncUiEvent.Run(this, ReassignAsync, "Could not reassign the parcel. Try again.");
@@ -177,6 +179,7 @@ public partial class ParcelMapView : UserControl, IParcelMapView
         layoutMain.BackColor = Theme.Page;
         lblParcelLabel.ForeColor = Theme.Navy;
         lblDescription.ForeColor = Theme.Muted;
+        lblLastChanged.ForeColor = Theme.Muted;
         lblMapStatus.ForeColor = Theme.Muted;
         lblLeadsHeader.ForeColor = Theme.Navy;
         listLeads.ForeColor = Theme.Text;
@@ -187,6 +190,8 @@ public partial class ParcelMapView : UserControl, IParcelMapView
         ButtonStyle.Apply(btnFinish, primary: true);
         ButtonStyle.Apply(btnCancel, primary: false);
         ButtonStyle.Apply(btnEditDetails, primary: false);
+        ButtonStyle.Apply(btnEditOwner, primary: false);
+        ButtonStyle.Apply(btnArchiveOwner, primary: false);
         ButtonStyle.Apply(btnEditShape, primary: false);
         ButtonStyle.Apply(btnChangePrice, primary: false);
         ButtonStyle.Apply(btnReassign, primary: false);
@@ -300,6 +305,7 @@ public partial class ParcelMapView : UserControl, IParcelMapView
         SetFact(12, parcel.RoadAccess);
 
         lblDescription.Text = string.IsNullOrWhiteSpace(parcel.Description) ? "No description." : parcel.Description;
+        lblLastChanged.Text = $"Last changed by {parcel.UpdatedBy} on {parcel.UpdatedAtUtc:g}";
         UpdateAttachAction();
         UpdateParcelActions();
         UpdatePhotoActions();
@@ -386,11 +392,19 @@ public partial class ParcelMapView : UserControl, IParcelMapView
             ? _presenter!.GetShapeEditPermission(_currentParcelId)
             : RuleResult.Fail("Select a parcel first.");
         var showAdmin = selected && _presenter?.CanShowAdminParcelActions == true;
+        var showOwnerEdit = selected && _presenter?.CanShowOwnerActions == true;
+        var ownerEditPermission = _presenter?.OwnerEditPermission
+            ?? RuleResult.Fail("Only Agents and Tenant Admins can edit owners.");
+        var showOwnerArchive = selected && _presenter?.CanShowOwnerArchive == true;
+        var ownerArchivePermission = _presenter?.OwnerArchivePermission
+            ?? RuleResult.Fail("Only a Tenant Admin can archive owners.");
 
         ButtonStyle.ApplyAvailability(
         [
             new ButtonAvailability(btnEditDetails, showEdit, editPermission.Ok,
                 editPermission.Ok ? null : editPermission.Message, Primary: false),
+            new ButtonAvailability(btnEditOwner, showOwnerEdit, showOwnerEdit && ownerEditPermission.Ok,
+                ownerEditPermission.Ok ? null : ownerEditPermission.Message, Primary: false),
             new ButtonAvailability(btnEditShape, showEdit, shapePermission.Ok,
                 shapePermission.Ok ? null : shapePermission.Message, Primary: false),
             new ButtonAvailability(btnChangePrice, showAdmin, showAdmin,
@@ -398,8 +412,55 @@ public partial class ParcelMapView : UserControl, IParcelMapView
             new ButtonAvailability(btnReassign, showAdmin, showAdmin,
                 showAdmin ? null : "Only the Tenant Admin can reassign parcels.", Primary: false),
             new ButtonAvailability(btnArchive, showAdmin, showAdmin,
-                showAdmin ? null : "Only the Tenant Admin can archive parcels.", Primary: false)
+                showAdmin ? null : "Only the Tenant Admin can archive parcels.", Primary: false),
+            new ButtonAvailability(btnArchiveOwner, showOwnerArchive,
+                showOwnerArchive && ownerArchivePermission.Ok,
+                ownerArchivePermission.Ok ? null : ownerArchivePermission.Message, Primary: false)
         ], _actionToolTip);
+    }
+
+    private async Task EditOwnerAsync()
+    {
+        if (_presenter is null || _currentParcel is not { } parcel)
+            return;
+
+        var permission = _presenter.OwnerEditPermission;
+        if (!permission.Ok)
+        {
+            ShowActionMessage(permission.Message);
+            return;
+        }
+
+        using var dialog = new OwnerDialog(new OwnerDto(
+            parcel.OwnerId, parcel.OwnerName, parcel.OwnerPhone, parcel.OwnerEmail,
+            parcel.OwnerListingAgreementOnFile))
+        {
+            UpdateHandler = _presenter.UpdateOwnerAsync
+        };
+        if (dialog.ShowDialog(FindForm()) != DialogResult.OK || dialog.UpdatedOwner is not { } saved)
+            return;
+        ShowServiceResult(saved.Ok, saved.Message);
+    }
+
+    private async Task ArchiveOwnerAsync()
+    {
+        if (_presenter is null || _currentParcel is not { } parcel)
+            return;
+        if (!_presenter.CanShowOwnerArchive)
+        {
+            ShowActionMessage("Only the Tenant Admin can archive owners.");
+            return;
+        }
+        if (MessageBox.Show(
+                FindForm(),
+                $"Archive owner {parcel.OwnerName}? Owners with a non-archived parcel cannot be archived.",
+                "Archive owner",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning) != DialogResult.Yes)
+            return;
+
+        var result = await _presenter.ArchiveOwnerAsync(parcel.OwnerId);
+        ShowServiceResult(result.Ok, result.Message);
     }
 
     private void UpdatePhotoActions()

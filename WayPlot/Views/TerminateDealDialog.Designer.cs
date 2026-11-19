@@ -17,6 +17,7 @@ namespace WayPlot.Views
             layout = new TableLayoutPanel();
             lblTitle = new Label();
             lblPaidTotal = new Label();
+            lblLandownerPayouts = new Label();
             outcomeGroup = new GroupBox();
             outcomeLayout = new FlowLayoutPanel();
             rdoRefunded = new RadioButton();
@@ -41,18 +42,19 @@ namespace WayPlot.Views
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             layout.Controls.Add(lblTitle, 0, 0);
             layout.Controls.Add(lblPaidTotal, 0, 1);
-            layout.Controls.Add(outcomeGroup, 0, 2);
-            layout.Controls.Add(lblRefundAmount, 0, 3);
-            layout.Controls.Add(nudRefundAmount, 0, 4);
-            layout.Controls.Add(lblReason, 0, 5);
-            layout.Controls.Add(txtReason, 0, 6);
-            layout.Controls.Add(lblEffects, 0, 7);
-            layout.Controls.Add(lblError, 0, 8);
-            layout.Controls.Add(buttons, 0, 9);
+            layout.Controls.Add(lblLandownerPayouts, 0, 2);
+            layout.Controls.Add(outcomeGroup, 0, 3);
+            layout.Controls.Add(lblRefundAmount, 0, 4);
+            layout.Controls.Add(nudRefundAmount, 0, 5);
+            layout.Controls.Add(lblReason, 0, 6);
+            layout.Controls.Add(txtReason, 0, 7);
+            layout.Controls.Add(lblEffects, 0, 8);
+            layout.Controls.Add(lblError, 0, 9);
+            layout.Controls.Add(buttons, 0, 10);
             layout.Dock = DockStyle.Fill;
             layout.Padding = new Padding(24);
-            layout.RowCount = 10;
-            for (var row = 0; row < 9; row++)
+            layout.RowCount = 11;
+            for (var row = 0; row < 10; row++)
                 layout.RowStyles.Add(new RowStyle());
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
             lblTitle.AutoSize = true;
@@ -63,6 +65,11 @@ namespace WayPlot.Views
             lblPaidTotal.Margin = new Padding(0, 0, 0, 12);
             lblPaidTotal.Text = "Confirmed payments:";
             lblPaidTotal.UseMnemonic = false;
+            lblLandownerPayouts.AutoSize = true;
+            lblLandownerPayouts.Margin = new Padding(0, 0, 0, 12);
+            lblLandownerPayouts.Text = "";
+            lblLandownerPayouts.UseMnemonic = false;
+            lblLandownerPayouts.Visible = false;
             outcomeGroup.Controls.Add(outcomeLayout);
             outcomeGroup.Dock = DockStyle.Fill;
             outcomeGroup.Margin = new Padding(0, 0, 0, 12);
@@ -134,7 +141,7 @@ namespace WayPlot.Views
             CancelButton = btnCancel;
             AutoScaleDimensions = new SizeF(96F, 96F);
             AutoScaleMode = AutoScaleMode.Dpi;
-            ClientSize = new Size(560, 610);
+            ClientSize = new Size(560, 640);
             Controls.Add(layout);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
@@ -154,6 +161,7 @@ namespace WayPlot.Views
         private TableLayoutPanel layout;
         private Label lblTitle;
         private Label lblPaidTotal;
+        private Label lblLandownerPayouts;
         private GroupBox outcomeGroup;
         private FlowLayoutPanel outcomeLayout;
         private RadioButton rdoRefunded;

@@ -30,6 +30,9 @@ public sealed class PipelinePresenter(
 
     public bool IsAdmin => user.Role == Roles.TenantAdmin;
     public bool CanMutate => access.CanMutateData;
+    public bool CanActOnLeads => (user.Role is Roles.Agent or Roles.TenantAdmin) && user.UserId is not null;
+    public bool CanSendContactMessages => CanActOnLeads;
+    public bool CanManageViewingDates => CanActOnLeads && !user.ReadOnly;
     public string MutationUnavailableReason => access.MutationUnavailableReason;
     public IReadOnlyList<PipelineStageInfo> Stages => stages.GetStages();
     public LeadStage ClosingStage => stages.ClosingStage;
@@ -92,6 +95,12 @@ public sealed class PipelinePresenter(
 
     public Task<ServiceResult<InteractionListItem>> LogAsync(LogInteractionRequest request) =>
         interactions.LogAsync(request);
+
+    public Task<ServiceResult<string>> GetContactChannelAsync(Guid leadId, InteractionChannel channel) =>
+        interactions.GetContactChannelAsync(leadId, channel);
+
+    public Task<ServiceResult<bool>> SetAppointmentAsync(Guid leadId, DateTime? localDateTime) =>
+        leads.SetAppointmentAsync(leadId, localDateTime);
 
     public Task<ServiceResult<DealListItem>> RequestClosedAsync(CreateDealRequest request) =>
         deals.RequestClosedAsync(request);

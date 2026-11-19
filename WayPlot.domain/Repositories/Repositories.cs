@@ -25,6 +25,7 @@ public interface IParcelRepository
     Task<IReadOnlyList<Parcel>> ListVisibleToAsync(TenantDataScope scope);
     /// <summary>Checks labels across active and archived parcels, optionally excluding the edited parcel.</summary>
     Task<bool> LabelExistsAsync(string label, Guid? exceptParcelId = null);
+    Task<bool> HasNonArchivedForOwnerAsync(Guid ownerId);
     void Add(Parcel parcel);
     void Touch(Parcel parcel);
 }

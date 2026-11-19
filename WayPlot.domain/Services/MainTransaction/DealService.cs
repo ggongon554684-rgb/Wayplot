@@ -101,14 +101,17 @@ public sealed class DealService(
 
     public async Task<ServiceResult<bool>> RefreshDealStatusesAsync()
     {
+        if (user.Role == Roles.SuperAdmin)
+            return ServiceResult<bool>.Fail("Cannot refresh deal statuses: Super Admin cannot access tenant records.");
+        if (!user.IsAuthenticated)
+            return ServiceResult<bool>.Fail(
+                "Cannot refresh deal statuses: your staff account could not be identified. Sign in again.");
+        if (access.IsBranchManager || user.ReadOnly && !user.IsSystemOperation)
+            return ServiceResult<bool>.Success(false, "No deal statuses were refreshed.");
+
         var permission = access.RequireDataMutation("refresh deal statuses");
         if (!permission.Ok)
-        {
-            // Branch Managers only need derived state for the view they just opened.
-            if (access.IsBranchManager)
-                return ServiceResult<bool>.Success(false, "No deal statuses were refreshed.");
             return ServiceResult<bool>.Fail(permission.Message);
-        }
 
         Guid[] dealIds;
         await using (var readUow = uowFactory.Create())
@@ -167,10 +170,12 @@ public sealed class DealService(
         var statuses = commissionsForDeal.Select(commission => commission.Status)
             .Concat(bonusesForDeal.Select(bonus => bonus.Status))
             .ToArray();
+        var landownerPayouts = await uow.LandownerPayouts.ListByDealAsync(dealId);
         return ServiceResult<DealTerminationSummary>.Success(new DealTerminationSummary(
             deal.Payments.Where(payment => payment.Status == PaymentStatus.Confirmed).Sum(payment => payment.Amount),
             statuses.Count(status => status is CommissionStatus.Pending or CommissionStatus.Approved),
-            statuses.Count(status => status == CommissionStatus.Paid)));
+            statuses.Count(status => status == CommissionStatus.Paid),
+            landownerPayouts.Sum(payout => payout.Amount)));
     }
 
     public async Task<ServiceResult<IReadOnlyList<DealCandidateItem>>> ListCandidatesAsync()

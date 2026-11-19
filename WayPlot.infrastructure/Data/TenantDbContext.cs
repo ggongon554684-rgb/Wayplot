@@ -22,6 +22,7 @@ public class TenantDbContext : DbContext
 
     /// <summary>Set true while the backup service marks rows Synced, so audit fields and Version are left alone.</summary>
     public bool SuppressAudit { get; set; }
+    public bool IsReadOnlySession => _user.ReadOnly && !_user.IsSystemOperation;
 
     public DbSet<Staff> Staffs => Set<Staff>();
     public DbSet<Branch> Branches => Set<Branch>();

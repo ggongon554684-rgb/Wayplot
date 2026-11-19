@@ -86,6 +86,46 @@ public sealed class InteractionService(
         return ServiceResult<InteractionListItem>.Success(ToListItem(interaction), "Interaction logged.");
     }
 
+    public async Task<ServiceResult<string>> GetContactChannelAsync(Guid leadId, InteractionChannel channel)
+    {
+        var permission = access.RequireDataMutation("open a contact channel");
+        if (!permission.Ok)
+            return ServiceResult<string>.Fail(permission.Message);
+
+        if (channel is not (InteractionChannel.Sms or InteractionChannel.Email))
+            return ServiceResult<string>.Fail("Choose Text or Email.");
+
+        var scope = access.GetDataReadScope("leads");
+        if (!scope.Ok)
+            return ServiceResult<string>.Fail(scope.Message);
+
+        await using var uow = uowFactory.Create();
+        var lead = await uow.Leads.GetAsync(leadId, scope.Value);
+        if (lead is null)
+            return ServiceResult<string>.Fail("That lead was not found or is outside your access scope.");
+
+        var leadPermission = access.RequireLeadMutation(lead, "contact this lead");
+        if (!leadPermission.Ok)
+            return ServiceResult<string>.Fail(leadPermission.Message);
+        if (lead.Stage is LeadStage.Closed or LeadStage.Lost)
+            return ServiceResult<string>.Fail("This lead is already finished.");
+
+        if (channel == InteractionChannel.Sms)
+        {
+            if (!lead.Contact.ConsentSms)
+                return ServiceResult<string>.Fail("SMS consent has not been recorded.");
+            if (string.IsNullOrWhiteSpace(lead.Contact.Phone))
+                return ServiceResult<string>.Fail("This contact has no mobile number.");
+            return ServiceResult<string>.Success(lead.Contact.Phone, "SMS contact channel available.");
+        }
+
+        if (!lead.Contact.ConsentEmail)
+            return ServiceResult<string>.Fail("Email consent has not been recorded.");
+        if (string.IsNullOrWhiteSpace(lead.Contact.Email))
+            return ServiceResult<string>.Fail("This contact has no email address.");
+        return ServiceResult<string>.Success(lead.Contact.Email, "Email contact channel available.");
+    }
+
     public async Task<ServiceResult<IReadOnlyList<InteractionListItem>>> ListAsync(
         Guid? leadId, InteractionType? type)
     {

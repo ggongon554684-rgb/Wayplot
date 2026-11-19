@@ -114,6 +114,8 @@ public sealed class TenantSeeder(
         if (!session.IsStarted)
             return RuleResult.Fail("Sign in first. The seeder needs an open tenant database.");
 
+        var previousSystemOperation = userSession.IsSystemOperation;
+        userSession.IsSystemOperation = true;
         try
         {
             await using var lockContext = await AcquireSeedLockAsync();
@@ -149,6 +151,10 @@ public sealed class TenantSeeder(
         catch (Exception)
         {
             return RuleResult.Fail("Demo data could not be prepared. Use Reset demo data to start clean.");
+        }
+        finally
+        {
+            userSession.IsSystemOperation = previousSystemOperation;
         }
     }
 

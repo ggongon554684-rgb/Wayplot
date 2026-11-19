@@ -148,3 +148,26 @@ Code walk: `DealScheduleBuilder` emits reservation, down payment, and one full-p
 - Each document targets exactly one deal or parcel. Deal types are Contract, DeedOfSale, BuyerId and Receipt; parcel types are Title and TaxDeclaration. PDF, JPG and PNG signatures must match the extension; files are limited to 5 MB and 20 documents per target. Display names are cleaned and capped at 150 characters.
 - Any deal status allows attachment when the caller can access the deal. Bytes are stored in the one-to-one `DocumentData` row; `Document.StoragePath` remains a database locator (`db:<document id>`), never a filesystem path. `UploadedByStaffId` is the current staff ID. Adds re-count within a transaction and touch the target's Version token; removal uses the Document Version token and soft delete.
 - Open writes a GUID-named temporary file under the WayPlot user-temp folder. The app clears these files at startup and sign-out. No existing domain event fits document changes, so document operations raise none.
+
+## Read-only tenants
+
+- `TenantReadOnlyPolicy.IsReadOnly` treats a non-Active or expired tenant, or a latest subscription that is Expired, Suspended, or expired, as read-only. No subscription row alone does not make the tenant read-only.
+- `AuthController` calculates the flag at login, `SessionStarter` carries it into `SessionContext` and `ICurrentUser`, and the shell displays a persistent banner. `TenantAccessPolicy` checks role/identity before the read-only refusal for shared mutation rules. Reads remain available.
+- `TenantUnitOfWork.SaveAsync` refuses saves from read-only, non-system sessions. System operations are exempt for provisioning, migrations, and seeding. `DealService.RefreshDealStatusesAsync` refuses Super Admin and unauthenticated callers; Branch Managers and read-only callers receive success with zero updates and no write.
+
+## Contact and owner edit
+
+- `ContactService.UpdateAsync(UpdateContactRequest)` allows the assigned Agent or any Tenant Admin. Phone and email use the capture normalization rules; collisions return the same generic duplicate message without identifying the matching contact. Branch Managers and Super Admin are refused.
+- `ContactService.ArchiveContactAsync(Guid)` is Tenant Admin only and soft-deletes the contact. It refuses while the contact has a lead outside Closed/Lost or a deal in Current/Overdue.
+- `ParcelService.UpdateOwnerAsync(UpdateOwnerRequest)` allows Agents and Tenant Admins. `ArchiveOwnerAsync(Guid)` is Tenant Admin only and refuses while the owner has a non-archived parcel. Owner changes have no matching existing domain event, so none is raised.
+- Updates and archives use a transaction and entity Version token; conflicts return a clean reload-and-retry message.
+
+## Viewing date
+
+- `LeadService.SetAppointmentAsync(Guid, DateTime?)` lets an assigned Agent or Tenant Admin set or clear `Lead.AppointmentAtUtc` on an open lead. Input is local time converted to UTC; setting a past date is refused. No reminder is created.
+- The lead drawer shows the current viewing date and mutes the date control for finished leads or read-only sessions.
+
+## Contact channels
+
+- `InteractionService.GetContactChannelAsync(Guid, InteractionChannel)` returns a lead contact's phone or email only when the matching consent is true, the address exists, and the caller is the assigned Agent or Tenant Admin. Refusal does not expose contact data.
+- The Text and Email actions open the operating-system handler, then log an interaction with the note “Opened in the user's app.” WayPlot does not send the message.

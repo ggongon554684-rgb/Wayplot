@@ -49,7 +49,11 @@ public sealed class ParcelMapPresenter(
     public bool CanMutateLeads => access.CanMutateData;
     public string MutationUnavailableReason => access.MutationUnavailableReason;
     public bool CanShowParcelActions => access.CanMutateData;
-    public bool CanShowAdminParcelActions => access.CanChangeParcelPrice().Ok;
+    public bool CanShowAdminParcelActions => access.IsTenantAdmin;
+    public bool CanShowOwnerActions => access.CanMutateData;
+    public bool CanShowOwnerArchive => access.IsTenantAdmin;
+    public RuleResult OwnerEditPermission => access.RequireDataMutation("edit parcel owners");
+    public RuleResult OwnerArchivePermission => access.RequireTenantAdmin("archive owners");
     public RuleResult PlotPermission => access.CanPlotParcel();
     public bool CanPlotParcel => PlotPermission.Ok;
     public bool CanShowPhotoActions => access.CanMutateData;
@@ -133,6 +137,22 @@ public sealed class ParcelMapPresenter(
 
     public async Task<ServiceResult<OwnerDto>> CreateOwnerAsync(CreateOwnerRequest request) =>
         await parcels.CreateOwnerAsync(request);
+
+    public async Task<ServiceResult<OwnerDto>> UpdateOwnerAsync(UpdateOwnerRequest request)
+    {
+        var result = await parcels.UpdateOwnerAsync(request);
+        if (result.Ok && _selectedParcelId is { } parcelId)
+            await ReloadAndSelectSavedAsync(parcelId);
+        return result;
+    }
+
+    public async Task<ServiceResult<bool>> ArchiveOwnerAsync(Guid ownerId)
+    {
+        var result = await parcels.ArchiveOwnerAsync(ownerId);
+        if (result.Ok && _selectedParcelId is { } parcelId)
+            await ReloadAndSelectSavedAsync(parcelId);
+        return result;
+    }
 
     public async Task<ServiceResult<ParcelDto>> CreateParcelAsync(CreateParcelRequest request)
     {

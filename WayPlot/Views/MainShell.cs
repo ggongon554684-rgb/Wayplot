@@ -20,6 +20,9 @@ public partial class MainShell : Form
 
         lblAppName.Text = presenter.AppName;
         lblWorkspace.Text = $"{presenter.Workspace}{Environment.NewLine}{presenter.UserLine}";
+        lblReadOnly.Visible = presenter.ReadOnly;
+        if (presenter.ReadOnly)
+            layoutRoot.RowStyles[1].Height = 32F;
         ApplyTheme();
 
         tabBar.SelectedKeyChanged += (_, _) => ShowView(tabBar.SelectedKey);
@@ -37,6 +40,9 @@ public partial class MainShell : Form
         lblAppName.ForeColor = Theme.Navy;
         lblWorkspace.Font = Theme.Small;
         lblWorkspace.ForeColor = Theme.Muted;
+        lblReadOnly.Font = Theme.BodyBold;
+        lblReadOnly.ForeColor = ColorTranslator.FromHtml("#704B00");
+        lblReadOnly.BackColor = ColorTranslator.FromHtml("#FFF1CC");
         ButtonStyle.Apply(btnSignOut, primary: false);
         btnSignOut.Click += (_, _) => SignOut();
     }

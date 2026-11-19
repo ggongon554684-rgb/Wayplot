@@ -83,13 +83,31 @@ public sealed class DealStatusRefreshEventTests
         Assert.Equal(DealStatus.Overdue, deal.Status);
     }
 
+    [Fact]
+    public async Task Refresh_is_a_no_op_for_a_read_only_session()
+    {
+        var deal = CreateDeal(DealStatus.Overdue);
+        var events = new EventCollector();
+        var factory = new UnitOfWorkFactory([deal], Guid.Empty);
+        var service = CreateService(factory, events, Roles.TenantAdmin, Guid.NewGuid(), readOnly: true);
+
+        var result = await service.RefreshDealStatusesAsync();
+
+        Assert.True(result.Ok);
+        Assert.False(result.Value);
+        Assert.Equal(0, factory.CreateCount);
+        Assert.Empty(events.Events);
+        Assert.Equal(DealStatus.Overdue, deal.Status);
+    }
+
     private static DealService CreateService(
         ITenantUnitOfWorkFactory factory,
         IDomainEventDispatcher events,
         string role,
-        Guid? staffId)
+        Guid? staffId,
+        bool readOnly = false)
     {
-        var user = new TestUser(role, staffId);
+        var user = new TestUser(role, staffId, readOnly);
         return new DealService(
             factory, events, user, new TestClock(), null!, new TenantAccessPolicy(user),
             TimeProvider.System, new DefaultPipelineStageProvider());
@@ -127,7 +145,7 @@ public sealed class DealStatusRefreshEventTests
         public DateTime UtcNow => DateTime.UtcNow;
     }
 
-    private sealed class TestUser(string role, Guid? staffId) : ICurrentUser
+    private sealed class TestUser(string role, Guid? staffId, bool readOnly) : ICurrentUser
     {
         public Guid? UserId => staffId;
         public string UserName => "test";
@@ -136,6 +154,8 @@ public sealed class DealStatusRefreshEventTests
         public string Role => role;
         public Tier? Tier => null;
         public bool IsAuthenticated => staffId is not null;
+        public bool ReadOnly => readOnly;
+        public bool IsSystemOperation => false;
     }
 
     private sealed class UnitOfWorkFactory(IReadOnlyList<Deal> deals, Guid conflictingDealId)

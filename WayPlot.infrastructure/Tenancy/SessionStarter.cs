@@ -27,6 +27,7 @@ public sealed class SessionStarter(
         session.BranchId = null;
         session.Tier = login.Tier;
         session.Role = login.Role;
+        session.ReadOnly = login.ReadOnly;
         tenant.Start(login.DatabaseName);
 
         try
@@ -82,6 +83,8 @@ public sealed class SessionStarter(
         session.BranchId = null;
         session.Tier = null;
         session.Role = string.Empty;
+        session.ReadOnly = false;
+        session.IsSystemOperation = false;
         tenant.Clear();
     }
 }

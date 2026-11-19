@@ -54,6 +54,9 @@ internal sealed class ParcelRepository(TenantDbContext db) : IParcelRepository
         return query.AnyAsync();
     }
 
+    public Task<bool> HasNonArchivedForOwnerAsync(Guid ownerId) =>
+        db.Parcels.AnyAsync(parcel => parcel.OwnerId == ownerId);
+
     public void Add(Parcel parcel) => db.Parcels.Add(parcel);
 
     public void Touch(Parcel parcel) =>

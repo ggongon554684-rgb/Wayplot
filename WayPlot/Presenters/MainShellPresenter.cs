@@ -12,6 +12,7 @@ public sealed class MainShellPresenter(LoginResult login, ITenantFeatures featur
     public string AppName => "WayPlot";
     public string Workspace => login.TenantName ?? "Platform";
     public string UserLine => $"{login.DisplayName} ({login.Role}) · Tier {login.Tier?.ToString() ?? "-"}";
+    public bool ReadOnly => login.ReadOnly;
 
     public IReadOnlyList<ShellTab> BuildTabs()
     {

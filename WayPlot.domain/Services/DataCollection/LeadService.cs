@@ -388,7 +388,10 @@ public sealed class LeadService(
                     lead.AssignedStaffId is { } id && staffNames.TryGetValue(id, out var name) ? name : null,
                     lead.Stage, pipelineStages.GetDisplayName(lead.Stage), days,
                     lead.LastActivityAtUtc, lead.CloseRequested,
-                    latestDeal?.Status));
+                    latestDeal?.Status,
+                    lead.AppointmentAtUtc,
+                    lead.Contact.ConsentSms && !string.IsNullOrWhiteSpace(lead.Contact.Phone),
+                    lead.Contact.ConsentEmail && !string.IsNullOrWhiteSpace(lead.Contact.Email)));
             }
             columns.Add(new PipelineColumnDto(stageInfo.Key, stageInfo.Name,
                 leads.Count(lead => lead.Stage == stage), cards));
@@ -509,6 +512,45 @@ public sealed class LeadService(
         }
         return ServiceResult<IReadOnlyList<TimelineItemDto>>.Success(
             items.OrderByDescending(item => item.When).ToList());
+    }
+
+    public async Task<ServiceResult<bool>> SetAppointmentAsync(Guid leadId, DateTime? localDateTime)
+    {
+        var permission = access.RequireDataMutation("set a viewing date");
+        if (!permission.Ok)
+            return ServiceResult<bool>.Fail(permission.Message);
+
+        var scope = access.GetDataReadScope("leads");
+        if (!scope.Ok)
+            return ServiceResult<bool>.Fail(scope.Message);
+
+        await using var uow = uowFactory.Create();
+        var lead = await uow.Leads.GetAsync(leadId, scope.Value);
+        if (lead is null)
+            return ServiceResult<bool>.Fail("That lead was not found or is outside your access scope.");
+
+        var leadPermission = access.RequireLeadMutation(lead, "set a viewing date");
+        if (!leadPermission.Ok)
+            return ServiceResult<bool>.Fail(leadPermission.Message);
+        if (lead.Stage is LeadStage.Closed or LeadStage.Lost)
+            return ServiceResult<bool>.Fail("A viewing date can only be set on an open lead.");
+
+        var appointmentAtUtc = localDateTime?.ToUniversalTime();
+        if (appointmentAtUtc is { } appointment && appointment < clock.UtcNow)
+            return ServiceResult<bool>.Fail("The viewing date cannot be in the past.");
+
+        lead.AppointmentAtUtc = appointmentAtUtc;
+        try
+        {
+            await uow.ExecuteInTransactionAsync(async () => await uow.SaveAsync());
+        }
+        catch (DealLifecycleConcurrencyConflictException)
+        {
+            return ServiceResult<bool>.Fail(
+                "This lead changed while you were setting its viewing date. Reload and try again.");
+        }
+
+        return ServiceResult<bool>.Success(true, "Viewing date saved.");
     }
 
     public async Task<ServiceResult<bool>> ReassignLeadAsync(Guid leadId, Guid toStaffId, string? note = null)

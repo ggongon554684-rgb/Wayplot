@@ -31,6 +31,7 @@ public sealed class ContactsPresenter(
 
     public bool CanImport => (user.Role is Roles.Agent or Roles.TenantAdmin) && user.UserId is not null;
     public bool CanAssignImportedContacts => user.Role == Roles.TenantAdmin;
+    public bool CanEditContacts => (user.Role is Roles.Agent or Roles.TenantAdmin) && user.UserId is not null;
     public bool CanCapture => access.CanMutateData;
     public string CaptureUnavailableReason => access.MutationUnavailableReason;
     public bool IsAdmin => user.Role == Roles.TenantAdmin;
@@ -85,6 +86,12 @@ public sealed class ContactsPresenter(
 
     public async Task<ServiceResult<ContactListItem>> GetContactAsync(Guid contactId) =>
         await contacts.GetAsync(contactId);
+
+    public Task<ServiceResult<ContactListItem>> UpdateContactAsync(UpdateContactRequest request) =>
+        contacts.UpdateAsync(request);
+
+    public Task<ServiceResult<bool>> ArchiveContactAsync(Guid contactId) =>
+        contacts.ArchiveContactAsync(contactId);
 
     public async Task<ServiceResult<IReadOnlyList<ContactLeadCardDto>>> ListByContactAsync(Guid contactId) =>
         await leads.ListByContactAsync(contactId);

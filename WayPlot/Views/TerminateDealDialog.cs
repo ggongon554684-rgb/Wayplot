@@ -22,6 +22,9 @@ public partial class TerminateDealDialog : Form
         lblTitle.Text = defaulted ? "Default deal" : "Cancel deal";
         btnSave.Text = defaulted ? "Default deal" : "Cancel deal";
         lblPaidTotal.Text = $"Confirmed payments: {Peso(summary.ConfirmedPaymentsTotal)}";
+        lblLandownerPayouts.Visible = summary.LandownerPayoutsPaid > 0;
+        if (lblLandownerPayouts.Visible)
+            lblLandownerPayouts.Text = $"Warning: landowner payouts already paid: {Peso(summary.LandownerPayoutsPaid)}.";
         lblEffects.Text =
             $"The parcel returns to Available. {summary.UnpaidPayoutCount} unpaid commission(s) or referral bonus(es) will be cancelled. " +
             $"{summary.PaidPayoutCount} paid commission(s) or referral bonus(es) will be flagged for review.";
@@ -43,6 +46,7 @@ public partial class TerminateDealDialog : Form
         lblTitle.ForeColor = Theme.Navy;
         lblPaidTotal.Font = Theme.BodyBold;
         lblPaidTotal.ForeColor = Theme.Text;
+        lblLandownerPayouts.ForeColor = ColorTranslator.FromHtml("#704B00");
         lblReason.Font = Theme.Small;
         lblReason.ForeColor = Theme.Muted;
         lblRefundAmount.Font = Theme.Small;

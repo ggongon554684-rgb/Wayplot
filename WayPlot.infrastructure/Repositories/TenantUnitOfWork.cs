@@ -6,6 +6,7 @@ using System.Globalization;
 using WayPlot.domain.Common;
 using WayPlot.domain.Entities;
 using WayPlot.domain.Repositories;
+using WayPlot.domain.Services.DataCollection;
 using WayPlot.infrastructure.Data;
 using WayPlot.infrastructure.Tenancy;
 
@@ -58,6 +59,9 @@ internal sealed class TenantUnitOfWork : ITenantUnitOfWork
 
     public async Task<int> SaveAsync()
     {
+        if (_db.IsReadOnlySession)
+            throw new InvalidOperationException(TenantAccessPolicy.ReadOnlyWorkspaceMessage);
+
         try
         {
             return await _db.SaveChangesAsync();
@@ -66,7 +70,7 @@ internal sealed class TenantUnitOfWork : ITenantUnitOfWork
         {
             throw new StaffConcurrencyConflictException(ex);
         }
-        catch (DbUpdateConcurrencyException ex) when (ex.Entries.Any(entry => entry.Entity is Parcel or ParcelPhoto))
+        catch (DbUpdateConcurrencyException ex) when (ex.Entries.Any(entry => entry.Entity is Owner or Parcel or ParcelPhoto))
         {
             throw new ParcelConcurrencyConflictException(ex);
         }

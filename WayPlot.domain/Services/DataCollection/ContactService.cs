@@ -89,6 +89,114 @@ public sealed class ContactService(
             "Contact saved.");
     }
 
+    public async Task<ServiceResult<ContactListItem>> UpdateAsync(UpdateContactRequest request)
+    {
+        var permission = access.RequireDataMutation("edit contacts");
+        if (!permission.Ok)
+            return ServiceResult<ContactListItem>.Fail(permission.Message);
+
+        var scope = access.GetDataReadScope("contacts");
+        if (!scope.Ok)
+            return ServiceResult<ContactListItem>.Fail(scope.Message);
+
+        await using var uow = uowFactory.Create();
+        var contact = await uow.Contacts.GetAsync(request.ContactId, scope.Value);
+        if (contact is null)
+            return ServiceResult<ContactListItem>.Fail("That contact was not found or is outside your access scope.");
+
+        var editPermission = access.CanEditContact(contact.AssignedStaffId);
+        if (!editPermission.Ok)
+            return ServiceResult<ContactListItem>.Fail(editPermission.Message);
+
+        var name = request.FullName?.Trim() ?? string.Empty;
+        if (name.Length == 0)
+            return ServiceResult<ContactListItem>.Fail("Enter the contact's full name.");
+        if (name.Length > 150)
+            return ServiceResult<ContactListItem>.Fail("The name is too long (150 characters at most).");
+
+        var phoneText = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim();
+        var phone = PhoneNormalizer.Normalize(phoneText);
+        if (phoneText is not null && phone is null)
+            return ServiceResult<ContactListItem>.Fail(
+                "That is not a valid Philippine mobile number. Example: 0917 123 4567.");
+        if (!TryNormalizeEmail(request.Email, out var email))
+            return ServiceResult<ContactListItem>.Fail("That email address is not valid.");
+        if (phone is null && email is null)
+            return ServiceResult<ContactListItem>.Fail("Enter a phone number or an email address.");
+        if (request.ConsentSms && phone is null)
+            return ServiceResult<ContactListItem>.Fail("SMS consent needs a mobile number.");
+        if (request.ConsentEmail && email is null)
+            return ServiceResult<ContactListItem>.Fail("Email consent needs an email address.");
+
+        var matches = await uow.Contacts.FindMatchesAsync(
+            phone is null ? [] : [phone],
+            email is null ? [] : [email]);
+        if (matches.Any(match => match.Id != contact.Id))
+            return ServiceResult<ContactListItem>.Fail("A contact already exists.");
+
+        contact.FullName = name;
+        contact.Phone = phoneText;
+        contact.PhoneNormalized = phone;
+        contact.Email = email;
+        contact.ConsentSms = request.ConsentSms;
+        contact.ConsentEmail = request.ConsentEmail;
+        contact.ConsentAtUtc = request.ConsentSms || request.ConsentEmail ? clock.UtcNow : null;
+
+        try
+        {
+            await uow.ExecuteInTransactionAsync(async () => await uow.SaveAsync());
+        }
+        catch (ContactDuplicateConflictException)
+        {
+            return ServiceResult<ContactListItem>.Fail("A contact already exists.");
+        }
+        catch (DealLifecycleConcurrencyConflictException)
+        {
+            return ServiceResult<ContactListItem>.Fail(
+                "This contact changed while you were editing it. Reload and try again.");
+        }
+
+        await events.DispatchAsync(new ContactChanged(contact.Id, clock.UtcNow));
+        return ServiceResult<ContactListItem>.Success(
+            new ContactListItem(contact.Id, contact.FullName, contact.Phone, contact.Email,
+                contact.Source, contact.Type, contact.ConsentSms, contact.ConsentEmail),
+            "Contact details saved.");
+    }
+
+    public async Task<ServiceResult<bool>> ArchiveContactAsync(Guid contactId)
+    {
+        var permission = access.RequireTenantAdmin("archive contacts");
+        if (!permission.Ok)
+            return ServiceResult<bool>.Fail(permission.Message);
+
+        await using var uow = uowFactory.Create();
+        var contact = await uow.Contacts.GetAsync(contactId);
+        if (contact is null)
+            return ServiceResult<bool>.Fail("That contact was not found or has already been archived.");
+
+        var leads = await uow.Leads.ListByContactAsync(contactId);
+        if (leads.Any(lead => lead.Stage is not (LeadStage.Closed or LeadStage.Lost)))
+            return ServiceResult<bool>.Fail("Cannot archive this contact while it has an open lead.");
+
+        var deals = await uow.Deals.ListByContactAsync(contactId);
+        if (deals.Any(deal => deal.Status is DealStatus.Current or DealStatus.Overdue))
+            return ServiceResult<bool>.Fail("Cannot archive this contact while it has a Current or Overdue deal.");
+
+        contact.IsDeleted = true;
+        try
+        {
+            await uow.ExecuteInTransactionAsync(async () => await uow.SaveAsync());
+        }
+        catch (DealLifecycleConcurrencyConflictException)
+        {
+            return ServiceResult<bool>.Fail(
+                "This contact changed while you were archiving it. Reload and try again.");
+        }
+
+        await events.DispatchAsync(new ContactChanged(contact.Id, clock.UtcNow));
+        return ServiceResult<bool>.Success(true, "Contact archived.");
+    }
+
     internal static string? ValidateRequest(
         CaptureContactRequest request,
         out string name,
@@ -233,7 +341,8 @@ public sealed class ContactService(
                         ? agentName : null,
                     openLeadCount, contactDeals.Count, balance, parcelCount,
                     kind == PersonKind.Landowner ? matchingOwner?.Id : null,
-                    hasOverdueDeal));
+                    hasOverdueDeal,
+                    ContactId: contact.Id));
             }
         }
 

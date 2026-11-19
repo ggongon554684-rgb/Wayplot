@@ -47,6 +47,67 @@ public sealed class ParcelService(
         return OwnerResult.Success(ToDto(owner), "Owner saved.");
     }
 
+    public async Task<OwnerResult> UpdateOwnerAsync(UpdateOwnerRequest request)
+    {
+        var permission = access.RequireDataMutation("edit parcel owners");
+        if (!permission.Ok)
+            return OwnerResult.Fail(permission.Message);
+
+        var name = request.Name?.Trim() ?? string.Empty;
+        if (name.Length == 0)
+            return OwnerResult.Fail("Enter the owner's name.");
+
+        var phoneText = request.Phone?.Trim() ?? string.Empty;
+        var phone = PhoneNormalizer.Normalize(phoneText) ?? phoneText;
+        var email = string.IsNullOrWhiteSpace(request.Email) ? null : request.Email.Trim();
+
+        await using var uow = uowFactory.Create();
+        var owner = await uow.Owners.GetAsync(request.OwnerId);
+        if (owner is null)
+            return OwnerResult.Fail("That owner was not found or has been archived.");
+
+        owner.Name = name;
+        owner.Phone = phone;
+        owner.Email = email;
+        owner.ListingAgreementOnFile = request.ListingAgreementOnFile;
+        try
+        {
+            await uow.ExecuteInTransactionAsync(async () => await uow.SaveAsync());
+        }
+        catch (ParcelConcurrencyConflictException)
+        {
+            return OwnerResult.Fail("This owner changed while you were editing it. Reload and try again.");
+        }
+
+        return OwnerResult.Success(ToDto(owner), "Owner details saved.");
+    }
+
+    public async Task<ServiceResult<bool>> ArchiveOwnerAsync(Guid ownerId)
+    {
+        var permission = access.RequireTenantAdmin("archive owners");
+        if (!permission.Ok)
+            return ServiceResult<bool>.Fail(permission.Message);
+
+        await using var uow = uowFactory.Create();
+        var owner = await uow.Owners.GetAsync(ownerId);
+        if (owner is null)
+            return ServiceResult<bool>.Fail("That owner was not found or has already been archived.");
+        if (await uow.Parcels.HasNonArchivedForOwnerAsync(ownerId))
+            return ServiceResult<bool>.Fail("Cannot archive this owner while it has a non-archived parcel.");
+
+        owner.IsDeleted = true;
+        try
+        {
+            await uow.ExecuteInTransactionAsync(async () => await uow.SaveAsync());
+        }
+        catch (ParcelConcurrencyConflictException)
+        {
+            return ServiceResult<bool>.Fail("This owner changed while you were archiving it. Reload and try again.");
+        }
+
+        return ServiceResult<bool>.Success(true, "Owner archived.");
+    }
+
     public async Task<ServiceResult<IReadOnlyList<OwnerDto>>> ListOwnersAsync()
     {
         var permission = access.RequireParcelRead();
@@ -450,7 +511,8 @@ public sealed class ParcelService(
             parcel.Id, parcel.Label, parcel.Description, parcel.AreaSqm, parcel.Zoning, parcel.Price, pricePerSqm,
             parcel.ReservationFee, reservationPercent, parcel.Status, parcel.GeoJson, parcel.Latitude, parcel.Longitude,
             parcel.TaxDeclarationNo, parcel.TitleNo, parcel.Utilities, parcel.RoadAccess,
-            owner.Id, owner.Name, owner.Phone, owner.Email, owner.ListingAgreementOnFile, parcel.AssignedStaffId);
+            owner.Id, owner.Name, owner.Phone, owner.Email, owner.ListingAgreementOnFile, parcel.AssignedStaffId,
+            parcel.UpdatedBy, parcel.UpdatedAtUtc.ToLocalTime());
     }
 
     private static OwnerDto ToDto(Owner owner) =>

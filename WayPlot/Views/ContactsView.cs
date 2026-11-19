@@ -395,9 +395,9 @@ public partial class ContactsView : UserControl, IContactsView
         detailBody.Controls.Clear();
         detailBody.SuspendLayout();
 
-        if (person.Kind is PersonKind.Customer or PersonKind.Client)
+        if (person.ContactId is { } contactId)
         {
-            var contact = await _presenter.GetContactAsync(person.Id);
+            var contact = await _presenter.GetContactAsync(contactId);
             if (contact.Ok && contact.Value is { } c)
             {
                 AddDetailLine($"Kind: {person.Kind}");
@@ -407,21 +407,36 @@ public partial class ContactsView : UserControl, IContactsView
                 AddDetailLine($"SMS consent: {(c.ConsentSms ? "Yes" : "No")}");
                 AddDetailLine($"Email consent: {(c.ConsentEmail ? "Yes" : "No")}");
                 AddDetailLine($"Assigned agent: {Dash(person.AssignedAgentName)}");
+                if (_presenter.CanEditContacts)
+                    AddDetailAction("Edit contact", () => EditContactAsync(c));
+                if (_presenter.IsAdmin)
+                    AddDetailAction("Archive contact", () => ArchiveContactAsync(c.Id));
             }
 
-            await LoadDealsSectionAsync(person);
-            AddDetailHeading("Leads");
-            var leads = await _presenter.ListByContactAsync(person.Id);
-            if (!leads.Ok || leads.Value is null)
+            if (person.Kind is PersonKind.Customer or PersonKind.Client)
             {
-                AddDetailLine(leads.Message);
+                await LoadDealsSectionAsync(person);
+                AddDetailHeading("Leads");
+                var leads = await _presenter.ListByContactAsync(contactId);
+                if (!leads.Ok || leads.Value is null)
+                {
+                    AddDetailLine(leads.Message);
+                }
+                else
+                {
+                    foreach (var lead in leads.Value)
+                        AddLeadCard(person, lead);
+                }
+                AddMutationButton("Add lead", () => AddLeadAsync(person), true);
             }
-            else
+            else if (person.OwnerId is { } ownerId)
             {
-                foreach (var lead in leads.Value)
-                    AddLeadCard(person, lead);
+                AddDetailHeading("Parcels");
+                var parcels = await _presenter.ListParcelsAsync();
+                if (parcels.Ok && parcels.Value is { } all)
+                    foreach (var parcel in all.Where(item => item.OwnerId == ownerId))
+                        AddParcelRow(parcel);
             }
-            AddMutationButton("Add lead", () => AddLeadAsync(person), true);
         }
         else
         {
@@ -440,6 +455,52 @@ public partial class ContactsView : UserControl, IContactsView
 
         detailBody.ResumeLayout();
         detailScroll.VerticalScroll.Value = 0;
+    }
+
+    private void AddDetailAction(string text, Func<Task> action)
+    {
+        var button = new Button { Text = text, AutoSize = true, Margin = new Padding(12, 8, 12, 12) };
+        ButtonStyle.Apply(button, false);
+        button.Click += (_, _) => AsyncUiEvent.Run(
+            this, action, "Could not complete the contact action. Try again.");
+        detailBody.Controls.Add(button);
+    }
+
+    private async Task EditContactAsync(ContactListItem contact)
+    {
+        if (_presenter is null) return;
+        using var dialog = new ContactDialog(contact)
+        {
+            UpdateHandler = _presenter.UpdateContactAsync
+        };
+        if (dialog.ShowDialog(FindForm()) != DialogResult.OK)
+            return;
+
+        _selectedPersonId = contact.Id;
+        txtSearch.Clear();
+        searchTimer.Stop();
+        await _presenter.LoadAsync();
+        var updatedPerson = _people.FirstOrDefault(person => person.Id == contact.Id);
+        if (updatedPerson is not null)
+            await OpenDetailAsync(updatedPerson);
+    }
+
+    private async Task ArchiveContactAsync(Guid contactId)
+    {
+        if (_presenter is null) return;
+        if (MessageBox.Show(
+                FindForm(),
+                "Archive this contact?",
+                "Archive contact",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning) != DialogResult.Yes)
+            return;
+
+        var result = await _presenter.ArchiveContactAsync(contactId);
+        ShowStatus(result.Message, !result.Ok);
+        if (!result.Ok) return;
+        CloseDetail();
+        await _presenter.LoadAsync(txtSearch.Text);
     }
 
     private async Task LoadDealsSectionAsync(PeopleListItemDto person)

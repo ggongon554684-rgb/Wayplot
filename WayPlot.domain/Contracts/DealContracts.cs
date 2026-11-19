@@ -45,7 +45,8 @@ public sealed record DealListItem(
 public sealed record DealTerminationSummary(
     decimal ConfirmedPaymentsTotal,
     int UnpaidPayoutCount,
-    int PaidPayoutCount);
+    int PaidPayoutCount,
+    decimal LandownerPayoutsPaid = 0m);
 
 public sealed record RecordPaymentRequest(
     Guid DealId,
