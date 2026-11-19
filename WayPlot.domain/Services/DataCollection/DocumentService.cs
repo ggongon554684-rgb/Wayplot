@@ -164,53 +164,55 @@ public sealed class DocumentService(
         ValidatedUpload? upload = null;
         try
         {
-            await uow.ExecuteInTransactionAsync(async () =>
+            try
             {
-                var deal = await uow.Deals.GetForDocumentMutationAsync(request.DealId);
-                if (deal is null)
+                await uow.ExecuteInTransactionAsync(async () =>
                 {
-                    refusal = DealNotFoundMessage.Replace("view", "add", StringComparison.Ordinal);
-                    return;
-                }
+                    var deal = await uow.Deals.GetForDocumentMutationAsync(request.DealId);
+                    if (deal is null)
+                    {
+                        refusal = DealNotFoundMessage.Replace("view", "add", StringComparison.Ordinal);
+                        return;
+                    }
 
-                var dealPermission = access.CanReadDealDocuments(
-                    new DealDocumentAccess(deal.AgentStaffId, deal.BranchId), scope);
-                if (!dealPermission.Ok)
-                {
-                    refusal = dealPermission.Message.Replace("view", "add", StringComparison.Ordinal);
-                    return;
-                }
+                    var dealPermission = access.CanReadDealDocuments(
+                        new DealDocumentAccess(deal.AgentStaffId, deal.BranchId), scope);
+                    if (!dealPermission.Ok)
+                    {
+                        refusal = dealPermission.Message.Replace("view", "add", StringComparison.Ordinal);
+                        return;
+                    }
 
-                var validation = ValidateUpload(
-                    request.Type, request.FileName, request.Bytes, DocumentTargetKind.Deal);
-                if (!validation.Ok)
-                {
-                    refusal = validation.Message;
-                    return;
-                }
-                var validUpload = validation.Value!;
-                upload = validUpload;
+                    var validation = ValidateUpload(
+                        request.Type, request.FileName, request.Bytes, DocumentTargetKind.Deal);
+                    if (!validation.Ok)
+                    {
+                        refusal = validation.Message;
+                        return;
+                    }
+                    var validUpload = validation.Value!;
+                    upload = validUpload;
 
-                var count = await uow.Documents.CountForDealAsync(deal.Id);
-                if (!DocumentFileRules.IsCountAllowed(count))
-                {
-                    refusal = $"Cannot add deal document: a deal can have at most {DocumentFileRules.MaxDocumentsPerTarget} documents.";
-                    return;
-                }
+                    var count = await uow.Documents.CountForDealAsync(deal.Id);
+                    if (!DocumentFileRules.IsCountAllowed(count))
+                    {
+                        refusal = $"Cannot add deal document: a deal can have at most {DocumentFileRules.MaxDocumentsPerTarget} documents.";
+                        return;
+                    }
 
-                savedDocument = CreateDocument(
-                    request.Type, validUpload.FileName, dealId: deal.Id, parcelId: null,
-                    uploadedByStaffId);
-                uow.Documents.Add(savedDocument);
-                uow.Documents.AddData(CreateDocumentData(savedDocument, validUpload));
-                uow.Deals.Touch(deal);
-                await uow.SaveAsync();
-            });
-        }
-        catch (DealLifecycleConcurrencyConflictException)
-        {
-            return ServiceResult<DocumentListItem>.Fail(
-                "Cannot add deal document: the deal changed while the document was being saved. Reload and try again.");
+                    savedDocument = CreateDocument(
+                        request.Type, validUpload.FileName, dealId: deal.Id, parcelId: null,
+                        uploadedByStaffId);
+                    uow.Documents.Add(savedDocument);
+                    uow.Documents.AddData(CreateDocumentData(savedDocument, validUpload));
+                    uow.Deals.Touch(deal);
+                    await uow.SaveAsync();
+                });
+            }
+            catch (DealLifecycleConcurrencyConflictException ex)
+            {
+                throw new DocumentConcurrencyConflictException(ex);
+            }
         }
         catch (DocumentConcurrencyConflictException)
         {
@@ -233,52 +235,54 @@ public sealed class DocumentService(
         ValidatedUpload? upload = null;
         try
         {
-            await uow.ExecuteInTransactionAsync(async () =>
+            try
             {
-                var parcel = await uow.Parcels.GetAsync(request.ParcelId);
-                if (parcel is null)
+                await uow.ExecuteInTransactionAsync(async () =>
                 {
-                    refusal = ParcelNotFoundMessage.Replace("view", "add", StringComparison.Ordinal);
-                    return;
-                }
+                    var parcel = await uow.Parcels.GetAsync(request.ParcelId);
+                    if (parcel is null)
+                    {
+                        refusal = ParcelNotFoundMessage.Replace("view", "add", StringComparison.Ordinal);
+                        return;
+                    }
 
-                var parcelPermission = access.CanEditParcel(parcel);
-                if (!parcelPermission.Ok)
-                {
-                    refusal = $"Cannot add parcel document: {parcelPermission.Message}";
-                    return;
-                }
+                    var parcelPermission = access.CanEditParcel(parcel);
+                    if (!parcelPermission.Ok)
+                    {
+                        refusal = $"Cannot add parcel document: {parcelPermission.Message}";
+                        return;
+                    }
 
-                var validation = ValidateUpload(
-                    request.Type, request.FileName, request.Bytes, DocumentTargetKind.Parcel);
-                if (!validation.Ok)
-                {
-                    refusal = validation.Message;
-                    return;
-                }
-                var validUpload = validation.Value!;
-                upload = validUpload;
+                    var validation = ValidateUpload(
+                        request.Type, request.FileName, request.Bytes, DocumentTargetKind.Parcel);
+                    if (!validation.Ok)
+                    {
+                        refusal = validation.Message;
+                        return;
+                    }
+                    var validUpload = validation.Value!;
+                    upload = validUpload;
 
-                var count = await uow.Documents.CountForParcelAsync(parcel.Id);
-                if (!DocumentFileRules.IsCountAllowed(count))
-                {
-                    refusal = $"Cannot add parcel document: a parcel can have at most {DocumentFileRules.MaxDocumentsPerTarget} documents.";
-                    return;
-                }
+                    var count = await uow.Documents.CountForParcelAsync(parcel.Id);
+                    if (!DocumentFileRules.IsCountAllowed(count))
+                    {
+                        refusal = $"Cannot add parcel document: a parcel can have at most {DocumentFileRules.MaxDocumentsPerTarget} documents.";
+                        return;
+                    }
 
-                savedDocument = CreateDocument(
-                    request.Type, validUpload.FileName, dealId: null, parcelId: parcel.Id,
-                    uploadedByStaffId);
-                uow.Documents.Add(savedDocument);
-                uow.Documents.AddData(CreateDocumentData(savedDocument, validUpload));
-                uow.Parcels.Touch(parcel);
-                await uow.SaveAsync();
-            });
-        }
-        catch (ParcelConcurrencyConflictException)
-        {
-            return ServiceResult<DocumentListItem>.Fail(
-                "Cannot add parcel document: the parcel changed while the document was being saved. Reload and try again.");
+                    savedDocument = CreateDocument(
+                        request.Type, validUpload.FileName, dealId: null, parcelId: parcel.Id,
+                        uploadedByStaffId);
+                    uow.Documents.Add(savedDocument);
+                    uow.Documents.AddData(CreateDocumentData(savedDocument, validUpload));
+                    uow.Parcels.Touch(parcel);
+                    await uow.SaveAsync();
+                });
+            }
+            catch (ParcelConcurrencyConflictException ex)
+            {
+                throw new DocumentConcurrencyConflictException(ex);
+            }
         }
         catch (DocumentConcurrencyConflictException)
         {
@@ -329,7 +333,7 @@ public sealed class DocumentService(
     {
         var parcelPermission = access.RequireParcelRead();
         if (!parcelPermission.Ok)
-            return ServiceResult<TenantDataScope>.Fail(parcelPermission.Message);
+            return ServiceResult<TenantDataScope>.Fail(ParcelDocumentMessage(parcelPermission.Message));
 
         var scope = access.GetDataReadScope("parcel documents");
         if (!scope.Ok)
@@ -348,10 +352,15 @@ public sealed class DocumentService(
             if (scope.Kind == TenantDataScopeKind.Branch
                 && permission.Message.Contains("outside your branch", StringComparison.Ordinal))
                 return RuleResult.Fail(ParcelNotFoundMessage);
-            return permission;
+            return RuleResult.Fail(ParcelDocumentMessage(permission.Message));
         }
         return RuleResult.Success();
     }
+
+    private static string ParcelDocumentMessage(string message) => message
+        .Replace("parcel photos", "parcel documents", StringComparison.Ordinal)
+        .Replace("tenant parcels", "tenant parcel documents", StringComparison.Ordinal)
+        .Replace("view parcels", "view parcel documents", StringComparison.Ordinal);
 
     private static ServiceResult<ValidatedUpload> ValidateUpload(
         DocumentType type,

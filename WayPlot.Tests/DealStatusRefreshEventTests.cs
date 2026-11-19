@@ -5,6 +5,7 @@ using WayPlot.domain.Entities;
 using WayPlot.domain.Events;
 using WayPlot.domain.Interfaces;
 using WayPlot.domain.Repositories;
+using WayPlot.domain.Services.DataCollection;
 using WayPlot.domain.Services.MainTransaction;
 using Xunit;
 
@@ -12,17 +13,17 @@ namespace WayPlot.Tests;
 
 public sealed class DealStatusRefreshEventTests
 {
-    [Fact]
-    public async Task Refresh_dispatches_only_for_a_status_change_that_saved_successfully()
+    [Theory]
+    [InlineData(Roles.Agent)]
+    [InlineData(Roles.TenantAdmin)]
+    public async Task Refresh_dispatches_only_for_a_status_change_that_saved_successfully(string role)
     {
         var changed = CreateDeal(DealStatus.Overdue);
         var unchanged = CreateDeal(DealStatus.Current);
         var conflict = CreateDeal(DealStatus.Overdue);
         var events = new EventCollector();
         var factory = new UnitOfWorkFactory([changed, unchanged, conflict], conflict.Id);
-        var service = new DealService(
-            factory, events, null!, new TestClock(), null!, null!, TimeProvider.System,
-            new DefaultPipelineStageProvider());
+        var service = CreateService(factory, events, role, Guid.NewGuid());
 
         var result = await service.RefreshDealStatusesAsync();
 
@@ -30,6 +31,68 @@ public sealed class DealStatusRefreshEventTests
         Assert.Contains("1 conflicting row(s) were skipped", result.Message);
         var dealChanged = Assert.Single(events.Events.OfType<DealChanged>());
         Assert.Equal(changed.Id, dealChanged.DealId);
+    }
+
+    [Fact]
+    public async Task Refresh_refuses_SuperAdmin()
+    {
+        var events = new EventCollector();
+        var factory = new UnitOfWorkFactory([], Guid.Empty);
+        var service = CreateService(factory, events, Roles.SuperAdmin, Guid.NewGuid());
+
+        var result = await service.RefreshDealStatusesAsync();
+
+        Assert.False(result.Ok);
+        Assert.Equal("Cannot refresh deal statuses: Super Admin cannot access tenant records.", result.Message);
+        Assert.Equal(0, factory.CreateCount);
+        Assert.Empty(events.Events);
+    }
+
+    [Fact]
+    public async Task Refresh_refuses_an_unauthenticated_Agent()
+    {
+        var events = new EventCollector();
+        var factory = new UnitOfWorkFactory([], Guid.Empty);
+        var service = CreateService(factory, events, Roles.Agent, null);
+
+        var result = await service.RefreshDealStatusesAsync();
+
+        Assert.False(result.Ok);
+        Assert.Equal(
+            "Cannot refresh deal statuses: your staff account could not be identified. Sign in again.",
+            result.Message);
+        Assert.Equal(0, factory.CreateCount);
+        Assert.Empty(events.Events);
+    }
+
+    [Fact]
+    public async Task Refresh_is_a_no_op_for_BranchManager()
+    {
+        var deal = CreateDeal(DealStatus.Overdue);
+        var events = new EventCollector();
+        var factory = new UnitOfWorkFactory([deal], Guid.Empty);
+        var service = CreateService(factory, events, Roles.BranchManager, Guid.NewGuid());
+
+        var result = await service.RefreshDealStatusesAsync();
+
+        Assert.True(result.Ok);
+        Assert.False(result.Value);
+        Assert.Equal("No deal statuses were refreshed.", result.Message);
+        Assert.Equal(0, factory.CreateCount);
+        Assert.Empty(events.Events);
+        Assert.Equal(DealStatus.Overdue, deal.Status);
+    }
+
+    private static DealService CreateService(
+        ITenantUnitOfWorkFactory factory,
+        IDomainEventDispatcher events,
+        string role,
+        Guid? staffId)
+    {
+        var user = new TestUser(role, staffId);
+        return new DealService(
+            factory, events, user, new TestClock(), null!, new TenantAccessPolicy(user),
+            TimeProvider.System, new DefaultPipelineStageProvider());
     }
 
     private static Deal CreateDeal(DealStatus status)
@@ -64,10 +127,27 @@ public sealed class DealStatusRefreshEventTests
         public DateTime UtcNow => DateTime.UtcNow;
     }
 
+    private sealed class TestUser(string role, Guid? staffId) : ICurrentUser
+    {
+        public Guid? UserId => staffId;
+        public string UserName => "test";
+        public Guid? TenantId => null;
+        public Guid? BranchId => role == Roles.BranchManager ? Guid.Empty : null;
+        public string Role => role;
+        public Tier? Tier => null;
+        public bool IsAuthenticated => staffId is not null;
+    }
+
     private sealed class UnitOfWorkFactory(IReadOnlyList<Deal> deals, Guid conflictingDealId)
         : ITenantUnitOfWorkFactory
     {
-        public ITenantUnitOfWork Create() => new UnitOfWork(deals, conflictingDealId);
+        public int CreateCount { get; private set; }
+
+        public ITenantUnitOfWork Create()
+        {
+            CreateCount++;
+            return new UnitOfWork(deals, conflictingDealId);
+        }
     }
 
     private sealed class UnitOfWork : ITenantUnitOfWork

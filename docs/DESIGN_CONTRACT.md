@@ -28,7 +28,7 @@ Non-deleted contacts have unique phone numbers under `UX_Contact_Phone` and uniq
 |---|---|---|---|
 | Deal summary | `DealService.GetDealSummaryAsync(Guid)` | Scoped roles | Agent sees only own deals; Admin/Branch scope applies. |
 | Deal summaries | `DealService.GetDealSummariesForContactAsync(Guid)` | Scoped roles | Newest deal cards for one contact; Agent sees own deals only. |
-| Status refresh | `DealService.RefreshDealStatusesAsync()` | Any role | Sets confirmed nonterminal deals `Current` or `Overdue` as of `TimeProvider`; Version conflicts skip. |
+| Status refresh | `DealService.RefreshDealStatusesAsync()` | Agents/Tenant Admins refresh; Branch Managers get a no-op; Super Admin and unauthenticated callers are refused | Sets confirmed nonterminal deals `Current` or `Overdue` as of `TimeProvider`; Version conflicts skip. Branch Managers get `Success(false)` with no writes; other refusals use the standard mutation message. |
 | People | `ContactService.ListPeopleAsync(PeopleFilter)` | Tenant-readable roles | Contacts follow Run E; owners follow parcel visibility; merge only by normalized digits. |
 | Add lead | `LeadService.AddLeadForContactAsync(Guid, Guid, string?, Guid?)` | Agent/Admin | Available parcel, one open lead per lot, Agent owns assignment; Admin uses supplied/contact agent or refuses. |
 | Switch lot | `LeadService.SwitchLotAsync(Guid, Guid, string?)` | Agent/Admin | Eligible open lead only; creates new lead and loses old lead in one transaction. |

@@ -15,8 +15,6 @@ public partial class TeamAdminView : UserControl
     {
         InitializeComponent();
         ApplyTheme();
-        btnInvite.Click += (_, _) => { };
-        btnChangeRole.Click += (_, _) => { };
         btnCompanyProfile.Click += (_, _) =>
             AsyncUiEvent.Run(this, OpenCompanyProfileAsync, "The company profile could not be opened.");
         btnDeactivate.Click += (_, _) =>
@@ -80,8 +78,8 @@ public partial class TeamAdminView : UserControl
             ButtonStyle.Apply(button, button == btnCompanyProfile || button == btnReassignAll);
         ButtonStyle.ApplyAvailability(
         [
-            new(btnInvite, true, false, "Needs the account service (planned)", false),
-            new(btnChangeRole, true, false, "Needs the account service (planned)", false)
+            new(btnInvite, true, false, "Not available yet.", false),
+            new(btnChangeRole, true, false, "Not available yet.", false)
         ], toolTip);
         cboRecordType.Items.AddRange(["Lead", "Contact", "Parcel"]);
         cboRecordType.SelectedIndex = 0;

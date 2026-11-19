@@ -101,6 +101,15 @@ public sealed class DealService(
 
     public async Task<ServiceResult<bool>> RefreshDealStatusesAsync()
     {
+        var permission = access.RequireDataMutation("refresh deal statuses");
+        if (!permission.Ok)
+        {
+            // Branch Managers only need derived state for the view they just opened.
+            if (access.IsBranchManager)
+                return ServiceResult<bool>.Success(false, "No deal statuses were refreshed.");
+            return ServiceResult<bool>.Fail(permission.Message);
+        }
+
         Guid[] dealIds;
         await using (var readUow = uowFactory.Create())
             dealIds = (await readUow.Deals.ListAsync(null, null)).Select(deal => deal.Id).ToArray();

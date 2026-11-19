@@ -249,24 +249,24 @@ public partial class DocumentsDialog : Form
         if (SelectedDocumentId is not { } documentId || OpenHandler is null)
             return;
 
-        var result = await OpenHandler(documentId);
-        if (!result.Ok || result.Value is null)
-        {
-            SetStatus(result.Message, true);
-            return;
-        }
-
-        var extension = ExtensionForContentType(result.Value.ContentType);
-        if (extension is null)
-        {
-            SetStatus("This document has an unsupported content type.", true);
-            return;
-        }
-
         _busy = true;
         UpdateActions();
         try
         {
+            var result = await OpenHandler(documentId);
+            if (!result.Ok || result.Value is null)
+            {
+                SetStatus(result.Message, true);
+                return;
+            }
+
+            var extension = ExtensionForContentType(result.Value.ContentType);
+            if (extension is null)
+            {
+                SetStatus("This document has an unsupported content type.", true);
+                return;
+            }
+
             var tempPath = DocumentTempFiles.CreatePath(extension);
             await File.WriteAllBytesAsync(tempPath, result.Value.Bytes);
             using var process = Process.Start(new ProcessStartInfo(tempPath) { UseShellExecute = true });
@@ -294,39 +294,49 @@ public partial class DocumentsDialog : Form
         if (SelectedDocumentId is not { } documentId || OpenHandler is null)
             return;
 
-        var result = await OpenHandler(documentId);
-        if (!result.Ok || result.Value is null)
-        {
-            SetStatus(result.Message, true);
-            return;
-        }
-
-        var extension = ExtensionForContentType(result.Value.ContentType);
-        if (extension is null)
-        {
-            SetStatus("This document has an unsupported content type.", true);
-            return;
-        }
-
-        using var dialog = new SaveFileDialog
-        {
-            AddExtension = true,
-            DefaultExt = extension.TrimStart('.'),
-            FileName = DocumentFileRules.CleanFileName(result.Value.FileName),
-            Filter = $"Document (*{extension})|*{extension}",
-            Title = "Save document as"
-        };
-        if (dialog.ShowDialog(this) != DialogResult.OK)
-            return;
-
+        _busy = true;
+        UpdateActions();
         try
         {
-            await File.WriteAllBytesAsync(dialog.FileName, result.Value.Bytes);
-            SetStatus("Document saved.", false);
+            var result = await OpenHandler(documentId);
+            if (!result.Ok || result.Value is null)
+            {
+                SetStatus(result.Message, true);
+                return;
+            }
+
+            var extension = ExtensionForContentType(result.Value.ContentType);
+            if (extension is null)
+            {
+                SetStatus("This document has an unsupported content type.", true);
+                return;
+            }
+
+            using var dialog = new SaveFileDialog
+            {
+                AddExtension = true,
+                DefaultExt = extension.TrimStart('.'),
+                FileName = DocumentFileRules.CleanFileName(result.Value.FileName),
+                Filter = $"Document (*{extension})|*{extension}",
+                Title = "Save document as"
+            };
+            if (dialog.ShowDialog(this) != DialogResult.OK)
+                return;
+
+            try
+            {
+                await File.WriteAllBytesAsync(dialog.FileName, result.Value.Bytes);
+                SetStatus("Document saved.", false);
+            }
+            catch (Exception ex) when (IsFileAccessException(ex))
+            {
+                SetStatus("The document could not be saved to that location.", true);
+            }
         }
-        catch (Exception ex) when (IsFileAccessException(ex))
+        finally
         {
-            SetStatus("The document could not be saved to that location.", true);
+            _busy = false;
+            UpdateActions();
         }
     }
 
