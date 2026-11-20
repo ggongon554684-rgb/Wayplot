@@ -1,0 +1,49 @@
+using WayPlot.domain.Common;
+using WayPlot.domain.Interfaces;
+
+namespace WayPlot.UI;
+
+/// <summary>Navigation groups. A group with no visible modules renders nothing.</summary>
+public enum NavSection
+{
+    Main,
+    Intelligence,
+    Actions,
+    Branches,
+    Admin
+}
+
+/// <summary>
+/// One registered screen. The shell builds its sidebar only from these descriptors, so a new
+/// module is added by registering a descriptor and a factory - not by editing shell layout.
+/// Factory and key follow the existing Program.cs screen-registration mechanism.
+/// </summary>
+public sealed record AppModuleDescriptor(
+    string Key,
+    string Title,
+    string? IconGlyph,
+    NavSection NavSection,
+    int Order,
+    Tier RequiredTier,
+    IReadOnlySet<string> AllowedRoles,
+    Func<Control> Factory,
+    Func<ITenantFeatures, bool>? FeatureEnabled = null)
+{
+    /// <summary>Convenience constructor. An empty role set means every role is allowed.</summary>
+    public static AppModuleDescriptor Create(
+        string key,
+        string title,
+        NavSection section,
+        int order,
+        Tier requiredTier,
+        Func<Control> factory,
+        params string[] allowedRoles) =>
+        new(key, title, null, section, order, requiredTier,
+            allowedRoles.Length == 0 ? new HashSet<string>() : new HashSet<string>(allowedRoles), factory);
+
+    public AppModuleDescriptor WithGlyph(string? glyph) => this with { IconGlyph = glyph };
+
+    /// <summary>Adds a plan-feature predicate evaluated by ModuleAccess.Evaluate.</summary>
+    public AppModuleDescriptor WithFeature(Func<ITenantFeatures, bool>? featureEnabled) =>
+        this with { FeatureEnabled = featureEnabled };
+}
