@@ -12,9 +12,15 @@ STATUS (update this block when a phase is accepted)
 - M5 done (Parcel information pane)
 - P1 done (visual polish: real-DPI harnesses, design-conformance numbers, snapshot suite)
 - T1 done (tier readiness: every hosted slot has a fake-contribution test; new slots hosted)
+- M0 to M7 done; P1 and T1 done.
 - M6 done (Deals and payments bento, shared deal actions, three hosted deal slots)
-- NEXT: M7. Then M8, M9 in order. One phase at a time: finish, report, STOP, wait for "GO Mn".
-- Every phase from P1 onward MUST run the S14 assertions at the real DPI. A phase is not done if any S14 assertion fails.
+- M7 done (Commissions bento, derived figure definitions, recipient cards for the admin, both
+  commission slots hosted; agent sees only its own rows)
+- NEXT: M8. Then M9 in order. One phase at a time: finish, report, STOP, wait for "GO Mn".
+- Visual review deferred (S16): no new PNGs, DrawToBitmap renders, S14 numeric harness runs,
+  real-DPI or simulated-DPI reports, multi-size matrices or outside-repo harness runs from M7 on.
+  The user will choose a final review pass. Existing harnesses and tests are retained.
+- S14 below remains a standing rule but is superseded for execution by S16 from M7 onward.
 
 ## 0. SESSION CONTEXT
 
@@ -83,6 +89,8 @@ S15. HOSTED EXTENSION SLOTS. Every hosted extension slot needs a harness or head
 (c) `AssertFillsCell` and every applicable S14 assertion still pass with the contribution present;
 (d) with nothing registered the layout is identical: no extra gap, header, row or control.
 Call `ScreenExtensions.Reset()` after each test. No Tier B/C contribution is ever added to `AppScreenExtensions` or any DI container. A slot that is registered but not yet hosted must be reported as untestable for rendering, with the reason.
+
+S16. VISUAL VERIFICATION IS DEFERRED until a final review pass chosen by the user. From M7 on, do NOT produce PNG snapshots, DrawToBitmap renders, S14 numeric harness runs, real-DPI or simulated-DPI reports, multi-size matrices (1366x768, 1920x1080, 1100x700) or outside-repo harness runs. Keep only: the full build (0 warnings), the full test suite, headless xUnit tests for every separable rule (including the fast fill/overlap and S15 slot-host tests that already run inside xUnit), and docs. Do not remove existing harnesses or tests. Every report must say "visual review deferred (S16)" in WHAT I COULD NOT VERIFY. All other rules (S1 to S15) stay in force, including the S6 hidden-versus-muted rule and the presenter-permission rule.
 
 ## 2. DESIGN BASELINE: BENTO, NAVY BLUE AND WHITE
 

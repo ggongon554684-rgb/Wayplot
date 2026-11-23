@@ -37,6 +37,18 @@ public sealed class CommissionsPresenter(
         user.Role is Roles.TenantAdmin or Roles.BranchManager or Roles.Agent;
     public bool CanEditCompanyProfile => user.Role == Roles.TenantAdmin;
 
+    /// <summary>
+    /// Presentation-only: the service already refuses mutations in a read-only workspace. The
+    /// view uses this to mute the same actions; no permission rule is changed here.
+    /// </summary>
+    public bool IsWorkspaceReadOnly => user.ReadOnly && !user.IsSystemOperation;
+
+    /// <summary>Identity supplied to the shared screen-extension gate. No permission decision is made here.</summary>
+    public ICurrentUser CurrentUser => user;
+
+    /// <summary>Plan flags supplied to the shared screen-extension gate.</summary>
+    public ITenantFeatures Features => features;
+
     public async Task<ServiceResult<IReadOnlyList<CommissionOverrideTarget>>> GetOverrideTargetsAsync()
     {
         try

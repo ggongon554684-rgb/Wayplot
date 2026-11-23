@@ -157,8 +157,8 @@ constants in `SlotKeys`.
 | `deals.actions` | `DealsView` action row | Phase M6 |
 | `deal-detail.sections` | `DealsView` detail card | Phase M6 |
 | `deals.filters` | `DealsView` filter row | Phase M6 (registered in T1) |
-| `commissions.filters` | Commissions filter row | registered in T1, hosted in M7 |
-| `commissions.tiles` | Commissions summary tiles | registered in T1, hosted in M7 |
+| `commissions.filters` | `CommissionsView` filter row | hosted in M7 (registered in T1) |
+| `commissions.tiles` | `CommissionsView` summary tiles | hosted in M7 (registered in T1) |
 
 Tier B and Tier C plug in here: a later run registers only plain contributions in
 `AppScreenExtensions.RegisterExtensions()` for any of the hosted keys above. It must not edit Tier A
@@ -190,7 +190,7 @@ Contribution inputs are deliberately plain:
 | `deals.actions` | selected deal id, or `Guid.Empty` when no deal is selected |
 | `deal-detail.sections` | selected deal id, or `Guid.Empty` when no deal is selected |
 | `deals.filters` | no Guid; a `FilterContribution` button in the filter row |
-| `commissions.filters`, `commissions.tiles` | no Guid; registration keys for M7 |
+| `commissions.filters`, `commissions.tiles` | no Guid; the commissions list has no single record id, so both slots pass the `Guid.Empty` sentinel, stamped on each contributed control's `Tag` |
 
 The Contacts detail pane hosts `contact-detail.sections` after its own Contact details, Money
 summary, Lead history and Parcels sections. Each section factory receives the selected record id

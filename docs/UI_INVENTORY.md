@@ -462,6 +462,37 @@ Known master/presenter conflicts, resolved by keeping the presenter's existing p
 
 ---
 
+## 14. Commissions figures and actions (M7)
+
+`WayPlot.UI.CommissionPresentation` is the single headless source of truth for the derived figures
+and recipient cards. All figures come from the rows the screen already receives; no DTO or service
+field was added. The exact definitions, shown as one-line tooltips on the figure tiles, are:
+
+| Figure | Definition | Tooltip |
+|---|---|---|
+| Pending | Count and sum of rows with `Status == Pending`. | `CommissionFigures.PendingTooltip` |
+| Current | Sum of rows with `Status == Approved` **plus** `Status == Paid`. `Cancelled` and `PaidNeedsReview` are excluded. | `CommissionFigures.CurrentTooltip` |
+| Paid | Sum of rows with `Status == Paid`. `Cancelled` is excluded. | `CommissionFigures.PaidTooltip` |
+
+`Cancelled` is excluded from **every** figure; `PaidNeedsReview` is excluded from `Current` and is
+shown only as a small warning pill count on the recipient card and in the detail card. Card captions
+map `Company` → "Company", `Referral` → "Referral", anything else → "Agent".
+
+`PayoutListItem` has `RecipientName` and `RecipientRole` but **no stable recipient staff id**.
+Cards therefore group by `RecipientName` in first-seen order. **Known collision risk:** two different
+people with the same display name (or a referrer with the same name as an agent) merge into one card.
+The first card is always the tenant-wide "(All recipients)" total, selected by default.
+
+Role and action visibility come only from `CommissionsPresenter.GetActionStates` and the existing
+`CanReadCompanyProfile` / `CanEditCompanyProfile` members — the view adds no role comparison.
+Role-denied actions are hidden; state-denied actions stay visible and muted with the presenter's
+reason; `CommissionActionPresentation` mutes mutations in a read-only workspace with
+`TenantAccessPolicy.ReadOnlyWorkspaceMessage` without changing any permission rule. Agents receive
+only their own rows from `CommissionService.ListAsync`; M7 hides recipient cards and admin actions
+for them and keeps that service scope untouched.
+
+---
+
 ## M5 — Parcel information pane inventory
 
 - The protected map host is never re-parented, hidden, collapsed, disposed or recreated. It stays
@@ -619,6 +650,10 @@ assigned to "M6 deals":
 - `WayPlot/Views/CommissionsView.Designer.cs` — the two designer grays → `Theme.SurfaceAlt` and
   `Theme.Border`.
 
+M7 rebuilt `CommissionsView.Designer.cs` as a token-only bento layout: it contains no raw colour
+literal, no `Color.FromArgb` and no `&` ampersand label. `RecipientCardControl` likewise uses only
+`Theme` tokens and shared controls.
+
 Excluded deliberately: `WayPlot/UI/LeafletMapControl.Designer.cs:24`
 (`Color.FromArgb(235, 240, 244)`) belongs to the protected WebView2 host, not to a restyled
 screen. `Theme.cs` hex literals are the token definitions themselves, and `Color.FromArgb` inside
@@ -638,8 +673,9 @@ screen. `Theme.cs` hex literals are the token definitions themselves, and `Color
   from `(Theme.TopBarHeight - Theme.ControlHeight) / 2`; the bottom divider is 1 px `Theme.Border`
   (`MainShell.cs:179-190`). Status strip version label is always added.
 - Ampersands: the only runtime strings containing `&` are the `deals` descriptor title
-  (`AppModules.cs:85`), `DealsView.Designer.cs:97` and `CommissionsView.Designer.cs:107`. All three
-  controls set `UseMnemonic = false`; `StyledButton.OnPaint`, `StatusPill.OnPaint`/`FitToText` and
+  (`AppModules.cs:85`) and `DealsView.Designer.cs:97`. Both controls set `UseMnemonic = false`;
+  M7 removed the old `&` label from `CommissionsView.Designer.cs`.
+  `StyledButton.OnPaint`, `StatusPill.OnPaint`/`FitToText` and
   `StatusChip.OnPaint` use `TextFormatFlags.NoPrefix`. No tooltip text contains `&`.
 - Rounded surfaces: `StyledButton`, `RoundedPanel`/`Card` and `StatusPill` all paint an antialiased
   `GraphicsPath` with `SmoothingMode.AntiAlias` and never assign `Region`. The M2 snapshot

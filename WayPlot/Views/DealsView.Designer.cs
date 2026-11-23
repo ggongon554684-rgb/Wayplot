@@ -306,7 +306,7 @@ namespace WayPlot.Views
             colCreated.HeaderText = "Created";
             colCreated.Name = "colCreated";
 
-            AutoScaleDimensions = new SizeF(6F, 13F);
+            AutoScaleDimensions = new SizeF(96F, 96F);
             AutoScaleMode = AutoScaleMode.Dpi;
             BackColor = WayPlot.UI.Theme.Canvas;
             Name = "DealsView";
