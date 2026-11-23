@@ -145,6 +145,25 @@ public sealed class StatusPill : Control
             StatusStyleRegistry.Resolve("PipelineStage", text ?? string.Empty));
     }
 
+    /// <summary>
+    /// Draws a registry-coloured status pill into an owner-drawn grid cell. This is the same
+    /// palette and rounded path as the StatusPill control; it exists because a DataGridView cell
+    /// cannot host a control. The value selects the tint, the display text can be longer.
+    /// </summary>
+    public static void DrawStatusPill(
+        System.Drawing.Graphics graphics,
+        Rectangle bounds,
+        string category,
+        string value,
+        string? displayText,
+        Font font) =>
+        PaintPill(
+            graphics,
+            bounds,
+            displayText ?? value ?? string.Empty,
+            font,
+            StatusStyleRegistry.Resolve(category, value ?? string.Empty));
+
     private static void PaintPill(
         System.Drawing.Graphics graphics,
         Rectangle bounds,

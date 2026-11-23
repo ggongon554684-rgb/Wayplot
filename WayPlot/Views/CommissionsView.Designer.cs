@@ -46,8 +46,8 @@ namespace WayPlot.Views
             // 
             // card
             // 
-            card.BackColor = Color.FromArgb(245, 247, 251);
-            card.BorderColor = Color.FromArgb(227, 232, 242);
+            card.BackColor = WayPlot.UI.Theme.SurfaceAlt;
+            card.BorderColor = WayPlot.UI.Theme.Border;
             card.Controls.Add(layout);
             card.Dock = DockStyle.Fill;
             card.Location = new Point(0, 0);

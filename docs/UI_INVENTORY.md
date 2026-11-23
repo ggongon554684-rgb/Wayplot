@@ -419,28 +419,46 @@ Approved parity exceptions: (a) `intelligence` has no descriptor; (b) role-omitt
 
 ---
 
-## 13. Deal actions: current duplicated conditions
+## 13. Deal actions: shared conditions (M6)
 
-Documentation only, for Phase 3E. `DealCardControl` is shared and was not changed in Phase 3B;
-`ContactsView` now recreates these actions natively so each can be muted with a reason. These are
-the conditions that must match when both screens use one muted-aware `DealCardControl`.
+`WayPlot.UI.DealActionPresentation` is now the single source of truth for the S6 presentation of
+each deal action. It returns `DealActionView(Visible, Enabled, Reason, Kind)`. Role visibility is
+still supplied by the existing presenter permission members — `DealsPresenter.GetActionStates` on
+the Deals screen, `ContactsPresenter` members on the Contacts detail pane, and the TenantAdmin
+module gate on `AdminReviewView` — so no view adds a new role comparison. `DealCardControl` accepts
+an `ActionViewProvider` keyed by the action key and falls back to its original callback-only
+behaviour when the host does not supply one. `ContactDetailPresentation.ActionVisibility`,
+`ActionState` and `KindFor` delegate to the shared class.
 
-| Action key | Shown when | Enabled when | Notes |
-|---|---|---|---|
-| `deal-map` | Every deal with a parcel | A map hand-off callback exists | Invokes `ShowParcelOnMap(parcel id)`. |
-| `payments` | Every deal | Always | Toggles the payment section and label. |
-| `record-payment` | Every deal | Deal is not Pending and status is Current/Overdue, and (`IsAgent` or `IsAdmin`) | Read-only overrides with the existing mutation reason. |
-| `cancel-deal` | Every deal | Deal is not Pending and status is Current/Overdue, and `IsAdmin` | Danger. |
-| `default-deal` | Every deal | Deal is not Pending and status is Current/Overdue, and `IsAdmin` | Danger. |
-| `confirm-request` | Every deal | Deal has a pending Closed request and `IsAdmin` | Read-only overrides with the existing mutation reason. |
-| `return-request` | Every deal | Deal has a pending Closed request and `IsAdmin` | Read-only overrides with the existing mutation reason. |
-| `cancel-request` | Every deal | Deal has a pending Closed request and `IsAgent` | Read-only overrides with the existing mutation reason. |
-| `deal-documents` | Every deal | `CanShowDealDocuments` | Opens the documents dialog; adding inside it is separately gated by read-only. |
-| `confirm-payment` | Every expanded payment | Payment status is AwaitingAdmin and `IsAdmin` | Read-only overrides with the existing mutation reason. |
-| `return-payment` | Every expanded payment | Payment status is AwaitingAdmin and `IsAdmin` | Read-only overrides with the existing mutation reason. |
+| Action key | Shown when | Enabled when | Kind | Notes |
+|---|---|---|---|---|
+| `deal-map` | Deal has a parcel | A map hand-off callback exists | Secondary | Invokes `ShowParcelOnMap(parcel id)`. Non-mutation: stays enabled in read-only. |
+| `payments` | Every deal | Always | Secondary | Toggles the payment section and label. Non-mutation. |
+| `request-closed` | Lead candidate flow | `GetCandidatesAsync` succeeded | Secondary | Deals screen only; mutation. |
+| `record-payment` | Deal is not Pending and status is Current/Overdue, and (`IsAgent` or `IsAdmin`) | Payment capture allowed | Secondary | Read-only overrides with the existing mutation reason. |
+| `cancel-deal` | Deal is not Pending and status is Current/Overdue, and `IsAdmin` | Always when shown | **Danger** | Read-only overrides with the existing mutation reason. |
+| `default-deal` | Deal is not Pending and status is Current/Overdue, and `IsAdmin` | Always when shown | **Danger** | Read-only overrides with the existing mutation reason. |
+| `confirm-request` | Deal has a pending Closed request and `IsAdmin` | Always when shown | Secondary | Read-only overrides with the existing mutation reason. |
+| `return-request` | Deal has a pending Closed request and `IsAgent` or `IsAdmin` | Always when shown | Secondary | M6 uses the existing `DealsPresenter` map, which allows both roles (see conflicts below). |
+| `cancel-request` | Deal has a pending Closed request and `IsAgent` | Always when shown | Secondary | Read-only overrides with the existing mutation reason. |
+| `deal-documents` | `CanShowDealDocuments` / `Documents` permission | Documents enabled | Secondary | Non-mutation; adding inside the dialog is separately gated by read-only. |
+| `confirm-payment` | Payment status is AwaitingAdmin and `IsAdmin` | Always when shown | Secondary | Read-only overrides with the existing mutation reason. |
+| `return-payment` | Payment status is AwaitingAdmin and `IsAdmin` | Always when shown | Secondary | Read-only overrides with the existing mutation reason. |
 
-Muted buttons remain visible with the gate reason as a tooltip. The old `DealCardControl` omitted
-unavailable buttons instead of muting them; 3E should align both screens on the native table above.
+S6 application: role-denied = hidden; workflow/status mismatch = hidden; state-/feature-denied =
+visible and muted with the gate reason; read-only workspace = visible and muted with
+`TenantAccessPolicy.ReadOnlyWorkspaceMessage` for mutations only. Danger is reserved for
+`cancel-deal` and `default-deal` (plus the legacy `archive` key used by Contacts).
+
+Known master/presenter conflicts, resolved by keeping the presenter's existing permission decision:
+- Master text says "Cancel request (pending; agent)", but `DealsPresenter.GetActionStates` allows
+  `ReturnRequest` for `Roles.Agent` **or** `Roles.TenantAdmin`.
+- Master text says "Documents per the existing documents permission"; `DealsPresenter` maps
+  `Documents` to `TenantAdmin`, and `ContactsPresenter.CanShowDealDocuments` follows the documents
+  access rules. Both are retained.
+- `DealsPresenter.GetActionStates` has no read-only input; M6 adds a presentation-only
+  `IsWorkspaceReadOnly` member from `ICurrentUser.ReadOnly && !IsSystemOperation` and does not
+  change any permission rule.
 
 ---
 
@@ -587,24 +605,19 @@ is entered, but its host is 150×150).
 
 ## Raw color literals to remove
 
-M2 did **not** restyle the legacy deal and pipeline screens. These raw colours remain on disk
-and are assigned to the milestone that restyles their screen. `Theme` tokens already exist for
-every one of them; replace the literal with the token in that milestone, not before. No file in
-this table is touched by M2. The only raw colour literals found in M2-touched files were three
-`Color.White` foregrounds in `NavSidebar.cs` (2) and `StyledButton.cs` (1); they were replaced now
-with the new `Theme.OnDark` token.
+All literals previously listed here have been removed. M2 cleared the `Color.White` foregrounds
+in `NavSidebar.cs` (2) and `StyledButton.cs` (1) using `Theme.OnDark`. M6 cleared every literal
+assigned to "M6 deals":
 
-| File | Line(s) | Literal | Replace with token | Remove in |
-|---|---|---|---|---|
-| `WayPlot/UI/DealCardControl.cs` | 82, 198 | `Color.FromArgb(143, 42, 27)` | `Theme.ErrorText` (`#8F2A1B`) | M6 deals |
-| `WayPlot/UI/DealCardControl.cs` | 155 | `Color.FromArgb(248, 248, 248)` | `Theme.SurfaceAlt` | M6 deals |
-| `WayPlot/UI/DealCardControl.cs` | 269, 284 | `Color.FromArgb(178, 49, 49)` (`#B23131` overdue red) | `Theme.Danger` | M6 deals |
-| `WayPlot/UI/DealCardControl.cs` | 270, 285 | `Color.FromArgb(38, 91, 168)` | `Theme.Info` | M6 deals |
-| `WayPlot/UI/DealCardControl.cs` | 271, 286, 287 | `Color.FromArgb(120, 120, 120)` / `Color.Gray` | `Theme.TextMuted` | M6 deals |
-| `WayPlot/UI/DealCardControl.cs` | 273, 280, 283 | `Color.FromArgb(191, 127, 36)` / `Color.FromArgb(46, 125, 82)` | `Theme.Warning` / `Theme.Success` | M6 deals |
-| `WayPlot/Views/TerminateDealDialog.cs` | 49 | `ColorTranslator.FromHtml("#704B00")` | `Theme.Warning` | M6 deals |
-| `WayPlot/UI/MoneyBarControl.cs` | 51 | `Color.FromArgb(232, 235, 238)` | `Theme.DisabledBack` | M6 deals |
-| `WayPlot/Views/CommissionsView.Designer.cs` | 49, 50 | `Color.FromArgb(245,247,251)`, `Color.FromArgb(227,232,242)` (designer grays) | `Theme.SurfaceAlt`, `Theme.Border` | M6 deals |
+- `WayPlot/UI/DealCardControl.cs` — `#8F2A1B` → `Theme.ErrorText`; `#F8F8F8` → `Theme.SurfaceAlt`;
+  `#B23131` → `Theme.Danger`; `#265BA8` → `Theme.Info`; `#787878`/`Color.Gray` →
+  `Theme.TextMuted`; `#BF7F24`/`#2E7D52` → `Theme.Warning`/`Theme.Success`. The status text
+  fallback now uses `EnumText.Pretty` instead of `DealStatus.ToString()`.
+- `WayPlot/Views/TerminateDealDialog.cs` — `#704B00` → `Theme.Warning`.
+- `WayPlot/UI/MoneyBarControl.cs` — `#E8EBEE` → `Theme.DisabledBack`; `Color.Black` →
+  `Theme.TextPrimary`.
+- `WayPlot/Views/CommissionsView.Designer.cs` — the two designer grays → `Theme.SurfaceAlt` and
+  `Theme.Border`.
 
 Excluded deliberately: `WayPlot/UI/LeafletMapControl.Designer.cs:24`
 (`Color.FromArgb(235, 240, 244)`) belongs to the protected WebView2 host, not to a restyled

@@ -46,7 +46,7 @@ public partial class TerminateDealDialog : Form
         lblTitle.ForeColor = Theme.Navy;
         lblPaidTotal.Font = Theme.BodyBold;
         lblPaidTotal.ForeColor = Theme.Text;
-        lblLandownerPayouts.ForeColor = ColorTranslator.FromHtml("#704B00");
+        lblLandownerPayouts.ForeColor = Theme.Warning;
         lblReason.Font = Theme.Small;
         lblReason.ForeColor = Theme.Muted;
         lblRefundAmount.Font = Theme.Small;

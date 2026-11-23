@@ -33,6 +33,16 @@ public partial class AdminReviewView : UserControl
         listQueue.SelectedIndexChanged += (_, _) => SelectionChanged();
         detailCard.ConfirmRequested = _ => AsyncUiEvent.Run(this, ConfirmClosedAsync, "Could not confirm the request. Try again.");
         detailCard.ReturnRequested = _ => AsyncUiEvent.Run(this, ReturnClosedAsync, "Could not return the request. Try again.");
+        // This screen is TenantAdmin-only at the module gate, so no new role comparison is made
+        // here; the presentation itself comes from the shared M6 class.
+        detailCard.ActionViewProvider = key => key switch
+        {
+            "confirm-request" => DealActionPresentation.ConfirmClosed(true, true, null, false),
+            "return-request" => DealActionPresentation.ReturnRequest(true, true, null, false),
+            "confirm-payment" => DealActionPresentation.ConfirmPayment(true, true, null, false),
+            "return-payment" => DealActionPresentation.ReturnPayment(true, true, null, false),
+            _ => DealActionPresentation.Apply(true, true, null, false, true, DealActionPresentation.KindFor(key))
+        };
     }
 
     [Browsable(false)]

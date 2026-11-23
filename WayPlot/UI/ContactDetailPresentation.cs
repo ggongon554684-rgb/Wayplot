@@ -46,12 +46,12 @@ public static class ContactDetailPresentation
     public static DetailActionState ActionState(
         bool workspaceReadOnly,
         bool allowed,
-        string? deniedReason) =>
-        workspaceReadOnly
-            ? new DetailActionState(false, TenantAccessPolicy.ReadOnlyWorkspaceMessage)
-            : allowed
-                ? new DetailActionState(true, null)
-                : new DetailActionState(false, deniedReason);
+        string? deniedReason)
+    {
+        var view = DealActionPresentation.Apply(
+            true, allowed, deniedReason, workspaceReadOnly, true, ButtonKind.Secondary);
+        return new DetailActionState(view.Enabled, view.Reason);
+    }
 
     /// <summary>
     /// Role denial has no control at all (S6). A role-allowed action that is unavailable because
@@ -64,18 +64,17 @@ public static class ContactDetailPresentation
         bool workspaceReadOnly,
         bool mutation)
     {
-        if (!roleAllowed) return new DetailActionVisibility(false, false, null);
-        var state = ActionState(workspaceReadOnly, allowed, deniedReason);
-        return new DetailActionVisibility(true, state.Enabled, state.Reason);
+        // M6: the S6 gate now lives in DealActionPresentation and is shared with the Deals
+        // screen. The 3B implementation muted every visible action in a read-only workspace,
+        // so mutation is passed through as true to keep that behaviour byte-for-byte.
+        var view = DealActionPresentation.Apply(
+            roleAllowed, allowed, deniedReason, workspaceReadOnly, true, ButtonKind.Secondary);
+        return new DetailActionVisibility(view.Visible, view.Enabled, view.Reason);
     }
 
-    /// <summary>Only destructive actions that already exist use Danger.</summary>
-    public static ButtonKind KindFor(string actionKey, bool isMain = false) => actionKey switch
-    {
-        "archive" or "cancel-deal" or "default-deal" => ButtonKind.Danger,
-        _ when isMain => ButtonKind.Primary,
-        _ => ButtonKind.Secondary
-    };
+    /// <summary>Only destructive actions that already exist use Danger; M6 owns the palette.</summary>
+    public static ButtonKind KindFor(string actionKey, bool isMain = false) =>
+        isMain ? ButtonKind.Primary : DealActionPresentation.KindFor(actionKey);
 
     private static string Peso(decimal amount) =>
         "₱" + amount.ToString("N2", CultureInfo.GetCultureInfo("en-PH"));

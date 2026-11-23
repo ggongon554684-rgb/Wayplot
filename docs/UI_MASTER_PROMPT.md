@@ -12,12 +12,13 @@ STATUS (update this block when a phase is accepted)
 - M5 done (Parcel information pane)
 - P1 done (visual polish: real-DPI harnesses, design-conformance numbers, snapshot suite)
 - T1 done (tier readiness: every hosted slot has a fake-contribution test; new slots hosted)
-- NEXT: M6. Then M7, M8, M9 in order. One phase at a time: finish, report, STOP, wait for "GO Mn".
+- M6 done (Deals and payments bento, shared deal actions, three hosted deal slots)
+- NEXT: M7. Then M8, M9 in order. One phase at a time: finish, report, STOP, wait for "GO Mn".
 - Every phase from P1 onward MUST run the S14 assertions at the real DPI. A phase is not done if any S14 assertion fails.
 
 ## 0. SESSION CONTEXT
 
-Earlier phases (0, 1, 1b, 2, 3.0, 3A, 3B, 3C, 3D) built the design system, module registry, shell, contacts, contact detail, pipeline summary and parcel map layout. Read docs/UI_DESIGN_SYSTEM.md, docs/UI_EXTENSION_GUIDE.md and docs/UI_INVENTORY.md before working. At the start of every session run `dotnet build WayPlot\WayPlot.slnx` and `dotnet test WayPlot.Tests\WayPlot.Tests.csproj`; the baseline must be 0 warnings, 0 errors and all tests passing. Baseline = the test count in the last accepted phase report (218 after M4). Run the baseline and compare; if it differs, STOP and report.
+Earlier phases (0, 1, 1b, 2, 3.0, 3A, 3B, 3C, 3D) built the design system, module registry, shell, contacts, contact detail, pipeline summary and parcel map layout. Read docs/UI_DESIGN_SYSTEM.md, docs/UI_EXTENSION_GUIDE.md and docs/UI_INVENTORY.md before working. At the start of every session run `dotnet build WayPlot\WayPlot.slnx` and `dotnet test WayPlot.Tests\WayPlot.Tests.csproj`; the baseline must be 0 warnings, 0 errors and all tests passing. Baseline = the test count in the last accepted phase report (239 after T1; an earlier note said 218 after M4 and was stale). Run the baseline and compare; if it differs, STOP and report.
 
 Existing harnesses live OUTSIDE the repo (wayplot-ui-harness next to the repo folder, and the M2 harness under the temp opencode folder). Reuse their helpers: AssertFillsCell, pixel sampling (DistinctColours), ProveAntialiasedCorners, the shell test doubles. Never put harnesses in the git-tracked repo folder and never add them to the solution.
 

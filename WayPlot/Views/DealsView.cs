@@ -7,9 +7,20 @@ using WayPlot.UI;
 
 namespace WayPlot.Views;
 
-public partial class DealsView : UserControl, IDealsView
+/// <summary>
+/// Deals and payments as one bento page: derived summary tiles, a styled list, and a detail card
+/// with the existing payment history. All permission decisions still come from DealsPresenter.
+/// </summary>
+public partial class DealsView : UserControl, IDealsView, IScreenView
 {
+    private const string DetailSectionTag = "deal-detail-section-extension";
+    private static readonly CultureInfo PesoCulture = CultureInfo.GetCultureInfo("en-PH");
+
+    private readonly List<Control> _extensionControls = [];
+    private readonly List<Control> _detailExtensionControls = [];
     private DealsPresenter? _presenter;
+    private IReadOnlyList<DealListItem> _deals = Array.Empty<DealListItem>();
+    private IReadOnlyList<PaymentListItem> _payments = Array.Empty<PaymentListItem>();
 
     public DealsView()
     {
@@ -26,13 +37,20 @@ public partial class DealsView : UserControl, IDealsView
         btnDocuments.Click += (_, _) => AsyncUiEvent.Run(this, OpenDocumentsAsync, "Could not load deal documents. Try again.");
         btnConfirmPayment.Click += (_, _) => AsyncUiEvent.Run(this, ConfirmPaymentAsync, "Could not confirm the payment. Try again.");
         btnReturnPayment.Click += (_, _) => AsyncUiEvent.Run(this, ReturnPaymentAsync, "Could not return the payment. Try again.");
-        listDeals.SelectedIndexChanged += (_, _) => AsyncUiEvent.Run(this, DealSelectionChangedAsync, "Could not load the deal. Try again.");
-        listPayments.SelectedIndexChanged += (_, _) => UpdateActionButtons();
-        listDeals.Resize += (_, _) => FitColumns();
-        listPayments.Resize += (_, _) => FitPaymentColumns();
+
+        screen.Grid.SelectionChanged += (_, _) => AsyncUiEvent.Run(this, DealSelectionChangedAsync, "Could not load the deal. Try again.");
+        paymentGrid.SelectionChanged += (_, _) => UpdateActionButtons();
+        screen.Grid.CellPainting += DealGridCellPainting;
+        paymentGrid.CellPainting += PaymentGridCellPainting;
+        screen.SearchChanged += (_, _) => BindDeals();
+        screen.ErrorRetry = () => AsyncUiEvent.Run(this, ReloadAsync, "Could not load deals. Try again.");
+        screen.SetEmptyAction("Refresh", () => AsyncUiEvent.Run(this, ReloadAsync, "Could not load deals. Try again."));
+
         FitColumns();
         FitPaymentColumns();
     }
+
+    public string Title => "Deals & payments";
 
     [Browsable(false)]
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -41,6 +59,9 @@ public partial class DealsView : UserControl, IDealsView
         set
         {
             _presenter = value;
+            BindDeals();
+            BindPayments();
+            ApplyExtensionSlots();
             UpdateActionButtons();
         }
     }
@@ -54,14 +75,7 @@ public partial class DealsView : UserControl, IDealsView
         try
         {
             base.OnLoad(e);
-            if (DesignMode) return;
-            if (_presenter is null)
-            {
-                UpdateActionButtons();
-                return;
-            }
-
-            UpdateActionButtons();
+            if (DesignMode || _presenter is null) return;
             await _presenter.LoadAsync();
         }
         catch (Exception)
@@ -71,39 +85,23 @@ public partial class DealsView : UserControl, IDealsView
         }
     }
 
+    private Task ReloadAsync() => _presenter?.LoadAsync() ?? Task.CompletedTask;
+
     private void ApplyTheme()
     {
-        BackColor = Theme.Page;
-        lblTitle.Font = Theme.Heading;
-        lblTitle.ForeColor = Theme.Navy;
-        lblHelp.Font = Theme.Small;
-        lblHelp.ForeColor = Theme.Muted;
-        lblSummary.Font = Theme.Body;
-        lblSummary.ForeColor = Theme.Muted;
-        lblPaymentSummary.Font = Theme.Small;
-        lblPaymentSummary.ForeColor = Theme.Muted;
+        BackColor = Theme.Canvas;
         lblPayments.Font = Theme.BodyBold;
-        lblPayments.ForeColor = Theme.Navy;
-        listDeals.Font = Theme.Body;
-        listDeals.BackColor = Theme.Surface;
-        listDeals.ForeColor = Theme.Text;
-        listPayments.Font = Theme.Body;
-        listPayments.BackColor = Theme.Surface;
-        listPayments.ForeColor = Theme.Text;
-        ButtonStyle.ApplyAvailability(
-        [
-            new(btnRequestClosed, true, true, null, true),
-            new(btnConfirmClosed, true, true, null, false),
-            new(btnReturnRequest, true, true, null, false),
-            new(btnCancelDeal, true, true, null, false),
-            new(btnDefaultDeal, true, true, null, false),
-            new(btnRecordPayment, true, true, null, true),
-            new(btnConfirmPayment, true, true, null, false),
-            new(btnReturnPayment, true, true, null, false),
-            new(btnLandownerPayouts, false, false, null, false),
-            new(btnDocuments, false, false, null, false)
-        ], actionToolTip);
+        lblPayments.ForeColor = Theme.TextPrimary;
+        lblPaymentSummary.Font = Theme.Small;
+        lblPaymentSummary.ForeColor = Theme.TextMuted;
+        screen.SubtitleLabel.Font = Theme.Small;
+        screen.SubtitleLabel.ForeColor = Theme.TextMuted;
+        Theme.StyleGrid(screen.Grid);
+        Theme.StyleGrid(paymentGrid);
+        UpdateActionButtons();
     }
+
+    // ------------------------------------------------------------------ loading and binding
 
     private async Task RequestClosedAsync()
     {
@@ -145,7 +143,6 @@ public partial class DealsView : UserControl, IDealsView
             ShowStatus(result.Message, true);
             return;
         }
-
         await _presenter.LoadAsync(result.Message);
     }
 
@@ -167,19 +164,12 @@ public partial class DealsView : UserControl, IDealsView
             ShowStatus(result.Message, true);
             return;
         }
-
         await _presenter.LoadAsync(result.Message);
     }
 
-    private async Task CancelDealAsync()
-    {
-        await TerminateDealAsync(defaulted: false);
-    }
+    private async Task CancelDealAsync() => await TerminateDealAsync(defaulted: false);
 
-    private async Task DefaultDealAsync()
-    {
-        await TerminateDealAsync(defaulted: true);
-    }
+    private async Task DefaultDealAsync() => await TerminateDealAsync(defaulted: true);
 
     private async Task TerminateDealAsync(bool defaulted)
     {
@@ -212,7 +202,10 @@ public partial class DealsView : UserControl, IDealsView
 
     private async Task DealSelectionChangedAsync()
     {
+        if (IsDisposed) return;
+        RenderDetail();
         UpdateActionButtons();
+        ApplyExtensionSlots();
         if (_presenter is null) return;
         if (SelectedDealId is { } dealId)
             await _presenter.LoadPaymentsAsync(dealId);
@@ -255,8 +248,7 @@ public partial class DealsView : UserControl, IDealsView
     private async Task OpenDocumentsAsync()
     {
         var presenter = _presenter;
-        if (presenter is null || SelectedDeal is not { } deal)
-            return;
+        if (presenter is null || SelectedDeal is not { } deal) return;
 
         using var dialog = DocumentsDialogFactory?.Invoke() ?? new DocumentsDialog();
         dialog.Target = DocumentTargetKind.Deal;
@@ -282,7 +274,6 @@ public partial class DealsView : UserControl, IDealsView
             ShowPaymentStatus(result.Message, true);
             return;
         }
-
         await _presenter.LoadAsync(result.Message);
         await _presenter.LoadPaymentsAsync(dealId);
     }
@@ -296,7 +287,7 @@ public partial class DealsView : UserControl, IDealsView
         {
             SaveHandler = note => presenter.ReturnPaymentAsync(paymentId, note)
         };
-        if (dialog.ShowDialog(FindForm()) != DialogResult.OK || dialog.Result is not { } result || !result.Ok)
+        if (dialog.ShowDialog(FindForm()) != DialogResult.OK || dialog.Result is not { } result)
             return;
 
         await presenter.LoadAsync(result.Message);
@@ -306,133 +297,364 @@ public partial class DealsView : UserControl, IDealsView
     public void ShowDeals(IReadOnlyList<DealListItem> deals)
     {
         if (IsDisposed) return;
-
-        var selectedDealId = SelectedDealId;
-        listDeals.BeginUpdate();
-        listDeals.Items.Clear();
-        foreach (var deal in deals)
-        {
-            var status = deal.Status == DealStatus.Current
-                ? deal.IsConfirmed ? "Current — confirmed" : "Current — pending"
-                : EnumText.Pretty(deal.Status);
-            var item = new ListViewItem(deal.ContactName) { Tag = deal };
-            item.SubItems.Add(deal.ParcelLabel);
-            item.SubItems.Add(Peso(deal.Price));
-            item.SubItems.Add(Peso(deal.DownPayment));
-            item.SubItems.Add(deal.Status == DealStatus.Cancelled || deal.ReservationFee == 0
-                ? "—"
-                : deal.ReservationFeeDue == 0 ? "Paid" : Peso(deal.ReservationFeeDue));
-            item.SubItems.Add(deal.Status == DealStatus.Cancelled ? "—" : Peso(deal.RemainingBalance));
-            item.SubItems.Add(status);
-            item.SubItems.Add(deal.CreatedAtUtc.ToLocalTime().ToString("g", CultureInfo.CurrentCulture));
-            listDeals.Items.Add(item);
-            if (selectedDealId == deal.Id) item.Selected = true;
-        }
-        listDeals.EndUpdate();
-        FitColumns();
-        UpdateActionButtons();
+        _deals = deals;
+        BindDeals();
+        UpdateTiles(deals);
+        screen.SetState(deals.Count == 0 ? ViewState.Empty : ViewState.Content,
+            deals.Count == 0 ? "No deals yet." : null);
     }
 
     public void ShowPayments(IReadOnlyList<PaymentListItem> payments)
     {
         if (IsDisposed) return;
-
-        listPayments.BeginUpdate();
-        listPayments.Items.Clear();
-        foreach (var payment in payments)
-        {
-            var item = new ListViewItem(payment.PaidAtUtc.ToLocalTime().ToString("g", CultureInfo.CurrentCulture))
-            {
-                Tag = payment,
-                ToolTipText = payment.ReviewNote ?? string.Empty
-            };
-            item.SubItems.Add(payment.ReceiptNo);
-            item.SubItems.Add(Peso(payment.Amount));
-            item.SubItems.Add(EnumText.Pretty(payment.Method));
-            item.SubItems.Add(EnumText.Pretty(payment.Status));
-            item.SubItems.Add(string.IsNullOrWhiteSpace(payment.ReviewNote) ? "—" : payment.ReviewNote);
-            listPayments.Items.Add(item);
-        }
-        listPayments.EndUpdate();
-        FitPaymentColumns();
-        UpdateActionButtons();
+        _payments = payments;
+        BindPayments();
     }
 
     public void ShowStatus(string text, bool isError)
     {
         if (IsDisposed) return;
-        lblSummary.Text = text;
-        lblSummary.ForeColor = isError ? Theme.ErrorText : Theme.Muted;
+        screen.SubtitleLabel.Text = text;
+        screen.SubtitleLabel.ForeColor = isError ? Theme.ErrorText : Theme.TextMuted;
+        if (isError)
+        {
+            screen.SetError(text);
+            return;
+        }
+        if (text.StartsWith("Loading", StringComparison.OrdinalIgnoreCase))
+        {
+            screen.SetState(ViewState.Loading, text);
+            return;
+        }
+        if (text.StartsWith("No ", StringComparison.Ordinal) && _deals.Count == 0)
+            screen.SetState(ViewState.Empty, text);
+        else if (screen.State == ViewState.Loading)
+            screen.SetState(ViewState.Content);
     }
 
     public void ShowPaymentStatus(string text, bool isError)
     {
         if (IsDisposed) return;
         lblPaymentSummary.Text = text;
-        lblPaymentSummary.ForeColor = isError ? Theme.ErrorText : Theme.Muted;
+        lblPaymentSummary.ForeColor = isError ? Theme.ErrorText : Theme.TextMuted;
     }
 
-    private Guid? SelectedDealId =>
-        SelectedDeal?.Id;
+    private void BindDeals()
+    {
+        if (IsDisposed) return;
+        var selectedId = SelectedDealId;
+        var search = screen.SearchText;
+        var shown = string.IsNullOrWhiteSpace(search)
+            ? _deals
+            : _deals.Where(deal => deal.ContactName.Contains(search, StringComparison.OrdinalIgnoreCase)
+                                   || deal.ParcelLabel.Contains(search, StringComparison.OrdinalIgnoreCase)).ToList();
+
+        screen.Grid.Rows.Clear();
+        foreach (var deal in shown)
+        {
+            var row = screen.Grid.Rows.Add(
+                deal.ContactName,
+                deal.ParcelLabel,
+                Peso(deal.Price),
+                Peso(deal.DownPayment),
+                ReservationText(deal),
+                deal.Status == DealStatus.Cancelled ? "—" : Peso(deal.RemainingBalance),
+                StatusText(deal),
+                deal.CreatedAtUtc.ToLocalTime().ToString("g", CultureInfo.CurrentCulture));
+            screen.Grid.Rows[row].Tag = deal;
+            if (selectedId == deal.Id)
+                screen.Grid.Rows[row].Selected = true;
+        }
+        UpdateTiles(_deals);
+        RenderDetail();
+        UpdateActionButtons();
+        ApplyExtensionSlots();
+    }
+
+    private void BindPayments()
+    {
+        if (IsDisposed) return;
+        var selectedId = SelectedPaymentId;
+        paymentGrid.Rows.Clear();
+        foreach (var payment in _payments)
+        {
+            var row = paymentGrid.Rows.Add(
+                payment.PaidAtUtc.ToLocalTime().ToString("g", CultureInfo.CurrentCulture),
+                payment.ReceiptNo,
+                Peso(payment.Amount),
+                EnumText.Pretty(payment.Method),
+                EnumText.Pretty(payment.Status),
+                string.IsNullOrWhiteSpace(payment.ReviewNote) ? "—" : payment.ReviewNote);
+            paymentGrid.Rows[row].Tag = payment;
+            if (selectedId == payment.Id)
+                paymentGrid.Rows[row].Selected = true;
+        }
+        UpdateActionButtons();
+    }
+
+    private static string ReservationText(DealListItem deal) =>
+        deal.Status == DealStatus.Cancelled || deal.ReservationFee == 0
+            ? "—"
+            : deal.ReservationFeeDue == 0 ? "Paid" : Peso(deal.ReservationFeeDue);
+
+    private static string StatusText(DealListItem deal) => deal.Status == DealStatus.Current
+        ? deal.IsConfirmed ? "Current — confirmed" : "Current — pending"
+        : EnumText.Pretty(deal.Status);
+
+    private void UpdateTiles(IReadOnlyList<DealListItem> deals)
+    {
+        tileOpen.Value = deals.Count(deal => deal.Status is DealStatus.Current or DealStatus.Overdue).ToString(CultureInfo.InvariantCulture);
+        tileOverdue.Value = deals.Count(deal => deal.Status == DealStatus.Overdue).ToString(CultureInfo.InvariantCulture);
+        tilePaid.Value = deals.Count(deal => deal.Status == DealStatus.FullyPaid).ToString(CultureInfo.InvariantCulture);
+    }
+
+    private void RenderDetail()
+    {
+        detailSection.Clear();
+        ClearDetailExtensionControls();
+        if (SelectedDeal is not { } deal)
+        {
+            tileBalance.Value = "—";
+            tileNext.Value = "—";
+            return;
+        }
+
+        var status = new StatusPill();
+        status.SetStatus("DealStatus", deal.Status.ToString(), StatusText(deal));
+        detailSection.AddRow("Contact", deal.ContactName);
+        detailSection.AddRow("Parcel", deal.ParcelLabel);
+        detailSection.AddRow("Status", status);
+        detailSection.AddRow("Deal price", Peso(deal.Price));
+        detailSection.AddRow("Down payment", Peso(deal.DownPayment));
+        detailSection.AddRow("Reservation due", ReservationText(deal));
+        detailSection.AddRow("Parcel status", EnumText.Pretty(deal.ParcelStatus));
+        detailSection.AddRow("Closed request", deal.CloseRequested ? "Requested" : "None");
+        detailSection.AddRow("Payment activity", deal.HasPaymentActivity ? "Yes" : "No");
+        detailSection.AddRow("Created", deal.CreatedAtUtc.ToLocalTime().ToString("g", CultureInfo.CurrentCulture));
+
+        tileBalance.Value = deal.Status == DealStatus.Cancelled ? "—" : Peso(deal.RemainingBalance);
+        tileBalance.Secondary = "Remaining balance";
+        tileNext.Value = ReservationText(deal);
+        tileNext.Secondary = deal.HasAwaitingPayment
+            ? "Awaiting admin confirmation"
+            : deal.ReservationFeeDue > 0 ? "Reservation fee" : "No amount due";
+
+        ApplyDetailExtensionSections(deal.Id);
+    }
+
+    // --------------------------------------------------------- status pill grid rendering
+
+    private void DealGridCellPainting(object? sender, DataGridViewCellPaintingEventArgs e)
+    {
+        if (e.RowIndex < 0 || e.ColumnIndex != screen.Grid.Columns.IndexOf(colStatus)) return;
+        if (screen.Grid.Rows[e.RowIndex].Tag is not DealListItem deal || e.Graphics is not { } graphics) return;
+
+        e.Paint(e.CellBounds, DataGridViewPaintParts.Background | DataGridViewPaintParts.SelectionBackground);
+        var bounds = new Rectangle(e.CellBounds.Left + Theme.SpaceXs, e.CellBounds.Top + 3,
+            e.CellBounds.Width - Theme.SpaceXs * 2, LogicalToDeviceUnits(22));
+        StatusPill.DrawStatusPill(graphics, bounds, "DealStatus", deal.Status.ToString(),
+            StatusText(deal), Theme.Small);
+        e.Handled = true;
+    }
+
+    private void PaymentGridCellPainting(object? sender, DataGridViewCellPaintingEventArgs e)
+    {
+        if (e.RowIndex < 0 || e.ColumnIndex != paymentGrid.Columns.IndexOf(colPaymentStatus)) return;
+        if (paymentGrid.Rows[e.RowIndex].Tag is not PaymentListItem payment || e.Graphics is not { } graphics) return;
+
+        e.Paint(e.CellBounds, DataGridViewPaintParts.Background | DataGridViewPaintParts.SelectionBackground);
+        var bounds = new Rectangle(e.CellBounds.Left + Theme.SpaceXs, e.CellBounds.Top + 3,
+            e.CellBounds.Width - Theme.SpaceXs * 2, LogicalToDeviceUnits(22));
+        StatusPill.DrawStatusPill(graphics, bounds, "PaymentStatus", payment.Status.ToString(),
+            EnumText.Pretty(payment.Status), Theme.Small);
+        e.Handled = true;
+    }
+
+    // ------------------------------------------------------------------ action availability
+
+    private Guid? SelectedDealId => SelectedDeal?.Id;
 
     private DealListItem? SelectedDeal =>
-        listDeals.SelectedItems.Count > 0 && listDeals.SelectedItems[0].Tag is DealListItem deal ? deal : null;
+        screen.Grid.CurrentRow?.Tag as DealListItem;
 
-    private Guid? SelectedPaymentId =>
-        SelectedPayment?.Id;
+    private Guid? SelectedPaymentId => SelectedPayment?.Id;
 
     private PaymentListItem? SelectedPayment =>
-        listPayments.SelectedItems.Count > 0 && listPayments.SelectedItems[0].Tag is PaymentListItem payment ? payment : null;
+        paymentGrid.CurrentRow?.Tag as PaymentListItem;
 
     private void UpdateActionButtons()
     {
-        var unavailable = new ActionAvailability(false, false, null);
+        var hidden = new ActionAvailability(false, false, null);
         var actions = _presenter?.GetActionStates(SelectedDeal, SelectedPayment)
-            ?? new DealActionStates(
-                unavailable, unavailable, unavailable, unavailable,
-                unavailable, unavailable, unavailable, unavailable, unavailable, unavailable);
+            ?? new DealActionStates(hidden, hidden, hidden, hidden, hidden,
+                hidden, hidden, hidden, hidden, hidden);
+        var readOnly = _presenter?.IsWorkspaceReadOnly ?? false;
 
-        ButtonStyle.ApplyAvailability(
-        [
-            new(btnRequestClosed, actions.RequestClosed.Visible, actions.RequestClosed.Enabled, actions.RequestClosed.DisabledReason, true),
-            new(btnConfirmClosed, actions.ConfirmClosed.Visible, actions.ConfirmClosed.Enabled, actions.ConfirmClosed.DisabledReason, false),
-            new(btnReturnRequest, actions.ReturnRequest.Visible, actions.ReturnRequest.Enabled, actions.ReturnRequest.DisabledReason, false),
-            new(btnCancelDeal, actions.CancelDeal.Visible, actions.CancelDeal.Enabled, actions.CancelDeal.DisabledReason, false),
-            new(btnDefaultDeal, actions.DefaultDeal.Visible, actions.DefaultDeal.Enabled, actions.DefaultDeal.DisabledReason, false),
-            new(btnRecordPayment, actions.RecordPayment.Visible, actions.RecordPayment.Enabled, actions.RecordPayment.DisabledReason, true),
-            new(btnConfirmPayment, actions.ConfirmPayment.Visible, actions.ConfirmPayment.Enabled, actions.ConfirmPayment.DisabledReason, false),
-            new(btnReturnPayment, actions.ReturnPayment.Visible, actions.ReturnPayment.Enabled, actions.ReturnPayment.DisabledReason, false),
-            new(btnLandownerPayouts, actions.LandownerPayouts.Visible, actions.LandownerPayouts.Enabled, actions.LandownerPayouts.DisabledReason, false),
-            new(btnDocuments, actions.Documents.Visible, actions.Documents.Enabled, actions.Documents.DisabledReason, false)
-        ], actionToolTip);
+        Apply(btnRequestClosed, DealActionPresentation.RequestClosed(actions.RequestClosed.Visible,
+            actions.RequestClosed.Enabled, actions.RequestClosed.DisabledReason, readOnly));
+        Apply(btnConfirmClosed, DealActionPresentation.ConfirmClosed(actions.ConfirmClosed.Visible,
+            actions.ConfirmClosed.Enabled, actions.ConfirmClosed.DisabledReason, readOnly));
+        Apply(btnReturnRequest, DealActionPresentation.ReturnRequest(actions.ReturnRequest.Visible,
+            actions.ReturnRequest.Enabled, actions.ReturnRequest.DisabledReason, readOnly));
+        Apply(btnCancelDeal, DealActionPresentation.CancelDeal(actions.CancelDeal.Visible,
+            actions.CancelDeal.Enabled, actions.CancelDeal.DisabledReason, readOnly));
+        Apply(btnDefaultDeal, DealActionPresentation.DefaultDeal(actions.DefaultDeal.Visible,
+            actions.DefaultDeal.Enabled, actions.DefaultDeal.DisabledReason, readOnly));
+        Apply(btnRecordPayment, DealActionPresentation.RecordPayment(actions.RecordPayment.Visible,
+            actions.RecordPayment.Enabled, actions.RecordPayment.DisabledReason, readOnly));
+        Apply(btnConfirmPayment, DealActionPresentation.ConfirmPayment(actions.ConfirmPayment.Visible,
+            actions.ConfirmPayment.Enabled, actions.ConfirmPayment.DisabledReason, readOnly));
+        Apply(btnReturnPayment, DealActionPresentation.ReturnPayment(actions.ReturnPayment.Visible,
+            actions.ReturnPayment.Enabled, actions.ReturnPayment.DisabledReason, readOnly));
+        Apply(btnLandownerPayouts, DealActionPresentation.LandownerPayouts(actions.LandownerPayouts.Visible,
+            actions.LandownerPayouts.Enabled, actions.LandownerPayouts.DisabledReason, readOnly));
+        Apply(btnDocuments, DealActionPresentation.Documents(actions.Documents.Visible,
+            actions.Documents.Enabled, actions.Documents.DisabledReason, readOnly));
     }
+
+    private void Apply(Button button, DealActionView view)
+    {
+        ButtonStyle.ApplyAvailability(
+            [new ButtonAvailability(button, view.Visible, view.Enabled, view.Reason, view.Kind)],
+            actionToolTip);
+        if (!view.Enabled && !string.IsNullOrWhiteSpace(view.Reason))
+            actionToolTip.SetToolTip(button, view.Reason);
+    }
+
+    // ----------------------------------------------------------------- extension slots
+
+    private void ApplyExtensionSlots()
+    {
+        ClearExtensionControls();
+        if (_presenter?.CurrentUser is not { } user || _presenter.Features is not { } features) return;
+
+        foreach (var item in ScreenExtensions.Resolve(SlotKeys.DealsFilters, user, features))
+        {
+            var contribution = item.Factory();
+            if (contribution is not FilterContribution filter) continue;
+            var button = new StyledButton
+            {
+                Text = filter.Text,
+                Kind = filter.Kind,
+                Margin = Padding.Empty
+            };
+            button.Click += (_, _) => filter.Click();
+            screen.FiltersPanel.Controls.Add(button);
+            _extensionControls.Add(button);
+            MuteButton(button, item);
+        }
+
+        var dealId = SelectedDealId ?? Guid.Empty;
+        foreach (var item in ScreenExtensions.Resolve(SlotKeys.DealsActions, user, features))
+        {
+            var contribution = item.Factory();
+            if (contribution is not RecordActionContribution action) continue;
+            var button = new StyledButton
+            {
+                Text = action.Text,
+                Kind = action.Kind,
+                Margin = Padding.Empty
+            };
+            button.Click += (_, _) => action.Click(dealId);
+            screen.ActionsPanel.Controls.Add(button);
+            _extensionControls.Add(button);
+            MuteButton(button, item);
+        }
+
+        ApplyDetailExtensionSections(dealId);
+    }
+
+    private void ApplyDetailExtensionSections(Guid dealId)
+    {
+        ClearDetailExtensionControls();
+        if (_presenter?.CurrentUser is not { } user || _presenter.Features is not { } features) return;
+
+        var index = 0;
+        foreach (var item in ScreenExtensions.Resolve(SlotKeys.DealDetailSections, user, features))
+        {
+            if (item.Factory() is not SectionContribution section) continue;
+            var content = section.Build(dealId);
+            if (content is null) continue;
+            var muted = item.Visibility == ModuleVisibility.Muted;
+            var reason = string.IsNullOrWhiteSpace(item.Reason)
+                ? "Not available for this workspace."
+                : item.Reason;
+            var host = new Panel
+            {
+                AutoSize = true,
+                Dock = DockStyle.Top,
+                Name = $"extensionDealSection{index++}",
+                Tag = DetailSectionTag,
+                Enabled = !muted
+            };
+            content.Dock = DockStyle.Fill;
+            host.Controls.Add(content);
+            if (muted)
+            {
+                actionToolTip.SetToolTip(host, reason);
+                foreach (Control child in host.Controls)
+                    actionToolTip.SetToolTip(child, reason);
+            }
+            detailHost.Controls.Add(host);
+            _detailExtensionControls.Add(host);
+        }
+    }
+
+    private void MuteButton(StyledButton button, ResolvedScreenExtension item)
+    {
+        if (item.Visibility == ModuleVisibility.Visible) return;
+        button.Enabled = false;
+        button.BackColor = Theme.DisabledBack;
+        button.ForeColor = Theme.DisabledText;
+        var reason = string.IsNullOrWhiteSpace(item.Reason)
+            ? "Not available for this workspace."
+            : item.Reason;
+        actionToolTip.SetToolTip(button, reason);
+    }
+
+    private void ClearExtensionControls()
+    {
+        foreach (var control in _extensionControls)
+        {
+            control.Parent?.Controls.Remove(control);
+            control.Dispose();
+        }
+        _extensionControls.Clear();
+    }
+
+    private void ClearDetailExtensionControls()
+    {
+        foreach (var control in _detailExtensionControls)
+        {
+            control.Parent?.Controls.Remove(control);
+            control.Dispose();
+        }
+        _detailExtensionControls.Clear();
+    }
+
+    // ---------------------------------------------------------------------------- helpers
 
     private void FitColumns()
     {
-        if (listDeals.Columns.Count < 8) return;
         colContact.Width = LogicalToDeviceUnits(140);
         colParcel.Width = LogicalToDeviceUnits(120);
         colPrice.Width = LogicalToDeviceUnits(110);
         colDownPayment.Width = LogicalToDeviceUnits(110);
         colReservationDue.Width = LogicalToDeviceUnits(120);
-        colRemaining.Width = LogicalToDeviceUnits(170);
-        colStatus.Width = LogicalToDeviceUnits(120);
-        var used = colContact.Width + colParcel.Width + colPrice.Width + colDownPayment.Width + colReservationDue.Width
-            + colRemaining.Width + colStatus.Width;
-        colCreated.Width = Math.Max(0, listDeals.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - used);
+        colRemaining.Width = LogicalToDeviceUnits(150);
+        colStatus.Width = LogicalToDeviceUnits(140);
+        colCreated.AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
     }
 
     private void FitPaymentColumns()
     {
-        if (listPayments.Columns.Count < 6) return;
         colPaymentDate.Width = LogicalToDeviceUnits(135);
-        colReceipt.Width = LogicalToDeviceUnits(180);
-        colAmount.Width = LogicalToDeviceUnits(130);
-        colMethod.Width = LogicalToDeviceUnits(120);
-        colPaymentStatus.Width = LogicalToDeviceUnits(130);
-        var used = colPaymentDate.Width + colReceipt.Width + colAmount.Width + colMethod.Width + colPaymentStatus.Width;
-        colReviewNote.Width = Math.Max(0, listPayments.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - used);
+        colReceipt.Width = LogicalToDeviceUnits(150);
+        colAmount.Width = LogicalToDeviceUnits(110);
+        colMethod.Width = LogicalToDeviceUnits(110);
+        colPaymentStatus.Width = LogicalToDeviceUnits(110);
+        colReviewNote.AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
     }
 
-    private static string Peso(decimal amount) => "₱" + amount.ToString("N2", CultureInfo.InvariantCulture);
+    private static string Peso(decimal amount) => "₱" + amount.ToString("N2", PesoCulture);
 }

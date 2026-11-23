@@ -48,7 +48,7 @@ public partial class MoneyBarControl : UserControl
                    $"₱{_total.ToString("N2", CultureInfo.GetCultureInfo("en-PH"))}, {percent:N0}%";
 
         var barRect = new Rectangle(0, 0, Math.Max(1, Width), Height);
-        using var back = new SolidBrush(Color.FromArgb(232, 235, 238));
+        using var back = new SolidBrush(Theme.DisabledBack);
         g.FillRectangle(back, barRect);
 
         var fillWidth = (int)Math.Round(barRect.Width * (double)(percent / 100m));
@@ -58,7 +58,7 @@ public partial class MoneyBarControl : UserControl
             g.FillRectangle(fill, new Rectangle(0, 0, fillWidth, Height));
         }
 
-        TextRenderer.DrawText(g, text, Theme.Small, barRect, Color.Black,
+        TextRenderer.DrawText(g, text, Theme.Small, barRect, Theme.TextPrimary,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
     }
 }

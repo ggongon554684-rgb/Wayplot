@@ -94,7 +94,8 @@ public static class AppModules
                         services.GetRequiredService<LandownerPayoutService>(),
                         services.GetRequiredService<DocumentService>(),
                         services.GetRequiredService<ICurrentUser>(),
-                        services.GetRequiredService<IPipelineStageProvider>());
+                        services.GetRequiredService<IPipelineStageProvider>(),
+                        services.GetRequiredService<ITenantFeatures>());
                     view.DocumentsDialogFactory = () => services.GetRequiredService<DocumentsDialog>();
                     return view;
                 },

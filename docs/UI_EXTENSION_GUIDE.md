@@ -154,9 +154,9 @@ constants in `SlotKeys`.
 | `pipeline.tiles` | `PipelineSummaryView` summary tiles | T1 |
 | `parcel-map.toolbar` | `ParcelMapView` map toolbar | T1 |
 | `parcel-detail.sections` | `ParcelMapView` inspector | T1 |
-| `deals.actions` | Deals list screen | not yet hosted; M6 |
-| `deal-detail.sections` | Deal detail screen | not yet hosted; M6 |
-| `deals.filters` | Deals filter row | registered in T1, hosted in M6 |
+| `deals.actions` | `DealsView` action row | Phase M6 |
+| `deal-detail.sections` | `DealsView` detail card | Phase M6 |
+| `deals.filters` | `DealsView` filter row | Phase M6 (registered in T1) |
 | `commissions.filters` | Commissions filter row | registered in T1, hosted in M7 |
 | `commissions.tiles` | Commissions summary tiles | registered in T1, hosted in M7 |
 
@@ -187,7 +187,9 @@ Contribution inputs are deliberately plain:
 | `pipeline.tiles` | no Guid; the value delegate takes no arguments |
 | `parcel-map.toolbar` | selected parcel id, or `Guid.Empty` when no parcel is selected |
 | `parcel-detail.sections` | selected parcel id; the slot renders only while a parcel is selected |
-| `deals.actions`, `deal-detail.sections`, `deals.filters` | deal id (documented for M6) |
+| `deals.actions` | selected deal id, or `Guid.Empty` when no deal is selected |
+| `deal-detail.sections` | selected deal id, or `Guid.Empty` when no deal is selected |
+| `deals.filters` | no Guid; a `FilterContribution` button in the filter row |
 | `commissions.filters`, `commissions.tiles` | no Guid; registration keys for M7 |
 
 The Contacts detail pane hosts `contact-detail.sections` after its own Contact details, Money
@@ -197,6 +199,15 @@ control in the same scrolling `TableLayoutPanel`. `contact-detail.actions` butto
 the equal two-column detail action `TableLayoutPanel` after all native actions. Muted
 contributions render as disabled controls with the gate reason as a tooltip. An empty slot adds no
 control, header or gap.
+
+M6 hosts the three deal slots in the rebuilt `DealsView`. `deals.filters` appends styled buttons
+to `ListScreenLayout.FiltersPanel`; `deals.actions` appends `RecordActionContribution` buttons to
+`ListScreenLayout.ActionsPanel` and passes the selected `DealListItem.Id` (or `Guid.Empty`); and
+`deal-detail.sections` calls `SectionContribution.Build(dealId)` and places the returned control in
+the detail card's `detailHost` panel, tagged `deal-detail-section-extension`. The sections are
+rebuilt whenever the selected deal changes. Muted contributions stay visible, are disabled and
+carry the `ModuleAccess` reason as a tooltip; role-denied contributions are not added at all. An
+empty slot adds no button, section, header or gap.
 
 The exact id rule for the contact detail slots is: `OpenDetailAsync` sets
 `_selectedContactId = person.ContactId ?? person.Id` (`WayPlot/Views/ContactsView.cs:596`), and both

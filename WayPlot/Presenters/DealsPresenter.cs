@@ -35,10 +35,20 @@ public sealed class DealsPresenter(
     LandownerPayoutService landownerPayouts,
     DocumentService documents,
     ICurrentUser user,
-    IPipelineStageProvider pipelineStages)
+    IPipelineStageProvider pipelineStages,
+    ITenantFeatures? features = null)
 {
     private int _latest;
     private int _latestPayments;
+
+    /// <summary>Workspace state only; the role decisions stay in GetActionStates.</summary>
+    public bool IsWorkspaceReadOnly => user.ReadOnly && !user.IsSystemOperation;
+
+    /// <summary>Read by the view only to resolve contribution gates; never used for role decisions.</summary>
+    public ICurrentUser CurrentUser => user;
+
+    /// <summary>Slot contributions receive the real workspace flags through ModuleAccess.</summary>
+    public ITenantFeatures? Features { get; } = features;
 
     public DealActionStates GetActionStates(DealListItem? deal, PaymentListItem? payment)
     {
