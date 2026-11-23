@@ -14,6 +14,8 @@ public static class Theme
     public static readonly Color PrimaryDark = Hex("#162C66");
     public static readonly Color PrimaryTint = Hex("#E8EDFA");
     public static readonly Color Background = Hex("#F3F5FA");   // Canvas (window/page background)
+    /// <summary>The page/canvas surface. An explicit name for Background.</summary>
+    public static readonly Color Canvas = Background;
     public static readonly Color Surface = Hex("#FFFFFF");
     /// <summary>Foreground on dark/navy surfaces and primary buttons.</summary>
     public static readonly Color OnDark = Hex("#FFFFFF");
@@ -45,6 +47,22 @@ public static class Theme
     public static readonly Color DangerTint = Mix(Danger, Surface, 0.88f);
     public static readonly Color InfoTint = Mix(Info, Surface, 0.88f);
     public static readonly Color ViewingTint = Mix(Viewing, Surface, 0.88f);
+
+    // ---- Pill tint pairs (P1.6): tinted fill + matching text, never an outline ----
+    public static readonly Color PillGreenBack = Hex("#E3F4EC");
+    public static readonly Color PillGreenText = Hex("#17704A");
+    public static readonly Color PillAmberBack = Hex("#FBF1DC");
+    public static readonly Color PillAmberText = Hex("#8A5A0B");
+    public static readonly Color PillRedBack = Hex("#FBE7E4");
+    public static readonly Color PillRedText = Hex("#A93226");
+    public static readonly Color PillBlueBack = Hex("#E6EEFB");
+    public static readonly Color PillBlueText = Hex("#2A5CB0");
+    public static readonly Color PillPurpleBack = Hex("#EEE9FA");
+    public static readonly Color PillPurpleText = Hex("#5B3FA8");
+    public static readonly Color PillNeutralBack = Hex("#EEF1F6");
+    public static readonly Color PillNeutralText = Hex("#55607A");
+    public static readonly Color PillNavyBack = PrimaryTint;
+    public static readonly Color PillNavyText = Primary;
 
     // ---- Semantic tokens: new features use these names, never raw hex -------------
     // Surface, TextPrimary and TextMuted already existed in Phase 1 and are reused here.
@@ -136,6 +154,10 @@ public static class Theme
     public static Button CreateButton(string text, bool primary = true) =>
         new StyledButton { Text = text, Primary = primary };
 
+    /// <summary>Creates a themed button with its full kind, so Danger/Link never lose their style.</summary>
+    public static Button CreateButton(string text, ButtonKind kind) =>
+        new StyledButton { Text = text, Kind = kind };
+
     /// <summary>
     /// Applies the grid palette only. It never changes selection mode, edit flags, sorting or
     /// any other behaviour: callers keep control of those.
@@ -147,6 +169,7 @@ public static class Theme
         grid.BackgroundColor = Surface;
         grid.GridColor = Border;
         grid.BorderStyle = BorderStyle.None;
+        grid.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None;
         grid.CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal;
         grid.Font = Body;
         grid.ForeColor = TextPrimary;

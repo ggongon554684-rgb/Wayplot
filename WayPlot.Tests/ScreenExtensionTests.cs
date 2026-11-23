@@ -5,9 +5,11 @@ using Xunit;
 namespace WayPlot.Tests;
 
 /// <summary>Headless checks of the screen-extension registry and the shared gate. No form is shown.</summary>
-public sealed class ScreenExtensionTests
+[Collection("Screen extensions")]
+public sealed class ScreenExtensionTests : IDisposable
 {
     public ScreenExtensionTests() => ScreenExtensions.Reset();
+    public void Dispose() => ScreenExtensions.Reset();
 
     [Fact]
     public void Higher_tier_contribution_is_absent_for_tier_a_and_present_at_its_tier()
@@ -74,7 +76,9 @@ public sealed class ScreenExtensionTests
             SlotKeys.ContactsFilters, SlotKeys.ContactsActions, SlotKeys.ContactsColumns,
             SlotKeys.ContactDetailSections, SlotKeys.ContactDetailActions,
             SlotKeys.PipelineFilters, SlotKeys.PipelineCardBadges,
-            SlotKeys.DealsActions, SlotKeys.DealDetailSections
+            SlotKeys.PipelineTiles, SlotKeys.ParcelMapToolbar, SlotKeys.ParcelDetailSections,
+            SlotKeys.DealsActions, SlotKeys.DealDetailSections,
+            SlotKeys.DealsFilters, SlotKeys.CommissionsFilters, SlotKeys.CommissionsTiles
         };
 
         foreach (var key in keys)

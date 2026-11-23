@@ -1,6 +1,7 @@
 using System.Text.Json;
 ﻿using WayPlot.domain.Common;
 using WayPlot.domain.Contracts;
+using WayPlot.domain.Interfaces;
 using WayPlot.domain.Services.DataCollection;
 
 namespace WayPlot.Presenters;
@@ -39,12 +40,18 @@ public sealed class ParcelMapPresenter(
     InteractionService interactions,
     ParcelPhotoService photos,
     DocumentService documents,
-    TenantAccessPolicy access)
+    TenantAccessPolicy access,
+    ICurrentUser currentUser,
+    ITenantFeatures? features = null)
 {
     private readonly Dictionary<Guid, ParcelDto> _byId = [];
     private int _selectionToken;
     private int _loadToken;
     private Guid? _selectedParcelId;
+
+    /// <summary>The signed-in session and plan flags used by screen-extension slots.</summary>
+    public ICurrentUser CurrentUser => currentUser;
+    public ITenantFeatures? Features => features;
 
     public bool CanShowAttachLead => access.CanMutateData;
     public bool CanAttachLeads => access.CanMutateData && _selectedParcelId is not null;

@@ -61,7 +61,10 @@ public sealed class ContactsM3Tests
         var labels = FindControls<Label>(view);
         Assert.DoesNotContain(labels, label => label.Text == "Contacts");
         Assert.Equal("Contacts", view.Title);
-        Assert.Contains("Filters", FindControls<Label>(view).Select(label => label.Text));
+        // P1.3: the filter card has no heading label; the row-count caption lives on the list card.
+        Assert.DoesNotContain("Filters", FindControls<Label>(view).Select(label => label.Text));
+        Assert.False(string.IsNullOrWhiteSpace(view.SubtitleTextForTest()));
+        Assert.Equal("listBody", Control<Label>(view, "listSubtitle").Parent!.Name);
     }
 
     [Fact]
@@ -93,9 +96,11 @@ public sealed class ContactsM3Tests
         Assert.True(ButtonText(view, "New contact").Visible);
         Assert.True(ButtonText(view, "New contact").Enabled);
         Assert.False(HasButton(view, "Archive contact"));
-        Assert.True(HasButton(view, "Documents — Parcel A"));
-        Assert.True(HasButton(view, "Record payment — Parcel A"));
-        Assert.False(HasButton(view, "Cancel deal — Parcel A"));
+        Assert.True(HasButton(view, "Documents"));
+        Assert.Equal("Documents — Parcel A", ToolTipText(view, ButtonText(view, "Documents")));
+        Assert.True(HasButton(view, "Record payment"));
+        Assert.Equal("Record payment — Parcel A", ToolTipText(view, ButtonText(view, "Record payment")));
+        Assert.False(HasButton(view, "Cancel deal"));
     }
 
     [Fact]
@@ -124,8 +129,9 @@ public sealed class ContactsM3Tests
         Assert.True(combo.Visible);
         Assert.True(ButtonText(view, "Import CSV").Visible);
         Assert.True(HasButton(view, "Archive contact"));
-        Assert.False(HasButton(view, "Documents — Parcel A"));
-        Assert.True(HasButton(view, "Cancel deal — Parcel A"));
+        Assert.False(HasButton(view, "Documents"));
+        Assert.True(HasButton(view, "Cancel deal"));
+        Assert.Equal("Cancel deal — Parcel A", ToolTipText(view, ButtonText(view, "Cancel deal")));
     }
 
     [Fact]
@@ -208,6 +214,14 @@ public sealed class ContactsM3Tests
 
     private static bool HasButton(Control root, string text) =>
         FindControls<System.Windows.Forms.Button>(root).Any(button => button.Text == text);
+
+    private static string ToolTipText(ContactsView view, System.Windows.Forms.Button button)
+    {
+        var toolTip = (ToolTip)typeof(ContactsView)
+            .GetField("actionToolTip", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .GetValue(view)!;
+        return toolTip.GetToolTip(button) ?? string.Empty;
+    }
 
     private static IEnumerable<T> FindControls<T>(Control root) where T : Control
     {

@@ -17,14 +17,9 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
         "Where every lead stands. Select a lead and press Enter to open its contact.";
 
     private readonly ToolTip _tooltip;
-    private readonly Panel _stageScroll = new()
-    {
-        AutoScroll = true,
-        Dock = DockStyle.Fill,
-        BackColor = Theme.Background
-    };
     private readonly BentoGrid _stageGrid = new();
     private readonly List<Control> _extensionControls = [];
+    private readonly List<ResolvedTile> _extensionTiles = [];
     private readonly List<ResolvedBadge> _badges = [];
     private readonly HashSet<string> _expandedStages = new(StringComparer.Ordinal);
     private readonly List<Control> _leadRows = [];
@@ -34,7 +29,7 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
     private IReadOnlyList<PipelineStageGroup> _groups = Array.Empty<PipelineStageGroup>();
     private bool _onLoadFired;
     private bool _initialLoadStarted;
-    private bool _sizingFilterCard;
+    private bool _sizingFilterSpacer;
     private bool _sizingStageCard;
     private int _filterLoading;
 
@@ -47,7 +42,12 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
         ConfigureInputWidths();
         ConfigureStageArea();
 
-        filterBody.Layout += (_, _) => SyncFilterCardContentHeight();
+        filterBody.Layout += (_, _) =>
+        {
+            SyncFilterSpacer();
+            SyncFilterCardHeight();
+        };
+        filterBody.SizeChanged += (_, _) => SyncFilterCardHeight();
 
         btnRefresh.Click += (_, _) => AsyncUiEvent.Run(
             this, () => RunWithBusyState(ReloadAsync), "Could not refresh the pipeline summary. Try again.");
@@ -126,24 +126,65 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
         }
     }
 
+    /// <summary>
+    /// The removed SyncFilterCardContentHeight copied a device-pixel body Height into the
+    /// DPI-autoscaled card Content (which takes logical units), doubling the scale at 125% and
+    /// inflating the filter card. AutoSize/Dock now measure the one row once. This spacer only
+    /// holds the actions on the right; zero width lets the row wrap when it cannot fit.
+    /// </summary>
+    private void SyncFilterSpacer()
+    {
+        if (_sizingFilterSpacer || filterBody.Width <= 0) return;
+
+        _sizingFilterSpacer = true;
+        try
+        {
+            var used = 0;
+            foreach (Control child in filterBody.Controls)
+            {
+                if (ReferenceEquals(child, filterSpacer)) continue;
+                used += child.Width + child.Margin.Horizontal;
+            }
+
+            var available = filterBody.ClientSize.Width - filterBody.Padding.Horizontal;
+            var width = Math.Max(0, available - used);
+            if (filterSpacer.Width != width)
+                filterSpacer.Width = width;
+        }
+        finally
+        {
+            _sizingFilterSpacer = false;
+        }
+    }
+
+    private bool _sizingFilterCard;
+
     protected override void OnLayout(LayoutEventArgs e)
     {
         base.OnLayout(e);
-        SyncFilterCardContentHeight();
+        SyncFilterCardHeight();
     }
 
-    private void SyncFilterCardContentHeight()
+    /// <summary>
+    /// The filter card Content is a docked Panel, so it keeps the first height it was measured
+    /// at. Copy the body's device-pixel height into it after each layout; both values are device
+    /// pixels, so no DPI scaling is doubled. Card padding and AutoSize supply the rest.
+    /// </summary>
+    private void SyncFilterCardHeight()
     {
-        if (_sizingFilterCard) return;
-
-        var bodyHeight = filterBody.Height;
-        if (filterCard.Content.Height == bodyHeight) return;
-
+        if (_sizingFilterCard || _sizingFilterSpacer || filterBody.Height <= 0) return;
         _sizingFilterCard = true;
         try
         {
-            filterCard.Content.Height = bodyHeight;
-            filterCard.PerformLayout();
+            var cardHeight = filterBody.Height + filterCard.Padding.Vertical;
+            if (filterCard.Content.Height != filterBody.Height)
+                filterCard.Content.Height = filterBody.Height;
+            root.RowStyles[0].SizeType = SizeType.Absolute;
+            if (Math.Abs(root.RowStyles[0].Height - cardHeight) > 0.5f)
+            {
+                root.RowStyles[0].Height = cardHeight;
+                root.PerformLayout();
+            }
         }
         finally
         {
@@ -190,11 +231,20 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
 
     private void ApplyTheme()
     {
-        BackColor = Theme.SurfaceAlt;
+        // Only cards are white: the page, scroll host and layout panels are Canvas.
+        BackColor = Theme.Canvas;
+        root.BackColor = Theme.Canvas;
         filterCard.BackColor = Theme.Surface;
         filterBody.BackColor = Theme.Surface;
         pnlFilters.BackColor = Theme.Surface;
-        _stageScroll.BackColor = Theme.Background;
+        headerButtons.BackColor = Theme.Surface;
+        filterSpacer.BackColor = Theme.Surface;
+        tileGrid.BackColor = Theme.Canvas;
+        listOverlay.BackColor = Theme.Canvas;
+        stageHost.BackColor = Theme.Canvas;
+        stageHeader.BackColor = Theme.Canvas;
+        stageScroll.BackColor = Theme.Canvas;
+        lblSubtitle.BackColor = Theme.Canvas;
         lblSubtitle.Font = Theme.Small;
         lblSubtitle.ForeColor = Theme.TextMuted;
         foreach (var label in new[] { lblSearch, lblParcel, lblAgent })
@@ -210,22 +260,20 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
     private void ConfigureInputWidths()
     {
         var inputHeight = LogicalToDeviceUnits(Theme.ControlHeight);
-        txtSearch.Width = LogicalToDeviceUnits(200);
+        txtSearch.Width = LogicalToDeviceUnits(160);
         txtSearch.Height = inputHeight;
-        cboParcel.Width = LogicalToDeviceUnits(180);
+        cboParcel.Width = LogicalToDeviceUnits(140);
         cboParcel.Height = inputHeight;
-        cboAgent.Width = LogicalToDeviceUnits(160);
+        cboAgent.Width = LogicalToDeviceUnits(130);
         cboAgent.Height = inputHeight;
         chkClosed.Height = inputHeight;
     }
 
     private void ConfigureStageArea()
     {
-        tileGrid.MinimumCardWidth = 180;
-        tileGrid.MaximumColumns = 4;
         _stageGrid.Margin = Padding.Empty;
-        _stageScroll.Controls.Add(_stageGrid);
-        listOverlay.ContentControl = _stageScroll;
+        stageScroll.Controls.Add(_stageGrid);
+        listOverlay.ContentControl = stageHost;
     }
 
     private void ApplyRoleActions()
@@ -249,6 +297,7 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
     private void ApplyExtensionSlots()
     {
         ClearExtensionControls();
+        _extensionTiles.Clear();
         _badges.Clear();
         if (_presenter is null) return;
 
@@ -272,6 +321,7 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
                 new ButtonAvailability(button, true, !muted,
                     muted ? reason : null, filter.Kind == ButtonKind.Primary)
             ], _tooltip);
+            if (muted) _tooltip.SetToolTip(button, reason);
             var click = filter.Click;
             button.Click += (_, _) =>
             {
@@ -286,6 +336,13 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
             if (item.Factory() is not BadgeContribution badge) continue;
             var reason = string.IsNullOrWhiteSpace(item.Reason) ? "Not available for this workspace." : item.Reason;
             _badges.Add(new ResolvedBadge(badge, item.Visibility == ModuleVisibility.Muted, reason));
+        }
+
+        foreach (var item in ScreenExtensions.Resolve(SlotKeys.PipelineTiles, user, features))
+        {
+            if (item.Factory() is not TileContribution tile) continue;
+            var reason = string.IsNullOrWhiteSpace(item.Reason) ? "Not available for this workspace." : item.Reason;
+            _extensionTiles.Add(new ResolvedTile(tile, item.Visibility == ModuleVisibility.Muted, reason));
         }
 
         pnlFilters.PerformLayout();
@@ -442,35 +499,73 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
 
     private void BuildTiles()
     {
-        tileGrid.Clear();
+        tileGrid.SuspendLayout();
+        foreach (var oldTile in tileGrid.Controls.Cast<Control>().ToList())
+            oldTile.Dispose();
+        tileGrid.Controls.Clear();
+
         var counts = PipelineSummaryPresentation.Counts(_groups);
         var availableWidth = Math.Max(tileGrid.Width, root.ClientSize.Width - root.Padding.Horizontal);
-        var tileWidth = LogicalToDeviceUnits(180);
+        var tileWidth = LogicalToDeviceUnits(174);
         var gap = LogicalToDeviceUnits(Theme.SpaceSm);
-        var perStage = PipelineSummaryPresentation.UsePerStageTiles(
-            _groups.Count, availableWidth, tileWidth, gap);
+        var singleRow = PipelineSummaryPresentation.UseSingleTileRow(availableWidth, tileWidth, gap);
+        var totalTiles = 4 + _extensionTiles.Count;
+        var columns = singleRow ? 4 : 2;
+        if (_extensionTiles.Count > 0) columns = Math.Max(columns, Math.Min(4, totalTiles));
+        var rows = Math.Max(singleRow ? 1 : 2, (int)Math.Ceiling(totalTiles / (double)columns));
 
-        AddTile("Total leads", counts.Total.ToString());
-        AddTile("Open leads", counts.Open.ToString());
-        if (perStage)
+        tileGrid.ColumnCount = columns;
+        tileGrid.RowCount = rows;
+        while (tileGrid.ColumnStyles.Count < columns)
+            tileGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / columns));
+        while (tileGrid.ColumnStyles.Count > columns)
+            tileGrid.ColumnStyles.RemoveAt(tileGrid.ColumnStyles.Count - 1);
+        while (tileGrid.RowStyles.Count < rows)
+            tileGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        while (tileGrid.RowStyles.Count > rows)
+            tileGrid.RowStyles.RemoveAt(tileGrid.RowStyles.Count - 1);
+        for (var column = 0; column < columns; column++)
+            tileGrid.ColumnStyles[column] = new ColumnStyle(SizeType.Percent, 100f / columns);
+        for (var row = 0; row < rows; row++)
+            tileGrid.RowStyles[row] = new RowStyle(SizeType.AutoSize);
+
+        AddTile("Total leads", counts.Total.ToString(), 0, 0);
+        AddTile("Open leads", counts.Open.ToString(), 1, 0);
+        AddTile("Closed", counts.Closed.ToString(), 2, singleRow ? 0 : 1);
+        AddTile("Lost", counts.Lost.ToString(), singleRow ? 3 : 1, singleRow ? 0 : 1);
+
+        for (var index = 0; index < _extensionTiles.Count; index++)
         {
-            foreach (var group in _groups)
-            {
-                var tile = AddTile(group.StageName, group.Leads.Count.ToString());
-                tile.SetStatus("PipelineStage", group.StageName);
-            }
+            var item = _extensionTiles[index];
+            var ordinal = index + 4;
+            var tile = AddTile(
+                item.Contribution.Label,
+                item.Muted ? "—" : item.Contribution.Value(),
+                ordinal % columns,
+                ordinal / columns);
+            tile.Name = $"extensionTile{index + 1}";
+            tile.Secondary = item.Muted ? item.Reason : string.Empty;
+            tile.Enabled = !item.Muted;
+            tile.AccessibleName = item.Muted
+                ? $"{item.Contribution.Label}: {item.Reason}"
+                : item.Contribution.Label;
+            if (item.Muted) _tooltip.SetToolTip(tile, item.Reason);
         }
-        else
-        {
-            AddTile("Closed", counts.Closed.ToString());
-            AddTile("Lost", counts.Lost.ToString());
-        }
+
+        tileGrid.ResumeLayout(true);
     }
 
-    private SummaryTile AddTile(string label, string value)
+    private SummaryTile AddTile(string label, string value, int column, int row)
     {
-        var tile = new SummaryTile { Label = label, Value = value };
-        tileGrid.AddCard(tile);
+        var tile = new SummaryTile
+        {
+            Label = label,
+            Value = value,
+            Dock = DockStyle.Fill,
+            Margin = new Padding(Theme.SpaceXs),
+            MaximumSize = new Size(0, LogicalToDeviceUnits(96))
+        };
+        tileGrid.Controls.Add(tile, column, row);
         return tile;
     }
 
@@ -548,7 +643,7 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
 
         for (var index = 0; index < _leadRows.Count; index++)
             _leadRows[index].TabIndex = index;
-        _stageScroll.AutoScrollPosition = Point.Empty;
+        stageScroll.AutoScrollPosition = Point.Empty;
         _stageGrid.PerformLayout();
     }
 
@@ -568,7 +663,9 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
         title.Controls.Add(new Label
         {
             AutoSize = true,
-            MaximumSize = new Size(LogicalToDeviceUnits(240), 0),
+            // Provider-supplied stage names can be very long; cap the label narrower than the
+            // smallest stage column so it wraps inside the header instead of overflowing it.
+            MaximumSize = new Size(LogicalToDeviceUnits(160), 0),
             Text = group.StageName,
             Font = Theme.BodyBold,
             ForeColor = Theme.TextPrimary,
@@ -752,6 +849,8 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
 
     private sealed record ResolvedBadge(BadgeContribution Contribution, bool Muted, string Reason);
 
+    private sealed record ResolvedTile(TileContribution Contribution, bool Muted, string Reason);
+
     /// <summary>A provider-coloured dot drawn with an antialiased path, never a Region.</summary>
     private sealed class StageDot : Control
     {
@@ -767,7 +866,8 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
             Margin = new Padding(0, Theme.SpaceXs, Theme.SpaceXs, 0);
         }
 
-        public void SetStage(string stageName) => _colour = StatusStyleRegistry.Resolve("PipelineStage", stageName);
+        public void SetStage(string stageName) =>
+            _colour = StatusStyleRegistry.ResolveTextColor("PipelineStage", stageName);
 
         protected override void OnPaint(PaintEventArgs e)
         {

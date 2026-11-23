@@ -94,13 +94,12 @@ public static class PipelineSummaryPresentation
     }
 
     /// <summary>
-    /// Per-stage tiles are used only when Total, Open and every stage tile fit on one measured row.
-    /// Otherwise the compact Total / Open / Closed / Lost set is used.
+    /// True when the four fixed summary tiles (Total, Open, Closed, Lost) fit on one measured row;
+    /// below that width they stack as 2x2.
     /// </summary>
-    public static bool UsePerStageTiles(
-        int stageCount, int availableWidth, int tileWidth, int gap) =>
-        stageCount >= 0 && tileWidth > 0 &&
-        availableWidth >= (stageCount + 2) * tileWidth + Math.Max(0, stageCount + 1) * gap;
+    public static bool UseSingleTileRow(int availableWidth, int tileWidth, int gap) =>
+        tileWidth > 0 && gap >= 0 &&
+        availableWidth >= 4 * tileWidth + 3 * gap;
 }
 
 /// <summary>Counts derived only from the leads already loaded for the screen.</summary>

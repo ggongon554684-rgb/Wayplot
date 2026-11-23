@@ -45,7 +45,7 @@ Order of checks:
 1. `Roles.SuperAdmin` is Hidden for every tenant module.
 2. `null` tier is Hidden. This is a defensive state: real tenant logins get a non-null tier.
 3. A tier below `RequiredTier` is Hidden.
-4. A role not in `AllowedRoles` is Muted with `ModuleAccess.RoleDeniedReason`.
+4. A role not in `AllowedRoles` is Hidden with `ModuleAccess.RoleDeniedReason` (S6).
 5. A false feature predicate is Muted with `ModuleAccess.FeatureDisabledReason`.
 6. Otherwise the module is Visible.
 
@@ -132,7 +132,7 @@ empty today, so every slot resolves to an empty list in the real app. Tests call
 `AccessRequirement` is the shared tier / role / feature shape. `AppModuleDescriptor.Requirement`
 exposes it for modules, and every registered contribution carries one too. `ModuleAccess.Evaluate`
 is still the single gate: SuperAdmin is Hidden, a null tier is Hidden, a tier below the requirement
-is Hidden, a role outside `AllowedRoles` is Muted with `ModuleAccess.RoleDeniedReason`, a false
+is Hidden, a role outside `AllowedRoles` is Hidden with `ModuleAccess.RoleDeniedReason` (S6), a false
 feature predicate is Muted with `ModuleAccess.FeatureDisabledReason`, and everything else is
 Visible. Hidden contributions are never returned by `Resolve`; Muted contributions are returned
 with their reason so the host can render a disabled control with a tooltip.
@@ -151,23 +151,50 @@ constants in `SlotKeys`.
 | `contact-detail.actions` | `ContactsView` detail pane | Phase 3B |
 | `pipeline.filters` | `PipelineSummaryView` | Phase 3C |
 | `pipeline.card-badges` | `PipelineSummaryView` | Phase 3C |
-| `deals.actions` | Deals list screen | hosted in Phase 3X |
-| `deal-detail.sections` | Deal detail screen | hosted in Phase 3X |
+| `pipeline.tiles` | `PipelineSummaryView` summary tiles | T1 |
+| `parcel-map.toolbar` | `ParcelMapView` map toolbar | T1 |
+| `parcel-detail.sections` | `ParcelMapView` inspector | T1 |
+| `deals.actions` | Deals list screen | not yet hosted; M6 |
+| `deal-detail.sections` | Deal detail screen | not yet hosted; M6 |
+| `deals.filters` | Deals filter row | registered in T1, hosted in M6 |
+| `commissions.filters` | Commissions filter row | registered in T1, hosted in M7 |
+| `commissions.tiles` | Commissions summary tiles | registered in T1, hosted in M7 |
+
+Tier B and Tier C plug in here: a later run registers only plain contributions in
+`AppScreenExtensions.RegisterExtensions()` for any of the hosted keys above. It must not edit Tier A
+screen layout code, register a DTO, or add a disabled placeholder. An unhosted key is available for
+registration but cannot be rendered until its phase hosts it; T1 reports those keys as untestable
+for rendering.
 
 Contribution inputs are deliberately plain:
 
 - Filter: text, click delegate and `ButtonKind`; rendered as a styled button in `FiltersPanel`.
 - Action: text, click delegate and `ButtonKind`; rendered as a styled button in `ActionsPanel`.
+- Record action: text, `Action<Guid>` and `ButtonKind`; the `Guid` is the host's selected record id.
 - Column: header, logical width and a lookup taking a `Guid` record id and returning display text.
   `Guid` is the id type on `PeopleListItemDto` and other WayPlot contracts.
 - Badge: a `(category, value)` pair of strings for `StatusPill.SetStatus`; no domain value is passed.
+- Tile: label and a delegate returning the display string; no view model or DTO is passed.
 - Section: a function taking the selected record `Guid` and returning a `Control`.
+
+`Guid` passed by each slot:
+
+| Slot key | Guid passed |
+|---|---|
+| `contacts.columns` | list row id (`PeopleListItemDto.Id`) |
+| `contact-detail.sections`, `contact-detail.actions` | selected contact id (`ContactId ?? person.Id`) |
+| `pipeline.card-badges` | no Guid; the badge receives only category/value strings |
+| `pipeline.tiles` | no Guid; the value delegate takes no arguments |
+| `parcel-map.toolbar` | selected parcel id, or `Guid.Empty` when no parcel is selected |
+| `parcel-detail.sections` | selected parcel id; the slot renders only while a parcel is selected |
+| `deals.actions`, `deal-detail.sections`, `deals.filters` | deal id (documented for M6) |
+| `commissions.filters`, `commissions.tiles` | no Guid; registration keys for M7 |
 
 The Contacts detail pane hosts `contact-detail.sections` after its own Contact details, Money
 summary, Lead history and Parcels sections. Each section factory receives the selected record id
 (`ContactId` when present, otherwise the person id) and returns a `Control`; the pane places that
 control in the same scrolling `TableLayoutPanel`. `contact-detail.actions` buttons are appended to
-the single right-wrapping detail action `FlowLayoutPanel` after all native actions. Muted
+the equal two-column detail action `TableLayoutPanel` after all native actions. Muted
 contributions render as disabled controls with the gate reason as a tooltip. An empty slot adds no
 control, header or gap.
 

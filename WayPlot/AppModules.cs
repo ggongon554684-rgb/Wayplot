@@ -33,7 +33,9 @@ public static class AppModules
                         services.GetRequiredService<ContactService>(), services.GetRequiredService<InteractionService>(),
                         services.GetRequiredService<ParcelPhotoService>(),
                         services.GetRequiredService<DocumentService>(),
-                        services.GetRequiredService<TenantAccessPolicy>());
+                        services.GetRequiredService<TenantAccessPolicy>(),
+                        services.GetRequiredService<ICurrentUser>(),
+                        services.GetRequiredService<ITenantFeatures>());
                     view.DocumentsDialogFactory = () => services.GetRequiredService<DocumentsDialog>();
                     return view;
                 },

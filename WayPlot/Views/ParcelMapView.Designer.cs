@@ -5,7 +5,7 @@ partial class ParcelMapView
 {
     private System.ComponentModel.IContainer? components = null;
 
-    private SplitContainer layoutMain = null!;
+    private UI.FlatSplitContainer layoutMain = null!;
     private TableLayoutPanel mapLayout = null!;
     private FlowLayoutPanel mapToolbar = null!;
     private UI.LeafletMapControl mapControl = null!;
@@ -130,7 +130,7 @@ partial class ParcelMapView
     private void InitializeComponent()
     {
         components = new System.ComponentModel.Container();
-        layoutMain = new SplitContainer();
+        layoutMain = new UI.FlatSplitContainer();
         mapLayout = new TableLayoutPanel();
         mapToolbar = new FlowLayoutPanel();
         mapControl = new UI.LeafletMapControl();
@@ -224,9 +224,10 @@ partial class ParcelMapView
         leadHeaderLayout.SuspendLayout();
         SuspendLayout();
 
-        // layoutMain
+        // layoutMain — flat 6 px Canvas splitter (no gripper or focus rectangle).
         layoutMain.Dock = DockStyle.Fill;
         layoutMain.Margin = new Padding(0);
+        layoutMain.BackColor = UI.Theme.Canvas;
         layoutMain.FixedPanel = FixedPanel.Panel2;
         layoutMain.IsSplitterFixed = false;
         layoutMain.Name = "layoutMain";
@@ -243,6 +244,7 @@ partial class ParcelMapView
         mapLayout.Controls.Add(mapErrorBanner, 0, 2);
         mapLayout.Controls.Add(mapControl, 0, 3);
         mapLayout.Controls.Add(lblMapStatus, 0, 4);
+        mapLayout.BackColor = UI.Theme.Canvas;
         mapLayout.Dock = DockStyle.Fill;
         mapLayout.Margin = new Padding(0);
         mapLayout.Name = "mapLayout";
@@ -255,6 +257,7 @@ partial class ParcelMapView
 
         // mapToolbar
         mapToolbar.AutoSize = true;
+        mapToolbar.BackColor = UI.Theme.Canvas;
         mapToolbar.Controls.Add(btnNewParcel);
         mapToolbar.Controls.Add(btnUndo);
         mapToolbar.Controls.Add(btnFinish);
@@ -332,13 +335,14 @@ partial class ParcelMapView
         // inspector — one outer scroll owns the whole pane; no card scrolls inside it.
         inspector.BackColor = UI.Theme.Surface;
         inspector.Content.AutoScroll = true;
-        inspector.Content.BackColor = UI.Theme.Surface;
+        inspector.Content.BackColor = UI.Theme.Canvas;
         inspector.Dock = DockStyle.Fill;
         inspector.Margin = new Padding(0);
         inspector.Name = "inspector";
         inspector.TabIndex = 0;
 
         // detailsLayout — six cards with a 12 px section gap; Card supplies the 16 px padding.
+        detailsLayout.BackColor = UI.Theme.Canvas;
         detailsLayout.AutoSize = true;
         detailsLayout.ColumnCount = 1;
         detailsLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
@@ -384,7 +388,10 @@ partial class ParcelMapView
         lblParcelLabel.Name = "lblParcelLabel";
         lblParcelLabel.Text = "Parcel";
         lblParcelLabel.UseMnemonic = false;
-        parcelStatus.Dock = DockStyle.Right;
+        // A docked pill stretches to the full row height; anchor it instead so the shared
+        // 22 logical px pill height is preserved at every DPI.
+        parcelStatus.Dock = DockStyle.None;
+        parcelStatus.Anchor = AnchorStyles.Top | AnchorStyles.Right;
         parcelStatus.Margin = new Padding(0, 0, UI.Theme.SpaceSm, 0);
         parcelStatus.Name = "parcelStatus";
         parcelStatus.SetStatus("ParcelStatus", "Available", "Available");

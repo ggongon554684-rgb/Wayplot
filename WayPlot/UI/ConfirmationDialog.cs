@@ -59,11 +59,7 @@ public sealed class ConfirmationDialog : DialogBase
 
     private void ApplyConfirmKind(ButtonKind kind)
     {
-        if (kind != ButtonKind.Danger) return;
-        _confirm.BackColor = Theme.Negative;
-        _confirm.ForeColor = Theme.Surface;
-        _confirm.FlatAppearance.BorderColor = Theme.Negative;
-        _confirm.FlatAppearance.MouseOverBackColor = Theme.Negative;
-        _confirm.FlatAppearance.MouseDownBackColor = Theme.Negative;
+        // StyledButton owns the palette: Danger is a Surface fill with a Danger outline and text.
+        _confirm.Kind = kind;
     }
 }

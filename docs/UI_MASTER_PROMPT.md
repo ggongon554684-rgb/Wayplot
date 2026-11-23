@@ -9,7 +9,11 @@ STATUS (update this block when a phase is accepted)
 - M2 done (shell: sidebar, top bar, role-denied items hidden)
 - M3 done (Contacts list and detail pane, bento layout, S6 visibility)
 - M4 done (Pipeline summary: provider-ordered stage cards, derived tiles, S6 roles)
-- NEXT: M5 (this session). Then M6, M7, M8, M9 in order. One phase at a time: finish, report, STOP, wait for "GO Mn".
+- M5 done (Parcel information pane)
+- P1 done (visual polish: real-DPI harnesses, design-conformance numbers, snapshot suite)
+- T1 done (tier readiness: every hosted slot has a fake-contribution test; new slots hosted)
+- NEXT: M6. Then M7, M8, M9 in order. One phase at a time: finish, report, STOP, wait for "GO Mn".
+- Every phase from P1 onward MUST run the S14 assertions at the real DPI. A phase is not done if any S14 assertion fails.
 
 ## 0. SESSION CONTEXT
 
@@ -57,6 +61,27 @@ S11. Docs: keep docs/UI_DESIGN_SYSTEM.md, UI_EXTENSION_GUIDE.md and UI_INVENTORY
 S12. Tests: headless tests for every separable rule; say what cannot be tested headlessly. Build and test the FULL solution each phase. If WayPlot.api locks DLLs, build to a temporary output path and say so; never kill processes.
 
 S13. Every phase report contains: FILES CREATED, FILES MODIFIED, every method added, signatures changed, controls changed from muted to hidden (file/line), tests with names and results, full build/test counts and warnings, snapshot paths, ASSUMPTIONS, WHAT I COULD NOT VERIFY, GIT STATE (branch, status counts, merged into master or not), and a by-eye checklist. Then STOP.
+
+S14. DESIGN CONFORMANCE NUMBERS. Every visual harness must call `Application.SetHighDpiMode(HighDpiMode.PerMonitorV2)` before any control or form is created, keep `ApplicationHighDpiMode=PerMonitorV2` in the harness project, and print the DPI awareness context, system DPI, monitor DPI, each form's `DeviceDpi` and `AutoScaleFactor`. A run FAILS if the awareness context is not PerMonitorV2, if a form's `DeviceDpi` differs from the monitor DPI, or if the reported screen is the virtualized 1536x864 desktop. Reflection injection of scaling is never evidence. Assert these numbers in LOGICAL px:
+- nav text left offset >= 24; active nav pill inset >= 8 from both sidebar edges;
+- a border pixel exists at x = width - 10 on the bottom row of the top bar;
+- top-bar cluster vertical centre is within 2 px of the page title centre;
+- a one-row filter card is <= 72 tall and contains no heading label;
+- summary tiles share one Top and are <= 96 tall when the width is >= 720;
+- stage-card columns equal `max(1, min(4, floor((availableWidth + gap) / (320 + gap))))`;
+- pills are 22 tall with no border and use the P1.6 tinted pair;
+- Danger button centres are Surface coloured;
+- DetailSection last-child bottom plus padding is within 8 px of the section height;
+- grids have `BorderStyle.None` and no vertical header separators;
+- every scroll host has `BackColor == Theme.Canvas`.
+A phase is NOT done if any S14 assertion fails.
+
+S15. HOSTED EXTENSION SLOTS. Every hosted extension slot needs a harness or headless test that registers a FAKE contribution through `ScreenExtensions.Register` (a higher-tier requirement that is NEVER registered in the real app), instantiates the real view, and asserts:
+(a) the contribution renders in the form the slot expects (column, pill, section, button, filter or tile);
+(b) a role-denied contribution is HIDDEN (S6) and a state- or feature-denied one stays VISIBLE and MUTED with a reason, through the shared `ModuleAccess` gate;
+(c) `AssertFillsCell` and every applicable S14 assertion still pass with the contribution present;
+(d) with nothing registered the layout is identical: no extra gap, header, row or control.
+Call `ScreenExtensions.Reset()` after each test. No Tier B/C contribution is ever added to `AppScreenExtensions` or any DI container. A slot that is registered but not yet hosted must be reported as untestable for rendering, with the reason.
 
 ## 2. DESIGN BASELINE: BENTO, NAVY BLUE AND WHITE
 
@@ -136,7 +161,7 @@ READ FIRST and report: DealsView and Designer, its presenter and view interface,
 1. One headless presentation class (for example DealActionPresentation) giving per action: visible, enabled, reason, ButtonKind. Conditions equal today's: Record payment (non-pending Current or Overdue deals; agent or admin); Confirm and Return request (pending; admin); Cancel request (pending; agent); Cancel deal and Default deal (non-pending Current or Overdue; admin); Documents per the existing documents permission; payment Confirm and Return (AwaitingAdmin; admin). Apply S6: role-denied = hidden; read-only workspace = muted with the existing read-only reason; workflow-status mismatch = hidden. Danger only for Cancel deal and Default deal (outline style).
 2. DealCardControl uses that class, and the ContactsView detail pane uses the same class or control, so there is one source of truth. Add parity tests against the 3B table (updated for S6).
 3. Deals screen as bento: ListScreenLayout (search, existing filters, existing actions) with SummaryTiles on top derived from the loaded deals (open, overdue, fully paid; derived counts only), a styled grid with DealStatus pills, and a detail area (DetailSection plus SummaryTiles for balance and next due date; payments history in a styled list with PaymentStatus pills; keep content and order). Peso formatting exactly as today. Remove the in-screen title.
-4. Slots: host deals.actions and deal-detail.sections; the Guid passed is the deal id; document it. Empty = no space.
+4. Slots: host `deals.filters` (registered in T1, first hosted here), `deals.actions` and `deal-detail.sections`; the Guid passed is the deal id; document it. Empty = no space. All three need S15 fake-contribution tests in this phase.
 5. Remove the raw color literals assigned to M6 in docs/UI_INVENTORY.md (DealCardControl including #B23131, MoneyBarControl, TerminateDealDialog).
 6. StateOverlay states, IScreenView, no orphaned designer controls. Tests and snapshots (0 / 1 / 200 deals, a deal with 12 payments, TenantAdmin / Agent / read-only).
 STOP for GO M7.
@@ -152,7 +177,7 @@ Current screen: one large padded card with a plain list and four top buttons. No
 - Header actions: Company profile and Commission rules (admin only; role-denied = hidden for others). Approve and Mark Paid are muted with a reason when no row is selected or the row's status does not allow it, muted in a read-only workspace, hidden for non-admins.
 - Grid fixes: show dates in a short form that is not truncated (for example "Nov 20, 2026 7:58 PM", column auto-sized), right-align money, status as pills. Replace "&" labels safely (UseMnemonic = false). Remove the in-screen title.
 3. AGENT layout: no cards of other people (agents receive only their own rows). Show their own SummaryTiles (Pending, Current) and their own list; Approve, Mark Paid and Commission rules are HIDDEN (S6); Company profile follows the existing permission (hidden if the role may not use it).
-4. States, IScreenView, no new slot keys, tests (grouping, definitions with Cancelled and PaidNeedsReview rows, selection toggle, action availability per role and state). Snapshots: admin with 4 agents plus company and 30 rows, agent with 3 rows, 0 rows, read-only; plus the real view inside the real MainShell.
+4. States, IScreenView, no new slot keys, tests (grouping, definitions with Cancelled and PaidNeedsReview rows, selection toggle, action availability per role and state). T1 registered `commissions.filters` and `commissions.tiles`; M7 hosts both and adds S15 fake-contribution tests for them. Snapshots: admin with 4 agents plus company and 30 rows, agent with 3 rows, 0 rows, read-only; plus the real view inside the real MainShell.
 STOP for GO M8.
 
 ## 9. PHASE M8: REVIEW, TEAM, DIALOGS, LOGIN, ROLE LITERALS

@@ -19,6 +19,7 @@ namespace WayPlot.Views
         {
             components = new System.ComponentModel.Container();
             root = new TableLayoutPanel();
+            detailSplitter = new Panel();
             screen = new ListScreenLayout();
             btnKindAll = new StyledButton();
             btnKindCustomers = new StyledButton();
@@ -37,7 +38,9 @@ namespace WayPlot.Views
             detailScroll = new Panel();
             detailContent = new TableLayoutPanel();
             detailBody = new TableLayoutPanel();
-            detailActions = new FlowLayoutPanel();
+            detailActions = new TableLayoutPanel();
+            contactActions = new TableLayoutPanel();
+            actionGroups = new TableLayoutPanel();
             statusTimer = new System.Windows.Forms.Timer(components);
             actionToolTip = new ToolTip(components);
             root.SuspendLayout();
@@ -48,20 +51,33 @@ namespace WayPlot.Views
             detailScroll.SuspendLayout();
             detailContent.SuspendLayout();
             detailActions.SuspendLayout();
+            contactActions.SuspendLayout();
+            actionGroups.SuspendLayout();
             SuspendLayout();
             //
-            // root
+            // root — list, explicit 6 px Canvas splitter, detail pane.
             //
-            root.ColumnCount = 2;
+            root.ColumnCount = 3;
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 0F));
+            root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 0F));
             root.Controls.Add(screen, 0, 0);
-            root.Controls.Add(detailPanel, 1, 0);
+            root.Controls.Add(detailSplitter, 1, 0);
+            root.Controls.Add(detailPanel, 2, 0);
             root.Dock = DockStyle.Fill;
             root.Margin = new Padding(0);
             root.Name = "root";
+            root.BackColor = Theme.Canvas;
             root.RowCount = 1;
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            //
+            // detailSplitter
+            //
+            detailSplitter.BackColor = Theme.Canvas;
+            detailSplitter.Dock = DockStyle.Fill;
+            detailSplitter.Margin = new Padding(0);
+            detailSplitter.Name = "detailSplitter";
+            detailSplitter.Visible = false;
             //
             // screen
             //
@@ -106,7 +122,7 @@ namespace WayPlot.Views
             // detailPanel
             //
             detailPanel.Dock = DockStyle.Fill;
-            detailPanel.Margin = new Padding(LogicalToDeviceUnits(Theme.SpaceSm), 0, 0, 0);
+            detailPanel.Margin = new Padding(0);
             detailPanel.Name = "detailPanel";
             detailPanel.Visible = false;
             detailPanel.Content.Controls.Add(detailLayout);
@@ -175,7 +191,7 @@ namespace WayPlot.Views
             // detailScroll
             //
             detailScroll.AutoScroll = true;
-            detailScroll.BackColor = Theme.Surface;
+            detailScroll.BackColor = Theme.Canvas;
             detailScroll.Controls.Add(detailContent);
             detailScroll.Dock = DockStyle.Fill;
             detailScroll.Margin = new Padding(0);
@@ -188,6 +204,7 @@ namespace WayPlot.Views
             detailContent.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             detailContent.ColumnCount = 1;
             detailContent.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            detailContent.BackColor = Theme.Canvas;
             detailContent.Controls.Add(detailBody, 0, 0);
             detailContent.Controls.Add(detailActions, 0, 1);
             detailContent.Dock = DockStyle.Top;
@@ -200,7 +217,7 @@ namespace WayPlot.Views
             // detailBody
             //
             detailBody.AutoSize = true;
-            detailBody.BackColor = Theme.Surface;
+            detailBody.BackColor = Theme.Canvas;
             detailBody.ColumnCount = 1;
             detailBody.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             detailBody.Dock = DockStyle.Top;
@@ -208,17 +225,47 @@ namespace WayPlot.Views
             detailBody.Name = "detailBody";
             detailBody.Padding = new Padding(0, 0, 0, Theme.SpaceLg);
             //
-            // detailActions
+            // detailActions — one contact-level grid plus dynamically grouped detail actions.
             //
             detailActions.AutoSize = true;
             detailActions.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-            detailActions.BackColor = Theme.Surface;
+            detailActions.BackColor = Theme.Canvas;
+            detailActions.ColumnCount = 1;
+            detailActions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            detailActions.Controls.Add(contactActions, 0, 0);
+            detailActions.Controls.Add(actionGroups, 0, 1);
             detailActions.Dock = DockStyle.Top;
             detailActions.Name = "detailActions";
-            detailActions.FlowDirection = FlowDirection.RightToLeft;
             detailActions.Margin = new Padding(0);
             detailActions.Padding = new Padding(Theme.SpaceSm, 0, Theme.SpaceSm, Theme.SpaceSm);
-            detailActions.WrapContents = true;
+            detailActions.RowCount = 2;
+            detailActions.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            detailActions.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            //
+            // contactActions — equal-width 2-column wrapping row; Primary is added last.
+            //
+            contactActions.AutoSize = true;
+            contactActions.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            contactActions.BackColor = Theme.Canvas;
+            contactActions.ColumnCount = 2;
+            contactActions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            contactActions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            contactActions.Dock = DockStyle.Top;
+            contactActions.Margin = Padding.Empty;
+            contactActions.Name = "contactActions";
+            contactActions.RowCount = 0;
+            //
+            // actionGroups — one small-caption group per lead, deal or parcel.
+            //
+            actionGroups.AutoSize = true;
+            actionGroups.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            actionGroups.BackColor = Theme.Canvas;
+            actionGroups.ColumnCount = 1;
+            actionGroups.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            actionGroups.Dock = DockStyle.Top;
+            actionGroups.Margin = Padding.Empty;
+            actionGroups.Name = "actionGroups";
+            actionGroups.RowCount = 0;
             //
             // statusTimer
             //
@@ -240,10 +287,13 @@ namespace WayPlot.Views
             detailScroll.ResumeLayout(false);
             detailContent.ResumeLayout(false);
             detailActions.ResumeLayout(false);
+            contactActions.ResumeLayout(false);
+            actionGroups.ResumeLayout(false);
             ResumeLayout(false);
         }
 
         private TableLayoutPanel root;
+        private Panel detailSplitter;
         private ListScreenLayout screen;
         private StyledButton btnKindAll;
         private StyledButton btnKindCustomers;
@@ -262,7 +312,9 @@ namespace WayPlot.Views
         private Panel detailScroll;
         private TableLayoutPanel detailContent;
         private TableLayoutPanel detailBody;
-        private FlowLayoutPanel detailActions;
+        private TableLayoutPanel detailActions;
+        private TableLayoutPanel contactActions;
+        private TableLayoutPanel actionGroups;
         private System.Windows.Forms.Timer statusTimer;
         private ToolTip actionToolTip;
     }

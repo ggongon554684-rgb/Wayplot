@@ -12,6 +12,9 @@ namespace WayPlot.Views;
 /// The fact rows in the inspector are created in code (BuildFacts) because they are a fixed list of captions.</summary>
 public partial class ParcelMapView : UserControl, IParcelMapView, IScreenView
 {
+    private const string ParcelDetailExtensionTag = "parcel-detail-section-extension";
+    private const int NativeDetailRows = 6;
+
     private static readonly string[] FactCaptions =
     [
         "Price", "Per sqm", "Area", "Zoning", "Reservation",
@@ -21,6 +24,8 @@ public partial class ParcelMapView : UserControl, IParcelMapView, IScreenView
 
     private readonly List<Label> _factValues = [];
     private readonly List<ParcelPhotoThumbnailDto> _parcelPhotos = [];
+    private readonly List<Control> _extensionToolbarControls = [];
+    private readonly List<Control> _extensionSectionControls = [];
     private IParcelMapControl _map = null!;
     private ParcelMapPresenter? _presenter;
     private ParcelDto? _currentParcel;
@@ -132,6 +137,7 @@ public partial class ParcelMapView : UserControl, IParcelMapView, IScreenView
         set
         {
             _presenter = value;
+            ApplyExtensionSlots();
             UpdateAttachAction();
             UpdateParcelActions();
             UpdatePhotoActions();
@@ -151,6 +157,7 @@ public partial class ParcelMapView : UserControl, IParcelMapView, IScreenView
             base.OnLoad(e);
             LoadInspectorWidth();
             ApplySplitBounds(moveSplitter: true);
+            ApplyExtensionSlots();
             UpdateAttachAction();
             UpdateParcelActions();
             UpdateMapActions();
@@ -184,10 +191,10 @@ public partial class ParcelMapView : UserControl, IParcelMapView, IScreenView
 
     private void ApplyTheme()
     {
-        BackColor = Theme.Page;
-        layoutMain.BackColor = Theme.Page;
+        BackColor = Theme.Canvas;
+        layoutMain.BackColor = Theme.Canvas;
         inspector.BackColor = Theme.Surface;
-        inspector.Content.BackColor = Theme.Surface;
+        inspector.Content.BackColor = Theme.Canvas;
         headerCard.BackColor = Theme.Surface;
         descriptionCard.BackColor = Theme.Surface;
         actionsCard.BackColor = Theme.Surface;
@@ -373,6 +380,7 @@ public partial class ParcelMapView : UserControl, IParcelMapView, IScreenView
 
         lblDescription.Text = string.IsNullOrWhiteSpace(parcel.Description) ? "No description." : parcel.Description;
         lblLastChanged.Text = $"Last changed by {parcel.UpdatedBy} on {parcel.UpdatedAtUtc:g}";
+        ApplyDetailExtensionSections(parcel.Id);
         factsSection.PerformLayout();
         detailsLayout.PerformLayout();
         UpdateAttachAction();
@@ -420,6 +428,7 @@ public partial class ParcelMapView : UserControl, IParcelMapView, IScreenView
         CancelPhotoLoad();
         ClearPhotoThumbnails();
         _selectedPhotoId = null;
+        RemoveDetailExtensionSections();
         lblPhotoStatus.Text = "Select a parcel to view photos.";
         progressPhotos.Visible = false;
         _map.SelectParcel(null);
@@ -428,6 +437,149 @@ public partial class ParcelMapView : UserControl, IParcelMapView, IScreenView
         UpdatePhotoActions();
         UpdateDocumentActions();
         layoutMain.Panel2Collapsed = !ParcelMapPresentation.InspectorVisible(_currentParcelId);
+    }
+
+    private void ApplyExtensionSlots()
+    {
+        ClearMapExtensionControls();
+        if (_presenter is null) return;
+
+        var user = _presenter.CurrentUser;
+        var features = _presenter.Features;
+        var index = 0;
+        foreach (var item in ScreenExtensions.Resolve(SlotKeys.ParcelMapToolbar, user, features))
+        {
+            if (item.Factory() is not RecordActionContribution action || action.Click is null) continue;
+            index++;
+            var button = new StyledButton
+            {
+                Name = $"extensionMapToolbar{index}",
+                Text = action.Text,
+                Primary = action.Kind == ButtonKind.Primary,
+                Margin = new Padding(Theme.SpaceXs)
+            };
+            mapToolbar.Controls.Add(button);
+            _extensionToolbarControls.Add(button);
+
+            var muted = item.Visibility == ModuleVisibility.Muted;
+            var reason = string.IsNullOrWhiteSpace(item.Reason) ? "Not available for this workspace." : item.Reason;
+            ButtonStyle.ApplyAvailability([
+                new ButtonAvailability(button, true, !muted, muted ? reason : null, action.Kind == ButtonKind.Primary)
+            ], _actionToolTip);
+            if (muted) _actionToolTip.SetToolTip(button, reason);
+
+            var click = action.Click;
+            button.Click += (_, _) =>
+            {
+                if (!button.Enabled) return;
+                AsyncUiEvent.Run(this, () =>
+                {
+                    click(_currentParcelId ?? Guid.Empty);
+                    return Task.CompletedTask;
+                }, "Could not complete the map action. Try again.");
+            };
+        }
+        mapToolbar.PerformLayout();
+    }
+
+    private void ClearMapExtensionControls()
+    {
+        foreach (var control in _extensionToolbarControls)
+        {
+            control.Parent?.Controls.Remove(control);
+            control.Dispose();
+        }
+        _extensionToolbarControls.Clear();
+    }
+
+    private void ApplyDetailExtensionSections(Guid parcelId)
+    {
+        RemoveDetailExtensionSections();
+        if (_presenter is null || _currentParcelId is null) return;
+
+        var user = _presenter.CurrentUser;
+        var features = _presenter.Features;
+        while (detailsLayout.RowStyles.Count > NativeDetailRows)
+            detailsLayout.RowStyles.RemoveAt(detailsLayout.RowStyles.Count - 1);
+        detailsLayout.RowCount = NativeDetailRows;
+
+        var index = 0;
+        foreach (var item in ScreenExtensions.Resolve(SlotKeys.ParcelDetailSections, user, features))
+        {
+            if (item.Factory() is not SectionContribution section || section.Build is null) continue;
+            index++;
+            var content = section.Build(parcelId);
+            var muted = item.Visibility == ModuleVisibility.Muted;
+            var reason = string.IsNullOrWhiteSpace(item.Reason) ? "Not available for this workspace." : item.Reason;
+            var host = new TableLayoutPanel
+            {
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 1,
+                Dock = DockStyle.Top,
+                Margin = new Padding(Theme.SpaceSm, Theme.SpaceXs, Theme.SpaceSm, Theme.SpaceMd),
+                BackColor = Theme.Surface,
+                Name = $"extensionParcelSection{index}",
+                Tag = ParcelDetailExtensionTag,
+                Enabled = !muted
+            };
+            host.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            host.RowCount = muted ? 2 : 1;
+            host.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            if (muted)
+            {
+                host.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+                host.Controls.Add(new Label
+                {
+                    AutoSize = true,
+                    Text = reason,
+                    ForeColor = Theme.DisabledText,
+                    Margin = new Padding(Theme.SpaceXs),
+                    UseMnemonic = false
+                }, 0, 0);
+                MuteContribution(content, reason);
+            }
+            content.Dock = DockStyle.Fill;
+            content.Margin = Padding.Empty;
+            host.Controls.Add(content, 0, muted ? 1 : 0);
+            if (muted) SetExtensionReason(host, reason);
+
+            var row = detailsLayout.RowCount;
+            detailsLayout.RowCount = row + 1;
+            detailsLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            detailsLayout.Controls.Add(host, 0, row);
+            _extensionSectionControls.Add(host);
+        }
+        detailsLayout.PerformLayout();
+    }
+
+    private void RemoveDetailExtensionSections()
+    {
+        foreach (var control in _extensionSectionControls)
+        {
+            control.Parent?.Controls.Remove(control);
+            control.Dispose();
+        }
+        _extensionSectionControls.Clear();
+        while (detailsLayout.RowStyles.Count > NativeDetailRows)
+            detailsLayout.RowStyles.RemoveAt(detailsLayout.RowStyles.Count - 1);
+        detailsLayout.RowCount = NativeDetailRows;
+    }
+
+    private void MuteContribution(Control control, string reason)
+    {
+        control.Enabled = false;
+        if (control is Panel or TableLayoutPanel or FlowLayoutPanel)
+            control.BackColor = Theme.DisabledBack;
+        SetExtensionReason(control, reason);
+    }
+
+    private void SetExtensionReason(Control control, string reason)
+    {
+        _actionToolTip.SetToolTip(control, reason);
+        if (control is Label label) label.ForeColor = Theme.DisabledText;
+        foreach (Control child in control.Controls)
+            SetExtensionReason(child, reason);
     }
 
     private void AttachLead()

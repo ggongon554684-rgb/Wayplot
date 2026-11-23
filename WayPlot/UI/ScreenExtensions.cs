@@ -87,5 +87,11 @@ public static class ScreenExtensions
         SlotKeys.PipelineFilters or
         SlotKeys.PipelineCardBadges or
         SlotKeys.DealsActions or
-        SlotKeys.DealDetailSections;
+        SlotKeys.DealDetailSections or
+        SlotKeys.PipelineTiles or
+        SlotKeys.ParcelMapToolbar or
+        SlotKeys.ParcelDetailSections or
+        SlotKeys.DealsFilters or
+        SlotKeys.CommissionsFilters or
+        SlotKeys.CommissionsTiles;
 }

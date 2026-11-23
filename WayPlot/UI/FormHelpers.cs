@@ -37,6 +37,9 @@ public static class ButtonStyle
 {
     public static void Apply(Button button, bool primary = true) => StyledButton.ApplyCore(button, primary);
 
+    /// <summary>Applies a full kind so Danger and Link keep their palette through designer paths.</summary>
+    public static void Apply(Button button, ButtonKind kind) => StyledButton.ApplyCore(button, kind);
+
     public static void ApplyAvailability(IEnumerable<ButtonAvailability> controls, ToolTip toolTip) =>
         StyledButton.ApplyAvailabilityCore(controls, toolTip);
 }

@@ -71,14 +71,16 @@ public sealed class NavSidebar : UserControl
     public NavSidebar()
     {
         Dock = DockStyle.Fill;
+        Width = LogicalToDeviceUnits(Theme.SidebarWidth);
         BackColor = Theme.Navy;
         ForeColor = Theme.SidebarText;
         Font = Theme.Nav;
         TabStop = true;
 
-        var pad = LogicalToDeviceUnits(Theme.SpaceMd);
-        _wordmark.Margin = new Padding(pad, pad, pad, 0);
-        _subtitle.Margin = new Padding(pad, 0, pad, pad);
+        var inset = LogicalToDeviceUnits(Theme.SpaceMd);
+        var textLeft = LogicalToDeviceUnits(Theme.SpaceMd + Theme.SpaceLg);
+        _wordmark.Margin = new Padding(textLeft, inset, inset, 0);
+        _subtitle.Margin = new Padding(textLeft, 0, inset, inset);
         _groups.Margin = Padding.Empty;
         _groups.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
 
@@ -136,7 +138,9 @@ public sealed class NavSidebar : UserControl
         _buttons.Clear();
         _focusIndex = -1;
 
-        var pad = LogicalToDeviceUnits(Theme.SpaceMd);
+        var inset = LogicalToDeviceUnits(Theme.SpaceMd);
+        var textPad = LogicalToDeviceUnits(Theme.SpaceLg);
+        var textLeft = LogicalToDeviceUnits(Theme.SpaceMd + Theme.SpaceLg);
         var row = 0;
 
         foreach (var group in BuildGroups(items))
@@ -148,7 +152,7 @@ public sealed class NavSidebar : UserControl
                 Font = Theme.SmallBold,
                 ForeColor = Theme.SidebarTextMuted,
                 Text = group.Section.ToString().ToUpperInvariant(),
-                Margin = new Padding(pad, pad, pad, Theme.SpaceXs),
+                Margin = new Padding(textLeft, inset, inset, Theme.SpaceXs),
                 TextAlign = ContentAlignment.MiddleLeft,
                 UseMnemonic = false
             };
@@ -166,7 +170,7 @@ public sealed class NavSidebar : UserControl
                     Font = Theme.Nav,
                     Dock = DockStyle.Fill,
                     Margin = Padding.Empty,
-                    Padding = new Padding(pad, 0, pad, 0),
+                    Padding = new Padding(textPad, 0, textPad, 0),
                     TabStop = visible,
                     Enabled = visible,
                     BackColor = Theme.Navy,
@@ -177,11 +181,13 @@ public sealed class NavSidebar : UserControl
                 button.FlatAppearance.MouseOverBackColor = Theme.SidebarActive;
                 button.FlatAppearance.MouseDownBackColor = Theme.SidebarActive;
 
+                // The cell is inset 12 px from both sidebar edges; the active pill is the
+                // StyledButton inside it (Theme.ButtonRadius 10), so it never touches an edge.
                 var cell = new Panel
                 {
                     Dock = DockStyle.Fill,
                     BackColor = Theme.Navy,
-                    Margin = Padding.Empty,
+                    Margin = new Padding(inset, 0, inset, 0),
                     Padding = Padding.Empty
                 };
                 cell.Controls.Add(button);

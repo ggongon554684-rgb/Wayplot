@@ -17,8 +17,9 @@ public enum PillTone
 }
 
 /// <summary>
-/// A small rounded status label. It takes only a string and a tone; the calling screen decides
-/// what the text means. Default height follows the design system and scales with DPI.
+/// A small rounded status label with a tinted fill, matching text colour and no outline.
+/// It takes only a string and a tone; the calling screen decides what the text means.
+/// Default height follows the design system and scales with DPI.
 /// </summary>
 public sealed class StatusPill : Control
 {
@@ -26,7 +27,7 @@ public sealed class StatusPill : Control
 
     private string _text = string.Empty;
     private PillTone _tone = PillTone.Neutral;
-    private Color? _statusColour;
+    private PillStyle? _statusStyle;
 
     public StatusPill()
     {
@@ -49,7 +50,7 @@ public sealed class StatusPill : Control
         {
             var next = value ?? string.Empty;
             if (_text == next) return;
-            _statusColour = null;
+            _statusStyle = null;
             _text = next;
             FitToText();
             Invalidate();
@@ -63,7 +64,7 @@ public sealed class StatusPill : Control
         set
         {
             if (_tone == value) return;
-            _statusColour = null;
+            _statusStyle = null;
             _tone = value;
             Invalidate();
         }
@@ -71,7 +72,7 @@ public sealed class StatusPill : Control
 
     /// <summary>
     /// Sets the pill from a stage's runtime name. A name with no mapping falls back to Neutral,
-    /// which uses the muted text colour.
+    /// which uses the neutral pill pair.
     /// </summary>
     public void SetStage(string? stageName)
     {
@@ -88,18 +89,18 @@ public sealed class StatusPill : Control
     }
 
     /// <summary>
-    /// Renders a status by resolving its colour from StatusStyleRegistry. Unknown values keep
-    /// their text and use the muted fallback colour.
+    /// Renders a status by resolving its tint/text pair from StatusStyleRegistry. Unknown values
+    /// keep their text and use the neutral pair.
     /// </summary>
     public void SetStatus(string category, string value) => SetStatus(category, value, value);
 
     /// <summary>
     /// Same colour lookup, but lets the caller keep a longer display string such as
-    /// "Stage: 3" while the colour still comes from the plain status value.
+    /// "Stage: 3" while the pair still comes from the plain status value.
     /// </summary>
     public void SetStatus(string category, string value, string? displayText)
     {
-        _statusColour = StatusStyleRegistry.Resolve(category, value);
+        _statusStyle = StatusStyleRegistry.Resolve(category, value);
         var next = displayText ?? value ?? string.Empty;
         if (_text != next)
         {
@@ -117,19 +118,18 @@ public sealed class StatusPill : Control
 
     protected override void OnPaint(PaintEventArgs e)
     {
-        base.OnPaint(e);
-        PaintPill(
-            e.Graphics,
-            ClientRectangle,
-            _text,
-            Font,
-            Enabled ? _statusColour ?? ToneColour(_tone) : Theme.DisabledText,
-            Enabled,
-            Surface());
+        // P1.6: pills are tinted rounded labels with no outline. Skip the base Button paint so
+        // its flat border cannot show through the tinted fill.
+        var style = Enabled
+            ? _statusStyle ?? ToneStyle(_tone)
+            : new PillStyle(Theme.DisabledBack, Theme.DisabledText);
+        PaintPill(e.Graphics, ClientRectangle, _text, Font, style);
     }
 
     /// <summary>Draws a stage pill into an owner-drawn list cell using the same shared palette and
-    /// rounded path as the StatusPill control. Unknown stage names use the muted fallback.</summary>
+    /// rounded path as the StatusPill control. Unknown stage names use the neutral pair.
+    /// The legacy backColor argument is kept for source compatibility; P1.6 pills always use
+    /// the resolved pair's fill.</summary>
     public static void DrawStagePill(
         System.Drawing.Graphics graphics,
         Rectangle bounds,
@@ -142,9 +142,7 @@ public sealed class StatusPill : Control
             bounds,
             text ?? string.Empty,
             font,
-            StatusStyleRegistry.Resolve("PipelineStage", text ?? string.Empty),
-            enabled: true,
-            backColor == Color.Empty ? Theme.Surface : backColor);
+            StatusStyleRegistry.Resolve("PipelineStage", text ?? string.Empty));
     }
 
     private static void PaintPill(
@@ -152,9 +150,7 @@ public sealed class StatusPill : Control
         Rectangle bounds,
         string text,
         Font font,
-        Color colour,
-        bool enabled,
-        Color backColor)
+        PillStyle style)
     {
         if (bounds.Width <= 0 || bounds.Height <= 0 || graphics is null) return;
 
@@ -162,12 +158,10 @@ public sealed class StatusPill : Control
         using var path = Theme.RoundedPath(
             new Rectangle(bounds.Left, bounds.Top, bounds.Width - 1, bounds.Height - 1),
             bounds.Height / 2);
-        using var brush = new SolidBrush(Mix(colour, enabled ? backColor : Theme.DisabledBack, 0.9f));
-        using var pen = new Pen(enabled ? colour : Theme.Border);
+        using var brush = new SolidBrush(style.Back);
         graphics.FillPath(brush, path);
-        graphics.DrawPath(pen, path);
 
-        TextRenderer.DrawText(graphics, text, font, bounds, colour,
+        TextRenderer.DrawText(graphics, text, font, bounds, style.Text,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
             TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis |
             TextFormatFlags.NoPrefix);
@@ -178,32 +172,23 @@ public sealed class StatusPill : Control
         var flags = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix;
         var size = TextRenderer.MeasureText(_text, Font, new Size(int.MaxValue, int.MaxValue), flags);
         var pad = LogicalToDeviceUnits(Theme.SpaceSm);
+        var height = LogicalToDeviceUnits(PillHeight);
+        // Force the exact 22 logical px height through the setter (AutoSize can otherwise grow it).
+        Height = height;
         Width = Math.Max(size.Width + pad * 2, LogicalToDeviceUnits(32));
-        Height = LogicalToDeviceUnits(PillHeight);
+        Height = height;
     }
 
-    private static Color ToneColour(PillTone tone) => tone switch
+    private static PillStyle ToneStyle(PillTone tone) => tone switch
     {
-        PillTone.Primary => Theme.Primary,
-        PillTone.Success => Theme.Success,
-        PillTone.Warning => Theme.Warning,
-        PillTone.Danger => Theme.Danger,
-        PillTone.Info => Theme.Info,
-        PillTone.Viewing => Theme.Viewing,
-        _ => Theme.TextMuted
+        PillTone.Primary => new PillStyle(Theme.PillNavyBack, Theme.PillNavyText),
+        PillTone.Success => new PillStyle(Theme.PillGreenBack, Theme.PillGreenText),
+        PillTone.Warning => new PillStyle(Theme.PillAmberBack, Theme.PillAmberText),
+        PillTone.Danger => new PillStyle(Theme.PillRedBack, Theme.PillRedText),
+        PillTone.Info => new PillStyle(Theme.PillBlueBack, Theme.PillBlueText),
+        PillTone.Viewing => new PillStyle(Theme.PillPurpleBack, Theme.PillPurpleText),
+        _ => new PillStyle(Theme.PillNeutralBack, Theme.PillNeutralText)
     };
-
-    private Color Surface() => Parent?.BackColor == Color.Transparent ? Theme.Surface : Parent?.BackColor ?? Theme.Surface;
-
-    private static Color Mix(Color colour, Color towards, float towardsWeight)
-    {
-        var w = Math.Clamp(towardsWeight, 0f, 1f);
-        var inverse = 1f - w;
-        return Color.FromArgb(
-            (int)Math.Round(colour.R * inverse + towards.R * w),
-            (int)Math.Round(colour.G * inverse + towards.G * w),
-            (int)Math.Round(colour.B * inverse + towards.B * w));
-    }
 
     private static string? Normalise(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim().ToLowerInvariant();

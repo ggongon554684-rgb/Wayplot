@@ -44,13 +44,17 @@ public sealed class PipelineSummaryTests
     [Fact]
     public void Known_stage_name_maps_to_its_pipeline_stage_colour()
     {
-        Assert.Equal(Theme.Viewing, StatusStyleRegistry.Resolve("PipelineStage", "Viewing"));
+        var style = StatusStyleRegistry.Resolve("PipelineStage", "Viewing");
+        Assert.Equal(Theme.PillPurpleBack, style.Back);
+        Assert.Equal(Theme.PillPurpleText, style.Text);
     }
 
     [Fact]
     public void Unknown_stage_name_falls_back_to_muted_text()
     {
-        Assert.Equal(Theme.TextMuted, StatusStyleRegistry.Resolve("PipelineStage", "Unmapped stage"));
+        var style = StatusStyleRegistry.Resolve("PipelineStage", "Unmapped stage");
+        Assert.Equal(Theme.PillNeutralBack, style.Back);
+        Assert.Equal(Theme.PillNeutralText, style.Text);
     }
 
     [Fact]
@@ -149,14 +153,14 @@ public sealed class PipelineSummaryTests
     }
 
     [Theory]
-    [InlineData(3, 1000, 180, 8, true)]
-    [InlineData(3, 700, 180, 8, false)]
-    [InlineData(12, 1920, 180, 8, false)]
-    public void Per_stage_tiles_need_room_for_total_open_and_every_stage(
-        int stageCount, int width, int tileWidth, int gap, bool expected)
+    [InlineData(1000, 174, 8, true)]
+    [InlineData(700, 174, 8, false)]
+    [InlineData(1920, 174, 8, true)]
+    public void Four_tiles_share_one_row_only_when_they_fit(
+        int width, int tileWidth, int gap, bool expected)
     {
         Assert.Equal(expected,
-            PipelineSummaryPresentation.UsePerStageTiles(stageCount, width, tileWidth, gap));
+            PipelineSummaryPresentation.UseSingleTileRow(width, tileWidth, gap));
     }
 
     private static PipelineColumnDto Column(LeadStage stage, string name, params LeadCardDto[] cards) =>

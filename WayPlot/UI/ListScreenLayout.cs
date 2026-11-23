@@ -3,10 +3,10 @@ using System.ComponentModel;
 namespace WayPlot.UI;
 
 /// <summary>
-/// Generic list-screen shell: one filter card, debounced search, filter and action slots, then a
+/// Generic list-screen shell: one filter row, debounced search, filter and action slots, then a
 /// card with a styled grid inside a StateOverlay. The page title belongs to the top bar; this
-/// control only renders a muted subtitle. All inputs are layout panels, strings and events; no
-/// domain type is referenced.
+/// control only renders a muted row-count caption on the top line of the list card. All inputs
+/// are layout panels, strings and events; no domain type is referenced.
 /// </summary>
 public sealed class ListScreenLayout : UserControl
 {
@@ -23,24 +23,65 @@ public sealed class ListScreenLayout : UserControl
     private readonly Card _filterCard = new()
     {
         Dock = DockStyle.Fill,
-        Title = "Filters",
+        Title = string.Empty,
         Name = "listFilterCard"
     };
-    private readonly TableLayoutPanel _filterBody = new()
+    private readonly FlowLayoutPanel _filterRow = new()
     {
         Dock = DockStyle.Top,
-        ColumnCount = 2,
-        RowCount = 2,
-        Name = "listFilterBody",
+        AutoSize = true,
+        AutoSizeMode = AutoSizeMode.GrowAndShrink,
+        FlowDirection = FlowDirection.LeftToRight,
+        WrapContents = true,
+        Margin = Padding.Empty,
+        Name = "listFilterRow",
         BackColor = Theme.Surface
     };
-    private readonly TableLayoutPanel _searchRow = new()
+    private readonly TextBox _search = new()
     {
-        Dock = DockStyle.Top,
-        ColumnCount = 2,
-        RowCount = 1,
-        Name = "listSearchRow",
+        Font = Theme.Body,
+        ForeColor = Theme.TextMuted,
+        Text = HintText,
+        Dock = DockStyle.None,
+        Margin = Padding.Empty,
+        Name = "listSearch"
+    };
+    private readonly FlowLayoutPanel _filters = new()
+    {
+        AutoSize = true,
+        AutoSizeMode = AutoSizeMode.GrowAndShrink,
+        FlowDirection = FlowDirection.LeftToRight,
+        WrapContents = true,
+        Margin = Padding.Empty,
+        Name = "listFilters",
         BackColor = Theme.Surface
+    };
+    private readonly Panel _filterSpacer = new()
+    {
+        Width = 0,
+        Height = 1,
+        Margin = Padding.Empty,
+        Name = "listFilterSpacer",
+        BackColor = Theme.Surface
+    };
+    private readonly FlowLayoutPanel _actions = new()
+    {
+        AutoSize = true,
+        AutoSizeMode = AutoSizeMode.GrowAndShrink,
+        FlowDirection = FlowDirection.LeftToRight,
+        WrapContents = false,
+        Margin = Padding.Empty,
+        Name = "listActions",
+        BackColor = Theme.Surface
+    };
+    private readonly TableLayoutPanel _listBody = new()
+    {
+        Dock = DockStyle.Fill,
+        ColumnCount = 1,
+        RowCount = 2,
+        Margin = Padding.Empty,
+        BackColor = Theme.Surface,
+        Name = "listBody"
     };
     private readonly Label _subtitle = new()
     {
@@ -52,35 +93,7 @@ public sealed class ListScreenLayout : UserControl
         UseMnemonic = false,
         Name = "listSubtitle"
     };
-    private readonly TextBox _search = new()
-    {
-        Font = Theme.Body,
-        ForeColor = Theme.TextMuted,
-        Text = HintText,
-        Dock = DockStyle.Fill,
-        Name = "listSearch"
-    };
     private readonly System.Windows.Forms.Timer _debounce = new() { Interval = 250 };
-    private readonly FlowLayoutPanel _filters = new()
-    {
-        Dock = DockStyle.Top,
-        FlowDirection = FlowDirection.LeftToRight,
-        WrapContents = true,
-        AutoSize = true,
-        AutoSizeMode = AutoSizeMode.GrowAndShrink,
-        Name = "listFilters",
-        BackColor = Theme.Surface
-    };
-    private readonly FlowLayoutPanel _actions = new()
-    {
-        Dock = DockStyle.Right,
-        FlowDirection = FlowDirection.LeftToRight,
-        WrapContents = true,
-        AutoSize = true,
-        AutoSizeMode = AutoSizeMode.GrowAndShrink,
-        Name = "listActions",
-        BackColor = Theme.Surface
-    };
     private readonly Card _card = new();
     private readonly StateOverlay _overlay = new();
     private readonly DataGridView _grid = new()
@@ -91,7 +104,7 @@ public sealed class ListScreenLayout : UserControl
     };
 
     private bool _suppressSearchChanged;
-    private bool _sizingFilterCard;
+    private bool _sizingFilterSpacer;
     private string? _emptyActionText;
     private Action? _emptyAction;
 
@@ -105,39 +118,46 @@ public sealed class ListScreenLayout : UserControl
         _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _root.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
+        // The card measures its single AutoSize row; no device-pixel height is copied into it.
         _filterCard.AutoSize = true;
         _filterCard.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        // A docked, non-AutoSize Panel keeps its first measured height even after the row is
+        // rewritten to one line, which inflated the card to the old three-row height. Copy the
+        // row's device-pixel height into the device-pixel Content height (both are the same unit,
+        // so there is no DPI double scaling); the Card's padding is added by its AutoSize.
         _filterCard.Content.Dock = DockStyle.Top;
+        _filterRow.Controls.Add(_search);
+        _filterRow.Controls.Add(_filters);
+        _filterRow.Controls.Add(_filterSpacer);
+        _filterRow.Controls.Add(_actions);
+        _filterCard.Content.Controls.Add(_filterRow);
+        _filterRow.Layout += (_, _) =>
+        {
+            SyncFilterSpacer();
+            SyncFilterCardHeight();
+        };
+        _filterRow.SizeChanged += (_, _) => SyncFilterCardHeight();
+        _filterCard.Layout += (_, _) => SyncFilterCardHeight();
 
-        _filterBody.AutoSize = true;
-        _filterBody.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-        _filterBody.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        _filterBody.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        _filterBody.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        _filterBody.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        _filterBody.Controls.Add(_subtitle, 0, 0);
-        _filterBody.Controls.Add(_actions, 1, 0);
-        _filterBody.Controls.Add(_searchRow, 0, 1);
-        _filterCard.Content.Controls.Add(_filterBody);
-        _filterBody.Layout += (_, _) => SyncFilterCardContentHeight();
-
-        _searchRow.AutoSize = true;
-        _searchRow.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-        _searchRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, LogicalToDeviceUnits(180)));
-        _searchRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        _searchRow.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        _searchRow.Controls.Add(_search, 0, 0);
-        _searchRow.Controls.Add(_filters, 1, 0);
         _search.MinimumSize = new Size(LogicalToDeviceUnits(160), LogicalToDeviceUnits(Theme.ControlHeight));
+        _search.Width = LogicalToDeviceUnits(180);
 
+        // The row-count caption is the first line of the LIST card, never part of the filter card.
+        _listBody.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        _listBody.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _listBody.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+        _listBody.Controls.Add(_subtitle, 0, 0);
+        _listBody.Controls.Add(_grid, 0, 1);
         Theme.StyleGrid(_grid);
-        _card.Content.Controls.Add(_grid);
+        _subtitle.TextChanged += (_, _) => _subtitle.Visible = !string.IsNullOrWhiteSpace(_subtitle.Text);
+        _card.Content.Controls.Add(_listBody);
         _overlay.ContentControl = _card;
 
         _overlay.Dock = DockStyle.Fill;   // fill the content cell (M0 root cause).
         _root.Controls.Add(_filterCard, 0, 0);
         _root.Controls.Add(_overlay, 0, 1);
         Controls.Add(_root);
+        _root.Layout += (_, _) => SyncFilterCardHeight();
 
         _search.Enter += (_, _) =>
         {
@@ -170,27 +190,65 @@ public sealed class ListScreenLayout : UserControl
     }
 
     /// <summary>
-    /// Lets the filter rows wrap without clipping: the card content follows the measured height
-    /// of the wrapping filter body while the list card keeps the remaining percent row.
+    /// The removed SyncFilterCardContentHeight copied a device-pixel body Height into the
+    /// DPI-autoscaled card Content (which takes logical units), doubling the scale at 125% and
+    /// inflating the card. AutoSize/Dock now measure the one row once. This spacer only holds
+    /// the actions on the right; zero width lets the row wrap when it genuinely cannot fit.
     /// </summary>
+    private void SyncFilterSpacer()
+    {
+        if (_sizingFilterSpacer || _filterRow.Width <= 0) return;
+
+        _sizingFilterSpacer = true;
+        try
+        {
+            var used = 0;
+            foreach (Control child in _filterRow.Controls)
+            {
+                if (ReferenceEquals(child, _filterSpacer)) continue;
+                used += child.Width + child.Margin.Horizontal;
+            }
+
+            var available = _filterRow.ClientSize.Width - _filterRow.Padding.Horizontal;
+            var width = Math.Max(0, available - used);
+            if (_filterSpacer.Width != width)
+                _filterSpacer.Width = width;
+        }
+        finally
+        {
+            _sizingFilterSpacer = false;
+        }
+    }
+
+    private bool _sizingFilterCard;
+
     protected override void OnLayout(LayoutEventArgs e)
     {
         base.OnLayout(e);
-        SyncFilterCardContentHeight();
+        // The row can re-wrap after its own Layout events have run (for example when the detail
+        // pane opens and the list narrows), so take the final measurement here as well.
+        SyncFilterCardHeight();
     }
 
-    private void SyncFilterCardContentHeight()
+    private void SyncFilterCardHeight()
     {
-        if (_sizingFilterCard) return;
-
-        var bodyHeight = _filterBody.Height;
-        if (_filterCard.Content.Height == bodyHeight) return;
-
+        if (_sizingFilterCard || _sizingFilterSpacer || _filterRow.Height <= 0) return;
         _sizingFilterCard = true;
         try
         {
-            _filterCard.Content.Height = bodyHeight;
-            _filterCard.PerformLayout();
+            var cardHeight = _filterRow.Height + _filterCard.Padding.Vertical;
+            if (_filterCard.Height != cardHeight)
+                _filterCard.Height = cardHeight;
+            if (_filterCard.Content.Height != _filterRow.Height)
+                _filterCard.Content.Height = _filterRow.Height;
+            // The root row is the authority for a TableLayoutPanel child's height. Keep it in
+            // step with the wrapped row instead of relying on the card's cached preferred size.
+            _root.RowStyles[0].SizeType = SizeType.Absolute;
+            if (Math.Abs(_root.RowStyles[0].Height - cardHeight) > 0.5f)
+            {
+                _root.RowStyles[0].Height = cardHeight;
+                _root.PerformLayout();
+            }
         }
         finally
         {
@@ -201,7 +259,7 @@ public sealed class ListScreenLayout : UserControl
     /// <summary>Raised about 250 ms after the user stops typing.</summary>
     public event EventHandler? SearchChanged;
 
-    /// <summary>The muted one-line caption under the filter card heading.</summary>
+    /// <summary>The muted row-count caption shown on the top line of the list card.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Visible)]
     public string Subtitle
     {
@@ -209,7 +267,7 @@ public sealed class ListScreenLayout : UserControl
         set => _subtitle.Text = value ?? string.Empty;
     }
 
-    /// <summary>The live subtitle label, used by the host screen for status text.</summary>
+    /// <summary>The live caption label, used by the host screen for status text.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Label SubtitleLabel => _subtitle;
 
@@ -227,13 +285,13 @@ public sealed class ListScreenLayout : UserControl
         }
     }
 
-    /// <summary>Slot for filter controls.</summary>
+    /// <summary>Slot for filter controls, alongside the search box and the actions.</summary>
     public FlowLayoutPanel FiltersPanel => _filters;
 
-    /// <summary>Right-aligned slot for action buttons.</summary>
+    /// <summary>Right-aligned slot for action buttons on the same filter row.</summary>
     public FlowLayoutPanel ActionsPanel => _actions;
 
-    /// <summary>The styled grid hosted by the card.</summary>
+    /// <summary>The styled grid hosted by the list card.</summary>
     public DataGridView Grid => _grid;
 
     /// <summary>Current overlay state, used by screens to avoid overwriting an Error.</summary>

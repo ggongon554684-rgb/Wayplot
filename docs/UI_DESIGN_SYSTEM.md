@@ -83,14 +83,24 @@ All controls above take strings, colours, delegates or controls. None references
 entity; domain mapping belongs in screens and presenters.
 
 M1 additions: `AvatarBadge` (circle with initials from a string; colour from a stable hash into
-five navy tints; `PersonName` + `BadgeSize` Small/Medium/Large) and `BentoGrid` (cards in 1/2/3
-equal columns by available width — 1 below 900, 2 below 1400, else 3 — AutoSize rows, no own
-scroll). M4 added optional `MinimumCardWidth` and `MaximumColumns` for compact tile rows; the
-default 1/2/3 breakpoint behaviour is unchanged when they are unset. `StyledButton` now has a
+five navy tints; `PersonName` + `BadgeSize` Small/Medium/Large) and `BentoGrid` (AutoSize rows,
+no own scroll). P1 changed the `BentoGrid` rule to
+`columns = max(1, min(4, floor((availableWidth + gap) / (320 + gap))))` with a 320 logical px
+minimum card width; summary tiles no longer use it — they use a `TableLayoutPanel` with equal
+percent columns, one row at >= 720 logical px and 2x2 below. `StyledButton` has a
 `Kind` (Primary/Secondary/Danger/Link) with rounded corners
-(radius `ButtonRadius`) and a Danger outline; `Primary` remains as a backward-compatible alias.
-`StatusPill` is 22 px tall with the `Small` font. `Theme.StyleGrid` uses `SurfaceAlt` for the
-header and a white (non-alternating) body.
+(radius `ButtonRadius`) and a Danger outline on every creation path; `Primary` remains as a
+backward-compatible alias. `StatusPill` is 22 logical px tall with the `Small` font, no outline,
+and its fill/text pair comes from `StatusStyleRegistry` (P1.6 tokens in `Theme`).
+`Theme.StyleGrid` uses `SurfaceAlt` for the header, a white (non-alternating) body,
+`BorderStyle.None`, `ColumnHeadersBorderStyle.None` and `CellBorderStyle.SingleHorizontal`, so
+there are no vertical header separators or outer border.
+
+P1 additions: `Theme.Canvas` aliases `Theme.Background` (`#F3F5FA`); every page scroll host and
+layout panel uses Canvas or transparent, so only cards are white. Contacts grid columns are
+presentation-only responsive: while the detail pane is open and the list is narrower than 760
+logical px, `Parcels` is hidden first, then `Email`; both are restored when the list is wider or
+the detail pane closes. The values stay available in the detail pane.
 
 M0 fix (carried into M1): `StateOverlay` defaults to `Dock = DockStyle.Fill`, and
 `ListScreenLayout` docks its overlay before adding it to the cell — the blank-contacts root

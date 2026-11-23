@@ -4,16 +4,17 @@ namespace WayPlot.UI;
 
 /// <summary>
 /// A card with a heading and a two-column key/value grid. Long values wrap; the key column
-/// keeps about 35% of the width. No domain type is referenced.
+/// keeps exactly 35% of the width. No domain type is referenced.
 /// </summary>
 public sealed class DetailSection : Card
 {
     private readonly TableLayoutPanel _rows = new()
     {
-        Dock = DockStyle.Fill,
         AutoSize = true,
+        AutoSizeMode = AutoSizeMode.GrowAndShrink,
         ColumnCount = 2,
         RowCount = 0,
+        Dock = DockStyle.Top,
         BackColor = Theme.Surface
     };
 
@@ -21,6 +22,16 @@ public sealed class DetailSection : Card
     {
         _rows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 35F));
         _rows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 65F));
+
+        // The rows must contribute their height to the card. A Fill-docked content panel does
+        // not, which is why the card used to keep a large empty area under its last row.
+        Content.Dock = DockStyle.Top;
+        Content.AutoSize = true;
+        Content.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        Content.Margin = Padding.Empty;
+        _rows.Margin = Padding.Empty;
+        AutoSize = true;
+        AutoSizeMode = AutoSizeMode.GrowAndShrink;
         Content.Controls.Add(_rows);
     }
 
@@ -46,13 +57,16 @@ public sealed class DetailSection : Card
     }
 
     /// <summary>Adds any control as the value; it is docked Fill in the value column.</summary>
-    public void AddRow(string label, Control value)
+    public void AddRow(string label, Control value) => AddRow(label, value, Theme.Body);
+
+    /// <summary>Adds a value with a custom key font (for example a semibold parcel label).</summary>
+    public void AddRow(string label, Control value, Font keyFont)
     {
         ArgumentNullException.ThrowIfNull(value);
         var key = new Label
         {
             AutoSize = true,
-            Font = Theme.Body,
+            Font = keyFont ?? Theme.Body,
             ForeColor = Theme.TextMuted,
             MaximumSize = new Size(LogicalToDeviceUnits(160), 0),
             Text = label ?? string.Empty
@@ -66,12 +80,12 @@ public sealed class DetailSection : Card
         SizeToRows();
     }
 
-    /// <summary>Keeps the docked rows inside their preferred height as values wrap.</summary>
+    /// <summary>Lets the AutoSize chain measure the new rows so the card ends at the last row.</summary>
     private void SizeToRows()
     {
         _rows.PerformLayout();
-        var preferred = _rows.GetPreferredSize(new Size(Math.Max(0, Content.ClientSize.Width), 0));
-        Content.MinimumSize = new Size(0, preferred.Height);
+        Content.PerformLayout();
+        PerformLayout();
     }
 
     /// <summary>Removes all rows. Removed value controls are disposed.</summary>

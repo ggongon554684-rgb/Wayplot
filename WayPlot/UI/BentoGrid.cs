@@ -1,18 +1,15 @@
-using System.ComponentModel;
-
 namespace WayPlot.UI;
 
 /// <summary>
-/// A bento card grid: N equal columns chosen from the available width (1 below 900 logical px,
-/// 2 below 1400, otherwise 3), cards keeping a minimum width, AutoSize rows, and no scrolling of
-/// its own — the page it is placed on scrolls. Cards are laid out left-to-right, top-to-bottom.
+/// A bento card grid: equal columns chosen from the available width
+/// (max(1, min(4, floor((width + gap) / (320 + gap))))), 320 logical px minimum card width,
+/// AutoSize rows, and no scrolling of its own — the page it is placed on scrolls. Cards are laid
+/// out left-to-right, top-to-bottom.
 /// </summary>
 public sealed class BentoGrid : TableLayoutPanel
 {
     private readonly List<Control> _cards = [];
     private int _columns = 3;
-    private int? _minimumCardWidth;
-    private int? _maximumColumns;
 
     public BentoGrid()
     {
@@ -48,34 +45,6 @@ public sealed class BentoGrid : TableLayoutPanel
 
     public IReadOnlyList<Control> Cards => _cards;
 
-    /// <summary>
-    /// Optional width-first rule. When set, columns are chosen from the available width and card
-    /// count instead of the default fixed breakpoints. Used by slim tile rows.
-    /// </summary>
-    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    public int? MinimumCardWidth
-    {
-        get => _minimumCardWidth;
-        set
-        {
-            if (_minimumCardWidth == value) return;
-            _minimumCardWidth = value;
-            Rebuild();
-        }
-    }
-
-    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    public int? MaximumColumns
-    {
-        get => _maximumColumns;
-        set
-        {
-            if (_maximumColumns == value) return;
-            _maximumColumns = value;
-            Rebuild();
-        }
-    }
-
     protected override void OnResize(EventArgs e)
     {
         base.OnResize(e);
@@ -87,19 +56,16 @@ public sealed class BentoGrid : TableLayoutPanel
         }
     }
 
+    /// <summary>
+    /// Width is in device pixels; 320 and the gap stay logical so the 125% case still yields
+    /// three columns at about 1246 logical px of content width.
+    /// </summary>
     private int ColumnsFor(int width)
     {
-        var max = Math.Max(1, _maximumColumns ?? int.MaxValue);
-        var count = Math.Max(1, _cards.Count);
-        if (_minimumCardWidth is { } minimum && minimum > 0)
-        {
-            var byWidth = Math.Max(1, width / Math.Max(1, LogicalToDeviceUnits(minimum)));
-            return Math.Clamp(Math.Min(byWidth, count), 1, max);
-        }
-        var preferred = width < LogicalToDeviceUnits(900)
-            ? 1
-            : width < LogicalToDeviceUnits(1400) ? 2 : 3;
-        return Math.Clamp(Math.Min(preferred, count), 1, max);
+        var gap = LogicalToDeviceUnits(Theme.SpaceSm);
+        var minimum = LogicalToDeviceUnits(320);
+        var byWidth = (width + gap) / (minimum + gap);
+        return Math.Clamp(byWidth, 1, 4);
     }
 
     private void Rebuild()

@@ -51,7 +51,7 @@ public sealed class ParcelMapTests
     public void Parcel_status_maps_to_the_registered_text(ParcelStatus status, string expected)
     {
         Assert.Equal(expected, ParcelMapPresentation.StatusText(status));
-        Assert.Equal(StatusStyleRegistry.Resolve("ParcelStatus", expected), ParcelMapPresentation.StatusColor(status));
+        Assert.Equal(StatusStyleRegistry.ResolveTextColor("ParcelStatus", expected), ParcelMapPresentation.StatusColor(status));
     }
 
     [Fact]

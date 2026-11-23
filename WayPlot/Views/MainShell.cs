@@ -34,7 +34,7 @@ public partial class MainShell : Form
         ForeColor = Theme.TextPrimary,
         TextAlign = ContentAlignment.MiddleLeft
     };
-    private readonly OrderedSlotPanel _topBarRight = new(FlowDirection.RightToLeft);
+    private readonly OrderedSlotPanel _topBarRight = new(FlowDirection.LeftToRight);
     private readonly Label _readOnly = new()
     {
         Dock = DockStyle.Fill,
@@ -87,29 +87,49 @@ public partial class MainShell : Form
         var items = _presenter.BuildShellItems();
         _sidebar.SetItems(items, items.FirstOrDefault(item => item.State == ModuleVisibility.Visible)?.Key);
 
-        AddTopBarItem(new Label
+        var barHeight = LogicalToDeviceUnits(Theme.ControlHeight);
+
+        var avatar = new AvatarBadge
         {
-            AutoSize = true,
+            PersonName = _presenter.DisplayName,
+            BadgeSize = AvatarSize.Small
+        };
+        avatar.Margin = new Padding(0, (barHeight - avatar.Height) / 2, LogicalToDeviceUnits(Theme.SpaceSm), 0);
+        AddTopBarItem(avatar, 0);
+
+        var displayName = new Label
+        {
+            AutoSize = false,
+            Height = barHeight - LogicalToDeviceUnits(Theme.SpaceXs),
             Font = Theme.BodyBold,
             ForeColor = Theme.TextPrimary,
             Text = _presenter.DisplayName,
-            Margin = new Padding(Theme.SpaceSm, 0, Theme.SpaceMd, 0)
-        }, 10);
-        AddTopBarItem(new StatusPill
-        {
-            Text = _presenter.RoleName,
-            Tone = PillTone.Neutral
-        }, 20);
+            TextAlign = ContentAlignment.MiddleLeft
+        };
+        displayName.Margin = new Padding(
+            LogicalToDeviceUnits(Theme.SpaceSm),
+            (barHeight - displayName.Height) / 2,
+            LogicalToDeviceUnits(Theme.SpaceMd), 0);
+        AddTopBarItem(displayName, 10);
+
+        var role = new StatusPill { Text = _presenter.RoleName, Tone = PillTone.Neutral };
+        role.Margin = new Padding(
+            LogicalToDeviceUnits(Theme.SpaceXs),
+            (barHeight - role.Height) / 2,
+            LogicalToDeviceUnits(Theme.SpaceXs), 0);
+        AddTopBarItem(role, 20);
 
         var signOut = new LinkLabel
         {
-            AutoSize = true,
+            AutoSize = false,
+            Height = barHeight - LogicalToDeviceUnits(Theme.SpaceXs),
             Font = Theme.Body,
             ForeColor = Theme.Primary,
             LinkColor = Theme.Primary,
             Text = "Sign out",
-            Margin = new Padding(Theme.SpaceMd, 0, 0, 0)
+            TextAlign = ContentAlignment.MiddleLeft
         };
+        signOut.Margin = new Padding(LogicalToDeviceUnits(Theme.SpaceMd), (barHeight - signOut.Height) / 2, 0, 0);
         signOut.LinkClicked += (_, _) => SignOut();
         AddTopBarItem(signOut, 30);
 
@@ -161,6 +181,7 @@ public partial class MainShell : Form
     private void BuildLayout()
     {
         var pad = LogicalToDeviceUnits(Theme.SpaceMd);
+        var barPad = LogicalToDeviceUnits((Theme.TopBarHeight - Theme.ControlHeight) / 2);
 
         _root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, LogicalToDeviceUnits(Theme.SidebarWidth)));
         _root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
@@ -169,21 +190,34 @@ public partial class MainShell : Form
         _root.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
         _root.RowStyles.Add(new RowStyle(SizeType.Absolute, LogicalToDeviceUnits(Theme.StatusStripHeight)));
 
+        _screenTitle.UseMnemonic = false;
+        _screenTitle.Margin = new Padding(pad, 0, pad, 0);
+        _topBarRight.Dock = DockStyle.Fill;
+        _topBarRight.Margin = new Padding(0, 0, pad, 0);
+        _topBarRight.Padding = new Padding(0, barPad, 0, barPad);
+
+        // Two rows: the bar itself and a 1 px divider that spans BOTH columns, so the
+        // border reaches the right edge even with the cluster in the AutoSize column.
         _topBar.ColumnCount = 2;
-        _topBar.RowCount = 1;
+        _topBar.RowCount = 2;
         _topBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
         _topBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         _topBar.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-        _screenTitle.Margin = new Padding(pad, 0, pad, 0);
-        _topBarRight.Margin = new Padding(0, 0, pad, 0);
+        _topBar.RowStyles.Add(new RowStyle(SizeType.Absolute, LogicalToDeviceUnits(1)));
         _topBar.Controls.Add(_screenTitle, 0, 0);
         _topBar.Controls.Add(_topBarRight, 1, 0);
-        _topBar.Controls.Add(new Panel
+        var divider = new Panel
         {
-            Dock = DockStyle.Bottom,
-            Height = LogicalToDeviceUnits(1),
-            BackColor = Theme.Border
-        });
+            Dock = DockStyle.Fill,
+            BackColor = Theme.Border,
+            Margin = Padding.Empty,
+            Padding = Padding.Empty
+        };
+        _topBar.Controls.Add(divider, 0, 1);
+        // The span must be applied while the control is in the TableLayoutPanel and the panel
+        // must re-measure afterwards; otherwise the divider stops at the title column.
+        _topBar.SetColumnSpan(divider, 2);
+        _topBar.PerformLayout();
 
         _content.Padding = new Padding(pad);
         _overlay.ContentControl = _content;
@@ -198,14 +232,19 @@ public partial class MainShell : Form
         _statusBar.Controls.Add(_statusLeft, 0, 0);
         _statusBar.Controls.Add(_statusRight, 1, 0);
 
-        _root.SetColumnSpan(_topBar, 2);
-        _root.SetColumnSpan(_readOnly, 2);
-        _root.SetColumnSpan(_statusBar, 2);
-        _root.Controls.Add(_topBar, 0, 0);
-        _root.Controls.Add(_readOnly, 0, 1);
-        _root.Controls.Add(_sidebar, 0, 2);
+        // One canonical accepted M2 layout: the navy sidebar spans all four rows in
+        // column 0; every other shell region lives in column 1, rows 0..3.
+        _root.SetRowSpan(_sidebar, 4);
+        _root.SetCellPosition(_sidebar, new TableLayoutPanelCellPosition(0, 0));
+        _root.SetCellPosition(_topBar, new TableLayoutPanelCellPosition(1, 0));
+        _root.SetCellPosition(_readOnly, new TableLayoutPanelCellPosition(1, 1));
+        _root.SetCellPosition(_overlay, new TableLayoutPanelCellPosition(1, 2));
+        _root.SetCellPosition(_statusBar, new TableLayoutPanelCellPosition(1, 3));
+        _root.Controls.Add(_topBar, 1, 0);
+        _root.Controls.Add(_readOnly, 1, 1);
+        _root.Controls.Add(_sidebar, 0, 0);
         _root.Controls.Add(_overlay, 1, 2);
-        _root.Controls.Add(_statusBar, 0, 3);
+        _root.Controls.Add(_statusBar, 1, 3);
         Controls.Add(_root);
     }
 

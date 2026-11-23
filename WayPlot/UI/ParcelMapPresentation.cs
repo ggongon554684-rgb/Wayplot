@@ -105,7 +105,7 @@ public static class ParcelMapPresentation
     };
 
     public static System.Drawing.Color StatusColor(ParcelStatus status) =>
-        StatusStyleRegistry.Resolve("ParcelStatus", StatusText(status));
+        StatusStyleRegistry.ResolveTextColor("ParcelStatus", StatusText(status));
 
     public static ParcelActionState AttachLead(bool canMutate, bool selected, string? reason) =>
         new(true, canMutate && selected, selected ? reason : SelectParcelReason, ButtonKind.Secondary);

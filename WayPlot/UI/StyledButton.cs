@@ -191,7 +191,14 @@ public sealed class StyledButton : Button
             }
         }
 
-        TextRenderer.DrawText(g, Text, Font, ClientRectangle, ForeColor,
+        // Honour Padding so callers (for example the nav sidebar) can place glyphs at a known
+        // offset inside the button; symmetric padding keeps centred text centred.
+        var textBounds = Rectangle.FromLTRB(
+            ClientRectangle.Left + Padding.Left,
+            ClientRectangle.Top + Padding.Top,
+            ClientRectangle.Right - Padding.Right,
+            ClientRectangle.Bottom - Padding.Bottom);
+        TextRenderer.DrawText(g, Text, Font, textBounds, ForeColor,
             TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis |
             TextAlignFlags(TextAlign));
     }

@@ -12,6 +12,11 @@ namespace WayPlot.Views;
 public partial class ContactsView : UserControl, IContactsView, IScreenView
 {
     private const string DetailExtensionTag = "contact-detail-section-extension";
+    private const int CompactListWidthLogical = 760;
+    private const int DetailSplitterLogicalWidth = 6;
+
+    private readonly Dictionary<string, TableLayoutPanel> _detailActionGrids = new(StringComparer.Ordinal);
+    private (string Key, string Caption)? _pendingActionGroup;
 
     private ContactsPresenter? _presenter;
     private readonly BindingList<PeopleListItemDto> _rows = [];
@@ -66,6 +71,7 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
         btnImport.Click += (_, _) => AsyncUiEvent.Run(this, ImportCsvAsync, "Could not import contacts. Try again.");
         btnCloseDetail.Click += (_, _) => CloseDetail();
         screen.Grid.SelectionChanged += (_, _) => AsyncUiEvent.Run(this, SelectPersonAsync, "Could not load the selected contact. Try again.");
+        screen.Grid.Resize += (_, _) => ApplyListColumnFallback();
         detailPanel.Resize += (_, _) => SaveDetailWidth();
         statusTimer.Tick += (_, _) => RestoreStatus();
 
@@ -234,7 +240,7 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
 
     private void ApplyTheme()
     {
-        BackColor = Theme.Background;
+        BackColor = Theme.Canvas;
         screen.SubtitleLabel.Font = Theme.Body;
         screen.SubtitleLabel.ForeColor = Theme.TextMuted;
         cboAgent.Font = Theme.Body;
@@ -465,15 +471,17 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
             var button = new StyledButton
             {
                 Text = text,
-                Primary = kind == ButtonKind.Primary,
+                Kind = kind,
                 Margin = Padding.Empty
             };
             panel.Controls.Add(button);
             _extensionControls.Add(button);
             var availability = item.Visibility == ModuleVisibility.Muted
-                ? new ButtonAvailability(button, true, false, item.Reason, kind == ButtonKind.Primary)
-                : new ButtonAvailability(button, true, true, null, kind == ButtonKind.Primary);
+                ? new ButtonAvailability(button, true, false, item.Reason, kind)
+                : new ButtonAvailability(button, true, true, null, kind);
             ButtonStyle.ApplyAvailability([availability], actionToolTip);
+            if (item.Visibility == ModuleVisibility.Muted)
+                actionToolTip.SetToolTip(button, availability.DisabledReason ?? "Unavailable.");
             if (item.Visibility == ModuleVisibility.Visible)
             {
                 var handler = click;
@@ -653,11 +661,7 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
             detailBody.Controls.Remove(control);
             control.Dispose();
         }
-        foreach (var button in detailActions.Controls.Cast<Control>().ToList())
-        {
-            detailActions.Controls.Remove(button);
-            button.Dispose();
-        }
+        ClearDetailActions();
         foreach (var section in _paymentSections.Values)
             section.Dispose();
         _paymentSections.Clear();
@@ -804,13 +808,39 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
         else
         {
             foreach (var lead in _detailLeads)
-            {
-                section.AddRow(
-                    lead.ParcelLabel,
-                    $"Stage: {lead.StageName}{Environment.NewLine}Agent: {lead.AgentName}");
-            }
+                section.AddRow(lead.ParcelLabel, LeadHistoryValue(lead), Theme.BodyBold);
         }
         detailBody.Controls.Add(section);
+    }
+
+    /// <summary>One lead per row: stage pill and muted agent stay on a single line when it fits.</summary>
+    private static Control LeadHistoryValue(ContactLeadCardDto lead)
+    {
+        var value = new FlowLayoutPanel
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            BackColor = Theme.Surface,
+            Dock = DockStyle.Fill,
+            FlowDirection = FlowDirection.LeftToRight,
+            Margin = Padding.Empty,
+            WrapContents = false
+        };
+        var stage = new StatusPill();
+        stage.SetStage(lead.StageName);
+        stage.Margin = new Padding(0, 0, Theme.SpaceSm, 0);
+        var agent = new Label
+        {
+            AutoSize = true,
+            Font = Theme.Body,
+            ForeColor = Theme.TextMuted,
+            Margin = Padding.Empty,
+            Text = lead.AgentName ?? string.Empty,
+            UseMnemonic = false
+        };
+        value.Controls.Add(stage);
+        value.Controls.Add(agent);
+        return value;
     }
 
     private async Task AddParcelsSectionAsync(Guid? ownerId)
@@ -1015,54 +1045,49 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
 
         var hasAddLead = person.Kind is PersonKind.Customer or PersonKind.Client;
 
-        if (_selectedContact is { } contact)
+        // Contact level: Danger and Secondary come first so the one Primary button is last.
+        _pendingActionGroup = null;
+        if (!hasAddLead && _selectedContact is { } archiveFirst)
+            AddArchiveAction(archiveFirst);
+        if (_selectedContact is { } editContact)
         {
             AddAction(
                 "edit-contact", "Edit contact",
-                () => EditContactAsync(contact),
-                true,
-                null,
-                true,
-                !hasAddLead,
-                _presenter.CanEditContacts);
-            AddAction(
-                "archive", "Archive contact",
-                () => ArchiveContactAsync(contact.Id),
-                true,
-                null,
-                true,
-                roleAllowed: _presenter.IsAdmin);
+                () => EditContactAsync(editContact),
+                true, null, true,
+                isMain: !hasAddLead,
+                roleAllowed: _presenter.CanEditContacts);
         }
-
+        if (hasAddLead && _selectedContact is { } archiveLast)
+            AddArchiveAction(archiveLast);
         if (hasAddLead)
         {
             AddAction(
                 "add-lead", "Add lead",
                 () => AddLeadAsync(person),
-                true,
-                null,
-                true,
-                true,
-                _presenter.CanCapture);
+                true, null, true,
+                isMain: true,
+                roleAllowed: _presenter.CanCapture);
         }
 
         foreach (var lead in _detailLeads)
         {
+            _pendingActionGroup = (lead.LeadId.ToString("N"), lead.ParcelLabel);
             AddAction(
                 "lead-map", $"Show on map — {lead.ParcelLabel}",
                 () => { ShowParcelOnMap?.Invoke(lead.ParcelId); return Task.CompletedTask; },
                 ShowParcelOnMap is not null,
                 "The map is unavailable in this workspace.",
-                false);
+                false,
+                label: "Show on map");
 
             if (lead.Stage is LeadStage.Closed or LeadStage.Lost) continue;
             AddAction(
                 "switch-lot", $"Switch lot — {lead.ParcelLabel}",
                 () => SwitchLotAsync(person, lead),
-                true,
-                null,
-                true,
-                roleAllowed: _presenter.CanCapture);
+                true, null, true,
+                roleAllowed: _presenter.CanCapture,
+                label: "Switch lot");
 
             _requestClosedOptions.TryGetValue(lead.LeadId, out var option);
             AddAction(
@@ -1071,25 +1096,28 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
                 option?.Allowed == true,
                 option?.Reason ?? "Closed request options are unavailable.",
                 true,
-                roleAllowed: _presenter.CanCapture);
+                roleAllowed: _presenter.CanCapture,
+                label: "Request Closed");
         }
 
         foreach (var deal in _detailDeals)
         {
+            _pendingActionGroup = (deal.DealId.ToString("N"), deal.ParcelLabel);
             AddAction(
                 "deal-map", $"Show on map — {deal.ParcelLabel}",
                 () => { ShowParcelOnMap?.Invoke(deal.ParcelId); return Task.CompletedTask; },
                 ShowParcelOnMap is not null,
                 "The map is unavailable in this workspace.",
-                false);
+                false,
+                label: "Show on map");
+            var paymentsText = _expandedPayments.Contains(deal.DealId)
+                ? $"Hide payments — {deal.ParcelLabel}"
+                : $"Payments — {deal.ParcelLabel}";
             AddAction(
-                "payments", _expandedPayments.Contains(deal.DealId)
-                    ? $"Hide payments — {deal.ParcelLabel}"
-                    : $"Payments — {deal.ParcelLabel}",
+                "payments", paymentsText,
                 () => TogglePaymentsAsync(deal),
-                true,
-                null,
-                false);
+                true, null, false,
+                label: _expandedPayments.Contains(deal.DealId) ? "Hide payments" : "Payments");
 
             var dealActive = !deal.IsPendingConfirmation &&
                              deal.Status is DealStatus.Current or DealStatus.Overdue;
@@ -1098,24 +1126,21 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
                 AddAction(
                     "record-payment", $"Record payment — {deal.ParcelLabel}",
                     () => RecordPaymentAsync(deal),
-                    true,
-                    null,
-                    true,
-                    roleAllowed: _presenter.CanCapture);
+                    true, null, true,
+                    roleAllowed: _presenter.CanCapture,
+                    label: "Record payment");
                 AddAction(
                     "cancel-deal", $"Cancel deal — {deal.ParcelLabel}",
                     () => TerminateDealAsync(deal, false),
-                    true,
-                    null,
-                    true,
-                    roleAllowed: _presenter.IsAdmin);
+                    true, null, true,
+                    roleAllowed: _presenter.IsAdmin,
+                    label: "Cancel deal");
                 AddAction(
                     "default-deal", $"Default deal — {deal.ParcelLabel}",
                     () => TerminateDealAsync(deal, true),
-                    true,
-                    null,
-                    true,
-                    roleAllowed: _presenter.IsAdmin);
+                    true, null, true,
+                    roleAllowed: _presenter.IsAdmin,
+                    label: "Default deal");
             }
 
             if (deal.IsPendingConfirmation)
@@ -1123,33 +1148,29 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
                 AddAction(
                     "confirm-request", $"Confirm Closed — {deal.ParcelLabel}",
                     () => ConfirmDealAsync(deal),
-                    true,
-                    null,
-                    true,
-                    roleAllowed: _presenter.IsAdmin);
+                    true, null, true,
+                    roleAllowed: _presenter.IsAdmin,
+                    label: "Confirm Closed");
                 AddAction(
                     "return-request", $"Return request — {deal.ParcelLabel}",
                     () => ReturnDealRequestAsync(deal),
-                    true,
-                    null,
-                    true,
-                    roleAllowed: _presenter.IsAdmin);
+                    true, null, true,
+                    roleAllowed: _presenter.IsAdmin,
+                    label: "Return request");
                 AddAction(
                     "cancel-request", $"Cancel request — {deal.ParcelLabel}",
                     () => ReturnDealRequestAsync(deal),
-                    true,
-                    null,
-                    true,
-                    roleAllowed: _presenter.IsAgent);
+                    true, null, true,
+                    roleAllowed: _presenter.IsAgent,
+                    label: "Cancel request");
             }
 
             AddAction(
                 "deal-documents", $"Documents — {deal.ParcelLabel}",
                 () => OpenDealDocumentsAsync(deal),
-                true,
-                null,
-                false,
-                roleAllowed: _presenter.CanShowDealDocuments);
+                true, null, false,
+                roleAllowed: _presenter.CanShowDealDocuments,
+                label: "Documents");
 
             if (!_expandedPayments.Contains(deal.DealId) ||
                 !_detailPayments.TryGetValue(deal.DealId, out var payments)) continue;
@@ -1158,40 +1179,127 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
                 AddAction(
                     "confirm-payment", $"Confirm payment — {payment.ReceiptNo}",
                     () => ConfirmPaymentAsync(payment),
-                    true,
-                    null,
-                    true,
-                    roleAllowed: _presenter.IsAdmin);
+                    true, null, true,
+                    roleAllowed: _presenter.IsAdmin,
+                    label: "Confirm payment");
                 AddAction(
                     "return-payment", $"Return payment — {payment.ReceiptNo}",
                     () => ReturnPaymentAsync(payment),
-                    true,
-                    null,
-                    true,
-                    roleAllowed: _presenter.IsAdmin);
+                    true, null, true,
+                    roleAllowed: _presenter.IsAdmin,
+                    label: "Return payment");
             }
         }
 
         foreach (var parcel in _detailParcels)
         {
+            _pendingActionGroup = (parcel.Id.ToString("N"), parcel.Label);
             AddAction(
                 "parcel-map", $"Show on map — {parcel.Label}",
                 () => { ShowParcelOnMap?.Invoke(parcel.Id); return Task.CompletedTask; },
                 ShowParcelOnMap is not null,
                 "The map is unavailable in this workspace.",
-                false);
+                false,
+                label: "Show on map");
         }
 
+        _pendingActionGroup = ("contact-detail-extensions", "More actions");
         AddDetailExtensionActions(_selectedContactId ?? Guid.Empty);
+        _pendingActionGroup = null;
     }
+
+    private void AddArchiveAction(ContactListItem contact) =>
+        AddAction(
+            "archive", "Archive contact",
+            () => ArchiveContactAsync(contact.Id),
+            true, null, true,
+            roleAllowed: _presenter!.IsAdmin);
 
     private void ClearDetailActions()
     {
-        foreach (var control in detailActions.Controls.Cast<Control>().ToList())
+        ClearActionPanel(contactActions);
+        ClearActionPanel(actionGroups);
+        _detailActionGrids.Clear();
+        _pendingActionGroup = null;
+    }
+
+    private static void ClearActionPanel(TableLayoutPanel panel)
+    {
+        foreach (var child in panel.Controls.Cast<Control>().ToList())
         {
-            detailActions.Controls.Remove(control);
-            control.Dispose();
+            panel.Controls.Remove(child);
+            child.Dispose();
         }
+        panel.RowStyles.Clear();
+        panel.RowCount = 0;
+    }
+
+    /// <summary>Creates a small-caption group only if at least one action in it is visible.</summary>
+    private TableLayoutPanel ActionGridForCurrentGroup()
+    {
+        if (_pendingActionGroup is not { } group) return contactActions;
+        if (_detailActionGrids.TryGetValue(group.Key, out var existing)) return existing;
+
+        var host = new TableLayoutPanel
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            BackColor = Theme.Canvas,
+            ColumnCount = 1,
+            Dock = DockStyle.Top,
+            Margin = new Padding(0, 0, 0, Theme.SpaceSm),
+            RowCount = 2
+        };
+        host.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        host.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        host.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+        var caption = new Label
+        {
+            AutoSize = true,
+            BackColor = Theme.Canvas,
+            Dock = DockStyle.Top,
+            Font = Theme.SmallBold,
+            ForeColor = Theme.TextMuted,
+            Margin = new Padding(0, 0, 0, Theme.SpaceXs),
+            Text = group.Caption,
+            UseMnemonic = false
+        };
+        var grid = new TableLayoutPanel
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            BackColor = Theme.Canvas,
+            ColumnCount = 2,
+            Dock = DockStyle.Top,
+            Margin = Padding.Empty,
+            RowCount = 0
+        };
+        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+        host.Controls.Add(caption, 0, 0);
+        host.Controls.Add(grid, 0, 1);
+
+        var row = actionGroups.RowCount++;
+        actionGroups.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        actionGroups.Controls.Add(host, 0, row);
+        _detailActionGrids[group.Key] = grid;
+        return grid;
+    }
+
+    private static void AddToActionGrid(TableLayoutPanel grid, Button button)
+    {
+        var index = grid.Controls.Count;
+        var row = index / 2;
+        if (row >= grid.RowCount)
+        {
+            grid.RowCount = row + 1;
+            grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        }
+        button.AutoSize = false;
+        button.Dock = DockStyle.Fill;
+        button.Margin = new Padding(Theme.SpaceXs);
+        grid.Controls.Add(button, index % 2, row);
     }
 
     private void AddAction(
@@ -1202,36 +1310,40 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
         string? deniedReason,
         bool mutation,
         bool isMain = false,
-        bool roleAllowed = true)
+        bool roleAllowed = true,
+        ButtonKind? kindOverride = null,
+        string? label = null)
     {
         var visibility = ContactDetailPresentation.ActionVisibility(
             roleAllowed, allowed, deniedReason, IsWorkspaceReadOnly, mutation);
         if (!visibility.Visible) return;
 
-        var kind = ContactDetailPresentation.KindFor(key, isMain);
+        var kind = kindOverride ?? ContactDetailPresentation.KindFor(key, isMain);
         var button = new StyledButton
         {
-            Text = text,
-            Primary = kind == ButtonKind.Primary,
-            Margin = new Padding(4, 0, 4, 4)
+            Text = label ?? text,
+            Kind = kind
         };
+        var grid = ActionGridForCurrentGroup();
+        AddToActionGrid(grid, button);
+
+        // Availability first, then the full text tooltip: muted buttons keep their reason
+        // through the parent's disabled-button tooltip tracker.
         ButtonStyle.ApplyAvailability(
-            [new ButtonAvailability(button, true, visibility.Enabled, visibility.Reason, kind == ButtonKind.Primary)],
+            [new ButtonAvailability(button, true, visibility.Enabled, visibility.Reason, kind)],
             actionToolTip);
-        if (kind == ButtonKind.Danger && visibility.Enabled)
-        {
-            button.BackColor = Theme.Negative;
-            button.ForeColor = Theme.OnDark;
-            button.FlatAppearance.BorderColor = Theme.Negative;
-            button.FlatAppearance.MouseOverBackColor = Theme.Danger;
-            button.FlatAppearance.MouseDownBackColor = Theme.Danger;
-        }
+        if (!visibility.Enabled && !string.IsNullOrWhiteSpace(visibility.Reason))
+            actionToolTip.SetToolTip(button, visibility.Reason);
+        if (!string.Equals(button.Text, text, StringComparison.Ordinal))
+            actionToolTip.SetToolTip(button, text);
+
+        // ApplyAvailability re-applies AutoSize; restore the equal-width grid cell after it.
+        button.AutoSize = false;
         button.Click += (_, _) =>
         {
             if (!button.Enabled) return;
             AsyncUiEvent.Run(this, click, "Could not complete the contact action. Try again.");
         };
-        detailActions.Controls.Add(button);
     }
 
     private void AddDetailExtensionSections(Guid selectedId)
@@ -1257,6 +1369,7 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
                 Margin = new Padding(8, 4, 8, 8),
                 RowCount = muted ? 2 : 1,
                 Tag = DetailExtensionTag,
+                Enabled = !muted,
                 BackColor = Theme.Surface
             };
             host.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
@@ -1329,7 +1442,7 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
                 allowed,
                 item.Reason ?? "Not available for this workspace.",
                 false,
-                contribution.Kind == ButtonKind.Primary);
+                kindOverride: contribution.Kind);
         }
         _ = selectedId;
     }
@@ -1471,9 +1584,7 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
 
     private void CloseDetail()
     {
-        _detailOpen = false;
-        detailPanel.Visible = false;
-        root.ColumnStyles[1].Width = 0;
+        ApplyDetailState(false);
         _selectedPersonId = null;
         _selectedContactId = null;
         _selectedPerson = null;
@@ -1494,13 +1605,43 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
     {
         var minimumDetail = LogicalToDeviceUnits(ContactsDetailPresentation.MinimumDetailLogicalWidth);
         var minimumList = LogicalToDeviceUnits(ContactsDetailPresentation.MinimumListLogicalWidth);
+        var splitterWidth = LogicalToDeviceUnits(DetailSplitterLogicalWidth);
         var width = open
             ? ContactsDetailPresentation.ClampWidth(
-                root.ClientSize.Width, minimumDetail, minimumList, _preferredDetailWidth)
+                root.ClientSize.Width - splitterWidth, minimumDetail, minimumList, _preferredDetailWidth)
             : 0;
         _detailOpen = width > 0;
-        root.ColumnStyles[1].Width = width;
+        root.ColumnStyles[1].Width = _detailOpen ? splitterWidth : 0;
+        detailSplitter.Visible = _detailOpen;
+        root.ColumnStyles[2].Width = width;
         detailPanel.Visible = _detailOpen;
+        ApplyListColumnFallback();
+    }
+
+    private void ApplyListColumnFallback()
+    {
+        var grid = screen.Grid;
+        var parcels = grid.Columns["colParcels"];
+        var email = grid.Columns["colEmail"];
+        if (parcels is null || email is null) return;
+
+        // With the detail pane open and the list under 760 logical px, hide the lowest-priority
+        // columns in order (Parcels, then Email if the rest still overflow) instead of scrolling
+        // sideways. Both return when the pane closes or the list grows again.
+        var compact = _detailOpen && grid.ClientSize.Width > 0 &&
+                      grid.ClientSize.Width < LogicalToDeviceUnits(CompactListWidthLogical);
+        parcels.Visible = !compact;
+        if (!compact)
+        {
+            email.Visible = true;
+            return;
+        }
+
+        // Measure as if Email were visible so it can come back as soon as the other columns fit.
+        var remainingWidth = grid.Columns.Cast<DataGridViewColumn>()
+            .Where(column => column.Visible || ReferenceEquals(column, email))
+            .Sum(column => column.Width);
+        email.Visible = remainingWidth <= grid.ClientSize.Width;
     }
 
     private static readonly string DetailWidthPath = Path.Combine(
@@ -1528,7 +1669,7 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
     private void SaveDetailWidth()
     {
         if (!_settingsLoaded || !_detailOpen || IsDisposed) return;
-        var width = (int)root.ColumnStyles[1].Width;
+        var width = (int)root.ColumnStyles[2].Width;
         if (width < LogicalToDeviceUnits(ContactsDetailPresentation.MinimumDetailLogicalWidth)) return;
         try
         {
