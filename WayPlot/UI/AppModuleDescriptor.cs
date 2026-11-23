@@ -18,17 +18,43 @@ public enum NavSection
 /// module is added by registering a descriptor and a factory - not by editing shell layout.
 /// Factory and key follow the existing Program.cs screen-registration mechanism.
 /// </summary>
-public sealed record AppModuleDescriptor(
-    string Key,
-    string Title,
-    string? IconGlyph,
-    NavSection NavSection,
-    int Order,
-    Tier RequiredTier,
-    IReadOnlySet<string> AllowedRoles,
-    Func<Control> Factory,
-    Func<ITenantFeatures, bool>? FeatureEnabled = null)
+public sealed record AppModuleDescriptor
 {
+    public AppModuleDescriptor(
+        string Key,
+        string Title,
+        string? IconGlyph,
+        NavSection NavSection,
+        int Order,
+        Tier RequiredTier,
+        IReadOnlySet<string> AllowedRoles,
+        Func<Control> Factory,
+        Func<ITenantFeatures, bool>? FeatureEnabled = null)
+    {
+        this.Key = Key;
+        this.Title = Title;
+        this.IconGlyph = IconGlyph;
+        this.NavSection = NavSection;
+        this.Order = Order;
+        this.RequiredTier = RequiredTier;
+        this.AllowedRoles = AllowedRoles;
+        this.Factory = Factory;
+        this.FeatureEnabled = FeatureEnabled;
+    }
+
+    public string Key { get; init; }
+    public string Title { get; init; }
+    public string? IconGlyph { get; init; }
+    public NavSection NavSection { get; init; }
+    public int Order { get; init; }
+    public Tier RequiredTier { get; init; }
+    public IReadOnlySet<string> AllowedRoles { get; init; }
+    public Func<Control> Factory { get; init; }
+    public Func<ITenantFeatures, bool>? FeatureEnabled { get; init; }
+
+    /// <summary>The shared requirement shape evaluated by the single gate.</summary>
+    public AccessRequirement Requirement => new(RequiredTier, AllowedRoles, FeatureEnabled);
+
     /// <summary>Convenience constructor. An empty role set means every role is allowed.</summary>
     public static AppModuleDescriptor Create(
         string key,

@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Drawing.Drawing2D;
 using System.Runtime.CompilerServices;
 
 namespace WayPlot.UI;
@@ -11,21 +12,39 @@ namespace WayPlot.UI;
 /// </summary>
 public sealed class StyledButton : Button
 {
-    private bool _primary = true;
+    private ButtonKind _kind = ButtonKind.Primary;
     private ToolTip? _ownToolTip;
+    private bool _hovered;
+    private bool _pressed;
 
-    public StyledButton() => ApplyCore(this, _primary);
+    public StyledButton()
+    {
+        FlatStyle = FlatStyle.Flat;
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                 ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        ApplyCore(this, _kind);
+    }
 
+    /// <summary>The palette this button uses. Primary = navy fill, Secondary = white + navy
+    /// outline, Danger = white + red outline, Link = text only.</summary>
+    [DefaultValue(ButtonKind.Primary)]
+    public ButtonKind Kind
+    {
+        get => _kind;
+        set
+        {
+            if (_kind == value) return;
+            _kind = value;
+            ApplyCore(this, value);
+        }
+    }
+
+    /// <summary>Backward-compatible selector: true maps to Primary, false to Secondary.</summary>
     [DefaultValue(true)]
     public bool Primary
     {
-        get => _primary;
-        set
-        {
-            if (_primary == value) return;
-            _primary = value;
-            ApplyCore(this, value);
-        }
+        get => _kind == ButtonKind.Primary;
+        set => Kind = value ? ButtonKind.Primary : ButtonKind.Secondary;
     }
 
     /// <summary>Applies one availability decision to this button, including the disabled reason tooltip.</summary>
@@ -35,7 +54,10 @@ public sealed class StyledButton : Button
         ApplyAvailabilityCore([availability], toolTip);
     }
 
-    internal static void ApplyCore(Button button, bool primary)
+    internal static void ApplyCore(Button button, bool primary) =>
+        ApplyCore(button, primary ? ButtonKind.Primary : ButtonKind.Secondary);
+
+    internal static void ApplyCore(Button button, ButtonKind kind)
     {
         ArgumentNullException.ThrowIfNull(button);
 
@@ -45,19 +67,48 @@ public sealed class StyledButton : Button
         button.FlatStyle = FlatStyle.Flat;
         button.Font = Theme.BodyBold;
         button.UseVisualStyleBackColor = false;
-        button.BackColor = primary ? Theme.Primary : Theme.Surface;
-        button.ForeColor = primary ? Color.White : Theme.Primary;
-        button.FlatAppearance.BorderSize = 1;
-        button.FlatAppearance.BorderColor = primary ? Theme.Primary : Theme.Border;
-        button.FlatAppearance.MouseOverBackColor = primary ? Theme.PrimaryDark : Theme.PrimaryTint;
-        button.FlatAppearance.MouseDownBackColor = primary ? Theme.PrimaryDark : Theme.PrimaryTint;
+        button.FlatAppearance.BorderSize = kind == ButtonKind.Link ? 0 : 1;
+
+        switch (kind)
+        {
+            case ButtonKind.Primary:
+                button.BackColor = Theme.Primary;
+                button.ForeColor = Theme.OnDark;
+                button.FlatAppearance.BorderColor = Theme.Primary;
+                button.FlatAppearance.MouseOverBackColor = Theme.PrimaryDark;
+                button.FlatAppearance.MouseDownBackColor = Theme.PrimaryDark;
+                break;
+            case ButtonKind.Secondary:
+                button.BackColor = Theme.Surface;
+                button.ForeColor = Theme.Primary;
+                button.FlatAppearance.BorderColor = Theme.Border;
+                button.FlatAppearance.MouseOverBackColor = Theme.PrimaryTint;
+                button.FlatAppearance.MouseDownBackColor = Theme.PrimaryTint;
+                break;
+            case ButtonKind.Danger:
+                button.BackColor = Theme.Surface;
+                button.ForeColor = Theme.Danger;
+                button.FlatAppearance.BorderColor = Theme.Danger;
+                button.FlatAppearance.MouseOverBackColor = Theme.DangerTint;
+                button.FlatAppearance.MouseDownBackColor = Theme.DangerTint;
+                break;
+            case ButtonKind.Link:
+                button.BackColor = Theme.Surface;
+                button.ForeColor = Theme.Primary;
+                button.FlatAppearance.BorderColor = Theme.Surface;   // hidden by BorderSize=0
+                button.FlatAppearance.MouseOverBackColor = Theme.PrimaryTint;
+                button.FlatAppearance.MouseDownBackColor = Theme.PrimaryTint;
+                break;
+        }
 
         // Designer buttons start at a fixed width; growing to text + padding avoids clipping it.
         button.AutoSize = true;
         button.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         button.MinimumSize = new Size(0, height);
-        button.Padding = new Padding(pad, 0, pad, 0);
+        button.Padding = kind == ButtonKind.Link ? Padding.Empty : new Padding(pad, 0, pad, 0);
         button.Cursor = Cursors.Hand;
+
+        button.Invalidate();
     }
 
     internal static void ApplyAvailabilityCore(IEnumerable<ButtonAvailability> controls, ToolTip toolTip)
@@ -68,7 +119,7 @@ public sealed class StyledButton : Button
         foreach (var control in controls)
         {
             var button = control.Button;
-            ApplyCore(button, control.Primary);
+            ApplyCore(button, control.Kind);
             button.Visible = control.Visible;
             button.Enabled = control.Visible && control.Enabled;
 
@@ -97,6 +148,70 @@ public sealed class StyledButton : Button
                         .SetReason(button, null);
             }
         }
+    }
+
+    protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); _hovered = true; Invalidate(); }
+    protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); _hovered = false; _pressed = false; Invalidate(); }
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        base.OnMouseDown(e);
+        if (e.Button == MouseButtons.Left) { _pressed = true; Invalidate(); }
+    }
+    protected override void OnMouseUp(MouseEventArgs e)
+    {
+        base.OnMouseUp(e);
+        if (e.Button == MouseButtons.Left) { _pressed = false; Invalidate(); }
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+
+        // Paint the corner area with the parent's colour so no square corner shows.
+        g.Clear(Parent?.BackColor ?? Theme.Background);
+
+        if (_kind != ButtonKind.Link)
+        {
+            var back = !Enabled ? Theme.DisabledBack
+                : _pressed ? FlatAppearance.MouseDownBackColor
+                : _hovered ? FlatAppearance.MouseOverBackColor
+                : BackColor;
+
+            using var path = Theme.RoundedPath(
+                new Rectangle(0, 0, Width - 1, Height - 1),
+                LogicalToDeviceUnits(Theme.ButtonRadius));
+            using var brush = new SolidBrush(back);
+            g.FillPath(brush, path);
+
+            if (FlatAppearance.BorderSize > 0)
+            {
+                using var pen = new Pen(FlatAppearance.BorderColor);
+                g.DrawPath(pen, path);
+            }
+        }
+
+        TextRenderer.DrawText(g, Text, Font, ClientRectangle, ForeColor,
+            TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis |
+            TextAlignFlags(TextAlign));
+    }
+
+    private static TextFormatFlags TextAlignFlags(ContentAlignment align)
+    {
+        var flags = TextFormatFlags.NoPrefix;
+        flags |= align switch
+        {
+            ContentAlignment.TopLeft or ContentAlignment.MiddleLeft or ContentAlignment.BottomLeft => TextFormatFlags.Left,
+            ContentAlignment.TopRight or ContentAlignment.MiddleRight or ContentAlignment.BottomRight => TextFormatFlags.Right,
+            _ => TextFormatFlags.HorizontalCenter
+        };
+        flags |= align switch
+        {
+            ContentAlignment.TopLeft or ContentAlignment.TopCenter or ContentAlignment.TopRight => TextFormatFlags.Top,
+            ContentAlignment.BottomLeft or ContentAlignment.BottomCenter or ContentAlignment.BottomRight => TextFormatFlags.Bottom,
+            _ => TextFormatFlags.VerticalCenter
+        };
+        return flags;
     }
 
     protected override void Dispose(bool disposing)

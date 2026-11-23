@@ -2,12 +2,32 @@
 
 namespace WayPlot.UI;
 
-public readonly record struct ButtonAvailability(
-    Button Button,
-    bool Visible,
-    bool Enabled,
-    string? DisabledReason,
-    bool Primary);
+/// <summary>One availability decision. The bool constructor is kept for every existing caller;
+/// the ButtonKind constructor lets a view keep Danger/Link styling without raw colour overrides.</summary>
+public readonly record struct ButtonAvailability
+{
+    public ButtonAvailability(Button button, bool visible, bool enabled, string? disabledReason, bool Primary)
+        : this(button, visible, enabled, disabledReason,
+            Primary ? ButtonKind.Primary : ButtonKind.Secondary)
+    {
+    }
+
+    public ButtonAvailability(Button button, bool visible, bool enabled, string? disabledReason, ButtonKind kind)
+    {
+        Button = button;
+        Visible = visible;
+        Enabled = enabled;
+        DisabledReason = disabledReason;
+        Kind = kind;
+    }
+
+    public Button Button { get; }
+    public bool Visible { get; }
+    public bool Enabled { get; }
+    public string? DisabledReason { get; }
+    public ButtonKind Kind { get; }
+    public bool Primary => Kind == ButtonKind.Primary;
+}
 
 /// <summary>
 /// Kept for every existing call site. Styling now lives in StyledButton so there is only one

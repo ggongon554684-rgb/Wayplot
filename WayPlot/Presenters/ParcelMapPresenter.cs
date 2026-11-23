@@ -14,6 +14,11 @@ public interface IParcelMapView
     /// <summary>Text drawn in the middle of the map (loading, errors, empty). Null clears it.</summary>
     void ShowMessage(string? text);
 
+    /// <summary>A slim retry banner for a failed parcel load. The map host itself stays visible.</summary>
+    void ShowParcelLoadError(string message);
+
+    void ClearParcelLoadError();
+
     void ShowParcels(string featureCollectionJson, int featureCount, int unplotted);
 
     /// <summary>Fills the inspector. leads is null while they are still loading.</summary>
@@ -59,6 +64,10 @@ public sealed class ParcelMapPresenter(
     public bool CanShowPhotoActions => access.CanMutateData;
     public bool CanShowDocumentActions => access.CanShowDocuments;
     public bool CanRemoveDocuments => access.CanRemoveDocuments;
+    public RuleResult ChangeParcelPricePermission => access.CanChangeParcelPrice();
+    public RuleResult ReassignParcelPermission => access.CanReassignParcel();
+    public RuleResult ArchiveParcelPermission => access.CanArchiveParcel();
+    public RuleResult DocumentReadPermission => access.RequireParcelRead();
 
     public RuleResult GetDocumentAddPermission(Guid? parcelId)
     {
@@ -249,6 +258,7 @@ public sealed class ParcelMapPresenter(
     {
         var token = ++_loadToken;
         if (view.IsDisposed) return;
+        view.ClearParcelLoadError();
         view.ShowMessage("Loading parcels...");
         try
         {
@@ -289,6 +299,7 @@ public sealed class ParcelMapPresenter(
         _selectionToken++;
         view.ClearParcel();
         view.ShowMessage(message);
+        view.ShowParcelLoadError(message);
     }
 
     /// <summary>Called when the agent clicks a parcel (or clicks empty map, id = null).</summary>

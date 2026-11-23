@@ -1,4 +1,4 @@
-﻿using System.Drawing.Drawing2D;
+using System.Drawing.Drawing2D;
 
 namespace WayPlot.UI;
 
@@ -9,24 +9,35 @@ namespace WayPlot.UI;
 /// </summary>
 public static class Theme
 {
-    // ---- Palette: Phase 1 tokens -------------------------------------------------
-    public static readonly Color Primary = Hex("#1F6F5B");
-    public static readonly Color PrimaryDark = Hex("#174F41");
-    public static readonly Color PrimaryTint = Hex("#E3F1EC");
-    public static readonly Color Background = Hex("#F5F6F4");
+    // ---- Palette: M1 navy/white bento ----------------------------------------------
+    public static readonly Color Primary = Hex("#1F3C88");
+    public static readonly Color PrimaryDark = Hex("#162C66");
+    public static readonly Color PrimaryTint = Hex("#E8EDFA");
+    public static readonly Color Background = Hex("#F3F5FA");   // Canvas (window/page background)
     public static readonly Color Surface = Hex("#FFFFFF");
-    public static readonly Color Border = Hex("#DCE0DC");
-    public static readonly Color TextPrimary = Hex("#1D2521");
-    public static readonly Color TextMuted = Hex("#6B7670");
-    public static readonly Color DisabledBack = Hex("#ECEFEC");
-    public static readonly Color DisabledText = Hex("#A3ABA6");
-    public static readonly Color Success = Hex("#2E7D32");
-    public static readonly Color Warning = Hex("#B26A00");
-    public static readonly Color Danger = Hex("#B3261E");
-    public static readonly Color Info = Hex("#1B5FA6");
+    /// <summary>Foreground on dark/navy surfaces and primary buttons.</summary>
+    public static readonly Color OnDark = Hex("#FFFFFF");
+    public static readonly Color Border = Hex("#E4E9F3");
+    public static readonly Color TextPrimary = Hex("#0F1B33");
+    public static readonly Color TextMuted = Hex("#66738F");
+    public static readonly Color DisabledBack = Hex("#EDF0F6");
+    public static readonly Color DisabledText = Hex("#A3ADC2");
+    public static readonly Color Success = Hex("#1E8E5A");
+    public static readonly Color Warning = Hex("#B7791F");
+    public static readonly Color Danger = Hex("#C0392B");
+    public static readonly Color Info = Hex("#3F7DD8");
 
     /// <summary>The Viewing stage colour. It is a stage colour, not a semantic message tone.</summary>
-    public static readonly Color Viewing = Hex("#7B4FA3");
+    public static readonly Color Viewing = Hex("#7A5BC7");
+
+    // ---- Sidebar (new M1 tokens) ---------------------------------------------------
+    public static readonly Color Navy = Hex("#0B1D3F");         // sidebar background
+    public static readonly Color SidebarActive = Hex("#1B3A78"); // active nav item
+    public static readonly Color SidebarText = Hex("#D6DEEF");
+    public static readonly Color SidebarTextMuted = Hex("#8EA0C4");
+
+    // ---- Error / status text (migrated from the pre-existing #8F2A1B literal) ------
+    public static readonly Color ErrorText = Hex("#8F2A1B");
 
     // Derived tints: the semantic colour blended towards white for pill/list backgrounds.
     public static readonly Color SuccessTint = Mix(Success, Surface, 0.88f);
@@ -37,7 +48,7 @@ public static class Theme
 
     // ---- Semantic tokens: new features use these names, never raw hex -------------
     // Surface, TextPrimary and TextMuted already existed in Phase 1 and are reused here.
-    public static readonly Color SurfaceAlt = Hex("#FAFBFA");
+    public static readonly Color SurfaceAlt = Hex("#F8FAFD");
     public static readonly Color Accent = Primary;
     public static readonly Color Positive = Success;
     public static readonly Color Negative = Danger;
@@ -46,7 +57,6 @@ public static class Theme
 
     // ---- Legacy aliases (do not remove until all screens use the semantic names) --
     public static readonly Color Page = Background;
-    public static readonly Color Navy = Primary;
     public static readonly Color Text = TextPrimary;
     public static readonly Color Muted = TextMuted;
     public static readonly Color SurfaceHover = PrimaryTint;
@@ -62,14 +72,16 @@ public static class Theme
     public const int ControlHeight = 32;
     public const int GridRowHeight = 36;
     public const int NavItemHeight = 44;
-    public const int SidebarWidth = 220;
-    public const int TopBarHeight = 56;
+    public const int SidebarWidth = 240;
+    public const int TopBarHeight = 64;
     public const int StatusStripHeight = 28;
     public const int MinWindowWidth = 1100;
     public const int MinWindowHeight = 700;
 
     public const int ButtonHeight = ControlHeight;
-    public const int CardRadius = 12;
+    public const int CardRadius = 16;
+    public const int ButtonRadius = 10;
+    public const int InputRadius = 8;
     public const int TileRadius = 8;
 
     // ---- Typography --------------------------------------------------------------
@@ -77,10 +89,10 @@ public static class Theme
     public static readonly Font BodyBold = new("Segoe UI", 9.5f, FontStyle.Bold);
     public static readonly Font Small = new("Segoe UI", 8.5f);
     public static readonly Font SmallBold = new("Segoe UI", 8.5f, FontStyle.Bold);
-    public static readonly Font Heading = SemiBold(14f);
+    public static readonly Font Heading = SemiBold(12f);
     public static readonly Font Title = SemiBold(18f);
     public static readonly Font Nav = SemiBold(10f);
-    public static readonly Font Stat = SemiBold(18f);
+    public static readonly Font Stat = SemiBold(22f);
 
     // ---- Stage colours -----------------------------------------------------------
     /// <summary>
@@ -152,7 +164,7 @@ public static class Theme
 
         var alternating = grid.AlternatingRowsDefaultCellStyle;
         alternating.Font = Body;
-        alternating.BackColor = Background;
+        alternating.BackColor = Surface;
         alternating.ForeColor = TextPrimary;
         alternating.SelectionBackColor = PrimaryTint;
         alternating.SelectionForeColor = TextPrimary;
@@ -160,14 +172,14 @@ public static class Theme
 
         var headers = grid.ColumnHeadersDefaultCellStyle;
         headers.Font = SmallBold;
-        headers.BackColor = Background;
+        headers.BackColor = SurfaceAlt;
         headers.ForeColor = TextMuted;
-        headers.SelectionBackColor = Background;
+        headers.SelectionBackColor = SurfaceAlt;
         headers.SelectionForeColor = TextMuted;
         headers.Padding = cellPadding;
 
         grid.RowHeadersDefaultCellStyle.Font = Small;
-        grid.RowHeadersDefaultCellStyle.BackColor = Background;
+        grid.RowHeadersDefaultCellStyle.BackColor = SurfaceAlt;
         grid.RowHeadersDefaultCellStyle.ForeColor = TextMuted;
     }
 

@@ -3,9 +3,10 @@ using System.ComponentModel;
 namespace WayPlot.UI;
 
 /// <summary>
-/// Generic list-screen shell: title, debounced search, filter and action slots, then a Card
-/// with a styled grid inside a StateOverlay. All inputs are layout panels, strings and events;
-/// no domain type is referenced.
+/// Generic list-screen shell: one filter card, debounced search, filter and action slots, then a
+/// card with a styled grid inside a StateOverlay. The page title belongs to the top bar; this
+/// control only renders a muted subtitle. All inputs are layout panels, strings and events; no
+/// domain type is referenced.
 /// </summary>
 public sealed class ListScreenLayout : UserControl
 {
@@ -16,50 +17,69 @@ public sealed class ListScreenLayout : UserControl
         Dock = DockStyle.Fill,
         ColumnCount = 1,
         RowCount = 2,
+        Name = "listRoot",
         BackColor = Theme.Background
     };
-    private readonly TableLayoutPanel _header = new()
+    private readonly Card _filterCard = new()
     {
         Dock = DockStyle.Fill,
+        Title = "Filters",
+        Name = "listFilterCard"
+    };
+    private readonly TableLayoutPanel _filterBody = new()
+    {
+        Dock = DockStyle.Top,
+        ColumnCount = 2,
+        RowCount = 2,
+        Name = "listFilterBody",
+        BackColor = Theme.Surface
+    };
+    private readonly TableLayoutPanel _searchRow = new()
+    {
+        Dock = DockStyle.Top,
         ColumnCount = 2,
         RowCount = 1,
-        BackColor = Theme.Background
+        Name = "listSearchRow",
+        BackColor = Theme.Surface
     };
-    private readonly TableLayoutPanel _headerLeft = new()
-    {
-        Dock = DockStyle.Fill,
-        ColumnCount = 3,
-        RowCount = 1,
-        BackColor = Theme.Background
-    };
-    private readonly Label _titleLabel = new()
+    private readonly Label _subtitle = new()
     {
         AutoSize = true,
-        Font = Theme.Heading,
-        ForeColor = Theme.TextPrimary,
-        TextAlign = ContentAlignment.MiddleLeft
+        Dock = DockStyle.Fill,
+        Font = Theme.Small,
+        ForeColor = Theme.Muted,
+        TextAlign = ContentAlignment.MiddleLeft,
+        UseMnemonic = false,
+        Name = "listSubtitle"
     };
     private readonly TextBox _search = new()
     {
         Font = Theme.Body,
         ForeColor = Theme.TextMuted,
         Text = HintText,
-        Dock = DockStyle.Fill
+        Dock = DockStyle.Fill,
+        Name = "listSearch"
     };
     private readonly System.Windows.Forms.Timer _debounce = new() { Interval = 250 };
     private readonly FlowLayoutPanel _filters = new()
     {
-        Dock = DockStyle.Fill,
+        Dock = DockStyle.Top,
         FlowDirection = FlowDirection.LeftToRight,
-        WrapContents = false,
-        BackColor = Theme.Background
+        WrapContents = true,
+        AutoSize = true,
+        AutoSizeMode = AutoSizeMode.GrowAndShrink,
+        Name = "listFilters",
+        BackColor = Theme.Surface
     };
     private readonly FlowLayoutPanel _actions = new()
     {
-        Dock = DockStyle.Fill,
-        FlowDirection = FlowDirection.RightToLeft,
-        WrapContents = false,
-        BackColor = Theme.Background
+        Dock = DockStyle.Right,
+        FlowDirection = FlowDirection.LeftToRight,
+        WrapContents = true,
+        AutoSize = true,
+        AutoSizeMode = AutoSizeMode.GrowAndShrink,
+        Name = "listActions",
+        BackColor = Theme.Surface
     };
     private readonly Card _card = new();
     private readonly StateOverlay _overlay = new();
@@ -71,6 +91,7 @@ public sealed class ListScreenLayout : UserControl
     };
 
     private bool _suppressSearchChanged;
+    private bool _sizingFilterCard;
     private string? _emptyActionText;
     private Action? _emptyAction;
 
@@ -81,30 +102,40 @@ public sealed class ListScreenLayout : UserControl
         var pad = LogicalToDeviceUnits(Theme.SpaceLg);
 
         _root.Padding = new Padding(pad);
-        _root.RowStyles.Add(new RowStyle(SizeType.Absolute, LogicalToDeviceUnits(56)));
+        _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _root.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
-        _header.Padding = new Padding(0, 0, pad, 0);
-        _header.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-        _header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        _header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        _filterCard.AutoSize = true;
+        _filterCard.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        _filterCard.Content.Dock = DockStyle.Top;
 
-        _headerLeft.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-        _headerLeft.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        _headerLeft.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 35F));
-        _headerLeft.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 65F));
-        _headerLeft.Controls.Add(_titleLabel, 0, 0);
-        _headerLeft.Controls.Add(_search, 1, 0);
-        _headerLeft.Controls.Add(_filters, 2, 0);
+        _filterBody.AutoSize = true;
+        _filterBody.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        _filterBody.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        _filterBody.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        _filterBody.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _filterBody.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _filterBody.Controls.Add(_subtitle, 0, 0);
+        _filterBody.Controls.Add(_actions, 1, 0);
+        _filterBody.Controls.Add(_searchRow, 0, 1);
+        _filterCard.Content.Controls.Add(_filterBody);
+        _filterBody.Layout += (_, _) => SyncFilterCardContentHeight();
 
-        _header.Controls.Add(_headerLeft, 0, 0);
-        _header.Controls.Add(_actions, 1, 0);
+        _searchRow.AutoSize = true;
+        _searchRow.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        _searchRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, LogicalToDeviceUnits(180)));
+        _searchRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        _searchRow.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _searchRow.Controls.Add(_search, 0, 0);
+        _searchRow.Controls.Add(_filters, 1, 0);
+        _search.MinimumSize = new Size(LogicalToDeviceUnits(160), LogicalToDeviceUnits(Theme.ControlHeight));
 
         Theme.StyleGrid(_grid);
         _card.Content.Controls.Add(_grid);
         _overlay.ContentControl = _card;
 
-        _root.Controls.Add(_header, 0, 0);
+        _overlay.Dock = DockStyle.Fill;   // fill the content cell (M0 root cause).
+        _root.Controls.Add(_filterCard, 0, 0);
         _root.Controls.Add(_overlay, 0, 1);
         Controls.Add(_root);
 
@@ -138,16 +169,49 @@ public sealed class ListScreenLayout : UserControl
         };
     }
 
+    /// <summary>
+    /// Lets the filter rows wrap without clipping: the card content follows the measured height
+    /// of the wrapping filter body while the list card keeps the remaining percent row.
+    /// </summary>
+    protected override void OnLayout(LayoutEventArgs e)
+    {
+        base.OnLayout(e);
+        SyncFilterCardContentHeight();
+    }
+
+    private void SyncFilterCardContentHeight()
+    {
+        if (_sizingFilterCard) return;
+
+        var bodyHeight = _filterBody.Height;
+        if (_filterCard.Content.Height == bodyHeight) return;
+
+        _sizingFilterCard = true;
+        try
+        {
+            _filterCard.Content.Height = bodyHeight;
+            _filterCard.PerformLayout();
+        }
+        finally
+        {
+            _sizingFilterCard = false;
+        }
+    }
+
     /// <summary>Raised about 250 ms after the user stops typing.</summary>
     public event EventHandler? SearchChanged;
 
-    /// <summary>The screen heading.</summary>
+    /// <summary>The muted one-line caption under the filter card heading.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Visible)]
-    public string Title
+    public string Subtitle
     {
-        get => _titleLabel.Text;
-        set => _titleLabel.Text = value ?? string.Empty;
+        get => _subtitle.Text;
+        set => _subtitle.Text = value ?? string.Empty;
     }
+
+    /// <summary>The live subtitle label, used by the host screen for status text.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Label SubtitleLabel => _subtitle;
 
     /// <summary>The current search text, empty while the hint is showing.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Visible)]
@@ -172,9 +236,15 @@ public sealed class ListScreenLayout : UserControl
     /// <summary>The styled grid hosted by the card.</summary>
     public DataGridView Grid => _grid;
 
+    /// <summary>Current overlay state, used by screens to avoid overwriting an Error.</summary>
+    public ViewState State => _overlay.State;
+
     /// <summary>Callback used by the Error state's Retry button. Set to null to hide it.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Action? ErrorRetry { get; set; }
+
+    /// <summary>Stops a pending debounce, for example after a save clears the search box.</summary>
+    public void StopSearch() => _debounce.Stop();
 
     /// <summary>Sets the caption and callback for the Empty state's action button.</summary>
     public void SetEmptyAction(string text, Action callback)
@@ -184,6 +254,18 @@ public sealed class ListScreenLayout : UserControl
         if (_overlay.State == ViewState.Empty)
             SetState(ViewState.Empty, _overlay.Message);
     }
+
+    /// <summary>Removes the Empty-state action so the slot renders no button.</summary>
+    public void ClearEmptyAction()
+    {
+        _emptyActionText = null;
+        _emptyAction = null;
+        if (_overlay.State == ViewState.Empty)
+            SetState(ViewState.Empty, _overlay.Message);
+    }
+
+    /// <summary>Shortcut for the Error state, used by screen load catches.</summary>
+    public void SetError(string? message = null) => SetState(ViewState.Error, message);
 
     /// <summary>Moves the overlay to one of its four states.</summary>
     public void SetState(ViewState state, string? message = null)

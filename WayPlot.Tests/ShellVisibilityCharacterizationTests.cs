@@ -7,8 +7,8 @@ namespace WayPlot.Tests;
 
 /// <summary>
 /// Adapts the Phase 2.1 BuildTabs() characterization to the single ModuleAccess gate. Only the
-/// three approved parity exceptions are allowed: intelligence gone, role-omitted modules muted,
-/// and null tier hides every tenant module.
+/// three approved parity exceptions are allowed: intelligence gone, role-denied modules hidden
+/// (S6), and null tier hides every tenant module.
 /// </summary>
 public sealed class ShellVisibilityCharacterizationTests
 {
@@ -50,8 +50,6 @@ public sealed class ShellVisibilityCharacterizationTests
         foreach (var item in items)
         {
             Assert.Equal(expected[item.Key], item.State);
-            if (item.State == ModuleVisibility.Muted)
-                Assert.Equal(ModuleAccess.RoleDeniedReason, item.Reason);
             if (item.State == ModuleVisibility.Visible)
                 Assert.Null(item.Reason);
         }
@@ -118,7 +116,7 @@ public sealed class ShellVisibilityCharacterizationTests
         var items = presenter.BuildShellItems();
 
         Assert.Contains(items, item => item.State == ModuleVisibility.Visible);
-        Assert.Contains(items, item => item.State == ModuleVisibility.Muted);
+        Assert.Contains(items, item => item.State == ModuleVisibility.Hidden);
         Assert.Null(presenter.AllHiddenMessage(items));
     }
 
@@ -137,18 +135,18 @@ public sealed class ShellVisibilityCharacterizationTests
                 ["pipeline-summary"] = ModuleVisibility.Visible,
                 ["deals"] = ModuleVisibility.Visible,
                 ["commissions"] = ModuleVisibility.Visible,
-                ["team"] = ModuleVisibility.Muted,
-                ["review"] = ModuleVisibility.Muted
+                ["team"] = ModuleVisibility.Hidden,
+                ["review"] = ModuleVisibility.Hidden
             },
             Roles.Agent => new Dictionary<string, ModuleVisibility>
             {
                 ["parcel-map"] = ModuleVisibility.Visible,
                 ["contacts"] = ModuleVisibility.Visible,
                 ["pipeline-summary"] = ModuleVisibility.Visible,
-                ["deals"] = ModuleVisibility.Muted,
+                ["deals"] = ModuleVisibility.Hidden,
                 ["commissions"] = ModuleVisibility.Visible,
-                ["team"] = ModuleVisibility.Muted,
-                ["review"] = ModuleVisibility.Muted
+                ["team"] = ModuleVisibility.Hidden,
+                ["review"] = ModuleVisibility.Hidden
             },
             _ => throw new ArgumentOutOfRangeException(nameof(role), role, "Unknown role")
         };

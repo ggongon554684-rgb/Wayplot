@@ -1,7 +1,7 @@
-# WayPlot UI extension guide (Phase 2)
+# WayPlot UI extension guide (Phases 2–3B)
 
-This guide covers the shell and shared UI APIs that exist now. It uses only types and methods that
-are in the repository. Phase 3 screen restyling is not covered here.
+This guide covers the shell, shared UI APIs and screen-extension slots that exist now. It uses only
+types and methods that are in the repository. Screens other than Contacts are not restyled here.
 
 ## 1. Add a Tier A module
 
@@ -121,3 +121,96 @@ Build and test with:
 dotnet build WayPlot\WayPlot.slnx
 dotnet test WayPlot.Tests\WayPlot.Tests.csproj
 ```
+
+## 7. Adding a Tier B feature inside an existing Tier A screen
+
+Tier B adds features by registering contributions; it does not edit Tier A screen layout code.
+`WayPlot/AppScreenExtensions.cs` is the one start-up hook and `Program.cs` calls it once. It is
+empty today, so every slot resolves to an empty list in the real app. Tests call
+`ScreenExtensions.Reset()`; no fake registration is ever added to the real container.
+
+`AccessRequirement` is the shared tier / role / feature shape. `AppModuleDescriptor.Requirement`
+exposes it for modules, and every registered contribution carries one too. `ModuleAccess.Evaluate`
+is still the single gate: SuperAdmin is Hidden, a null tier is Hidden, a tier below the requirement
+is Hidden, a role outside `AllowedRoles` is Muted with `ModuleAccess.RoleDeniedReason`, a false
+feature predicate is Muted with `ModuleAccess.FeatureDisabledReason`, and everything else is
+Visible. Hidden contributions are never returned by `Resolve`; Muted contributions are returned
+with their reason so the host can render a disabled control with a tooltip.
+
+`ScreenExtensions.Register(slotKey, AccessRequirement, order, factory)` adds one contribution.
+`ScreenExtensions.Resolve(slotKey, ICurrentUser, ITenantFeatures)` returns Visible and Muted
+contributions sorted by `order`; equal orders keep registration order. Slot keys are only the
+constants in `SlotKeys`.
+
+| Slot key | Hosting screen | Hosted so far |
+|---|---|---|
+| `contacts.filters` | `ContactsView` | Phase 3A |
+| `contacts.actions` | `ContactsView` | Phase 3A |
+| `contacts.columns` | `ContactsView` | Phase 3A |
+| `contact-detail.sections` | `ContactsView` detail pane | Phase 3B |
+| `contact-detail.actions` | `ContactsView` detail pane | Phase 3B |
+| `pipeline.filters` | `PipelineSummaryView` | Phase 3C |
+| `pipeline.card-badges` | `PipelineSummaryView` | Phase 3C |
+| `deals.actions` | Deals list screen | hosted in Phase 3X |
+| `deal-detail.sections` | Deal detail screen | hosted in Phase 3X |
+
+Contribution inputs are deliberately plain:
+
+- Filter: text, click delegate and `ButtonKind`; rendered as a styled button in `FiltersPanel`.
+- Action: text, click delegate and `ButtonKind`; rendered as a styled button in `ActionsPanel`.
+- Column: header, logical width and a lookup taking a `Guid` record id and returning display text.
+  `Guid` is the id type on `PeopleListItemDto` and other WayPlot contracts.
+- Badge: a `(category, value)` pair of strings for `StatusPill.SetStatus`; no domain value is passed.
+- Section: a function taking the selected record `Guid` and returning a `Control`.
+
+The Contacts detail pane hosts `contact-detail.sections` after its own Contact details, Money
+summary, Lead history and Parcels sections. Each section factory receives the selected record id
+(`ContactId` when present, otherwise the person id) and returns a `Control`; the pane places that
+control in the same scrolling `TableLayoutPanel`. `contact-detail.actions` buttons are appended to
+the single right-wrapping detail action `FlowLayoutPanel` after all native actions. Muted
+contributions render as disabled controls with the gate reason as a tooltip. An empty slot adds no
+control, header or gap.
+
+The exact id rule for the contact detail slots is: `OpenDetailAsync` sets
+`_selectedContactId = person.ContactId ?? person.Id` (`WayPlot/Views/ContactsView.cs:596`), and both
+`contact-detail.sections` (`:1241`) and `contact-detail.actions` (`:1322`) receive that value. A
+contact list row has `ContactId == Id`, and an unmerged landowner row has `ContactId == null` with
+`Id` equal to the owner id, so the list row and its detail currently resolve to the same `Guid`.
+Risk to watch: if a future row supplies a different `ContactId` from its `Id`, list-row lookup and
+detail-slot lookup would diverge. In that case `ShowContactSelection` still compares the pending id
+with `PeopleListItemDto.Id` (`:128`), so the incoming id must remain the row `Id` for the hand-off.
+
+M3 keeps these slots inside the new right-hand detail card. Native role-denied actions are removed
+from the action row entirely by `ContactDetailPresentation.ActionVisibility`; state-denied actions
+stay visible and muted with their reason. Contribution buttons keep the existing `ModuleAccess`
+Hidden/Muted behaviour.
+
+S6 permission-source rule (N1/N2): a role-gated control in a view must take its visibility from an
+existing presenter permission member, such as `CanImport`, `CanCapture`, `CanEditContacts`,
+`IsAdmin`, `IsAgent` or `CanShowDealDocuments`. Never add a hand-written role comparison in the
+view. In particular, `ContactsView` Import CSV follows `ContactsPresenter.CanImport`, which allows
+Agent and TenantAdmin, not `IsAdmin`; an Agent sees Import CSV. A read-only workspace keeps it
+visible and muted with `TenantAccessPolicy.ReadOnlyWorkspaceMessage`. If a master-prompt sentence
+conflicts with a presenter permission member, the presenter member wins and the conflict is
+reported. The full M3 member-by-member audit is in `docs/UI_INVENTORY.md`.
+
+The pipeline summary hosts `pipeline.filters` in its slim filter card after the built-in search,
+parcel, agent and closed-lead filters. Since M4, `pipeline.card-badges` renders every contributed
+`(category, value)` pair as a small `StatusPill` on the lead row inside its provider-ordered stage
+card, beside that lead's own closed-request and deal pills. Every badge pill is tagged with the
+lead row's `LeadCardDto.LeadId`; the contact hand-off still uses `LeadCardDto.ContactId` to open
+Contacts. Badge contributions do not receive the DTO. Muted contributions stay visible,
+disabled/recoloured and carry the gate reason in the pill's accessible name; muted filter buttons
+keep the disabled-button reason tooltip. An empty slot adds no control, header or gap.
+
+No contribution accepts a DTO, view model, repository or database context. A column lookup and a
+section builder receive only the existing record id, so no existing contract has to change.
+
+Worked example in prose only: a future lead-temperature feature would register one badge
+contribution into `pipeline.card-badges` with a Tier B requirement and the appropriate plan flag.
+The badge would carry a stable category string and a value string chosen from the feature's own
+plain data, and the hosting pipeline screen would pass that pair to `StatusPill.SetStatus`. The same
+feature would register one column contribution into `contacts.columns` with a Tier B requirement, a
+short header and width, and a lookup that takes a contact record id and returns the display text.
+Both registrations would go in `AppScreenExtensions.RegisterExtensions()`. With the registry empty,
+neither a pill nor a column appears and the existing screens keep their current spacing.

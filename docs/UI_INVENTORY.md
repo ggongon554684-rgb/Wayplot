@@ -188,7 +188,7 @@ No `pipeline` key is registered; `PipelineView` is legacy/unreferenced by the sh
 
 | Screen | View file(s) | Presenter | View interface | Notes |
 |---|---|---|---|---|
-| Parcel map | `WayPlot/Views/ParcelMapView.cs`, `.Designer.cs`; map host `WayPlot/UI/LeafletMapControl.cs`, `.Designer.cs`; interface `WayPlot/UI/IParcelMapControl.cs` | `WayPlot/Presenters/ParcelMapPresenter.cs` | `IParcelMapView` in `WayPlot/Presenters/ParcelMapPresenter.cs:10` | WebView2 confirmed at `LeafletMapControl.cs:3,148,181`; assets mapped from `assets` folder. Map panel layout only in Phase 3D. |
+| Parcel map | `WayPlot/Views/ParcelMapView.cs`, `.Designer.cs`; map host `WayPlot/UI/LeafletMapControl.cs`, `.Designer.cs`; interface `WayPlot/UI/IParcelMapControl.cs` | `WayPlot/Presenters/ParcelMapPresenter.cs` | `IParcelMapView` in `WayPlot/Presenters/ParcelMapPresenter.cs:10` | WebView2 confirmed at `LeafletMapControl.cs:3,148,181`; assets mapped from `assets` folder. M5 rebuilt the parcel information pane inside the existing view; the protected map host, WebView2 and assets are unchanged. |
 | Contacts list | `WayPlot/Views/ContactsView.cs`, `.Designer.cs` | `WayPlot/Presenters/ContactsPresenter.cs` | `IContactsView` in `WayPlot/Presenters/ContactsPresenter.cs:10-15` | Active screen. |
 | Contact detail | Same `ContactsView` right-hand detail panel; `ContactsView.cs:416+`, `AddLeadCard` at `:767+` | Same `ContactsPresenter` | Same `IContactsView` | No separate detail form/presenter/interface. |
 | Pipeline board (active) | `WayPlot/Views/PipelineSummaryView.cs`, `.Designer.cs` | `WayPlot/Presenters/PipelineSummaryPresenter.cs` | `IPipelineSummaryView` in `WayPlot/Presenters/PipelineSummaryPresenter.cs:9-14` | Registered as `pipeline-summary` and shown as "Pipeline summary". |
@@ -248,11 +248,11 @@ No `DialogBase` pattern exists; dialog sizing/clipping at >100% DPI remains a Ph
 
 ### Where the text lives
 
-- `WayPlot/Views/ContactsView.Designer.cs:152`: initial label text `"Loading contacts..."`.
-- `WayPlot/Views/ContactsView.cs:22`: `_normalStatus` initially `"Loading people..."`.
-- `WayPlot/Views/ContactsView.cs:345-394`: `ShowContacts(...)`; line 353 sets `lblSummary.Text = _normalStatus` unconditionally.
-- `WayPlot/Views/ContactsView.cs:1068-1077`: `ShowStatus(text, isError)` also writes `lblSummary.Text`, colours it, and restarts a 4-second timer.
-- `WayPlot/Views/ContactsView.cs:1079-1084`: `RestoreStatus()` restores `_normalStatus`.
+- `WayPlot/Views/ContactsView.Designer.cs:71`: `screen.Subtitle` starts as `"Loading people..."`.
+- `WayPlot/Views/ContactsView.cs:41`: `_normalStatus` initially `"Loading people..."`.
+- `WayPlot/Views/ContactsView.cs:522-532`: `ShowContacts(...)`; line 530 sets `screen.SubtitleLabel.Text = _normalStatus` unconditionally.
+- `WayPlot/Views/ContactsView.cs:1544-1555`: `ShowStatus(text, isError)` writes `screen.SubtitleLabel`, colours it, and restarts a 4-second timer.
+- `WayPlot/Views/ContactsView.cs:1557-1562`: `RestoreStatus()` restores `_normalStatus` in the same subtitle label.
 
 ### Call chain
 
@@ -270,7 +270,7 @@ No `DialogBase` pattern exists; dialog sizing/clipping at >100% DPI remains a Ph
    - success → `view.ShowContacts(result.Value)` at line 73, then `view.ShowStatus(notice ?? Summary(...), false)` at line 74;
    - exception → log + `view.ShowStatus(...)` at lines 76-81.
 5. `WayPlot.domain/Services/DataCollection/ContactService.cs:283-405` `ListPeopleAsync` applies `TenantAccessPolicy` scope, reads contacts/leads/deals/parcels/owners/staff, and returns `PeopleListItemDto` rows.
-6. Back in the view, `ShowContacts` fills `listContacts` and clears the label at line 353; `ShowStatus` can also replace it at lines 1068-1077.
+6. Back in the view, `ShowContacts` fills `screen.Grid` and writes the normal subtitle at line 530; `ShowStatus` can also replace it at lines 1544-1555.
 
 ### Checks for common stall causes
 
@@ -282,9 +282,9 @@ No `DialogBase` pattern exists; dialog sizing/clipping at >100% DPI remains a Ph
 
 ### ROOT CAUSE of Contacts loading bug
 
-Historical root cause is documented in `docs/tests/FIX2-UI.md:22-25`: `ContactsView.ShowContacts` previously had a guard like `if (lblSummary.Text.StartsWith("Loading", ...))` around the status update, so once any other status/error text was present the label was not replaced and the screen appeared stuck on "Loading contacts...".
+Historical root cause is documented in `docs/tests/FIX2-UI.md:22-25`: `ContactsView.ShowContacts` previously had a guard like `if (lblSummary.Text.StartsWith("Loading", ...))` around the status update, so once any other status/error text was present the label was not replaced and the screen appeared stuck on "Loading contacts...". `lblSummary` no longer exists; the same status now lives in `screen.SubtitleLabel`.
 
-**Current source already contains the fix**: `WayPlot/Views/ContactsView.cs:353` assigns `_normalStatus` unconditionally, with the comment at line 352 ("Always update summary when fresh data arrives..."). No current code path was found that leaves the label on the designer's initial "Loading contacts..." value forever; timeouts and exceptions both call `ShowStatus`.
+**Current source already contains the fix**: `WayPlot/Views/ContactsView.cs:530` assigns the normal subtitle unconditionally, with the comment at line 529 ("Always update summary when fresh data arrives..."). No current code path was found that leaves the subtitle on its initial loading value forever; timeouts and exceptions both call `ShowStatus`.
 
 ### Proposed fix (do not implement in Phase 0)
 
@@ -299,7 +299,7 @@ In Phase 3A, preserve the unconditional status update and route all list states 
 - Configured provider: `WayPlot.infrastructure/Tenancy/ConfiguredPipelineStageProvider.cs:21-41` loads tenant settings from `PipelineStageConfigJson.SettingKey`; lines 43-51 return stages/config/display name; lines 83-94 fall back to defaults and reject unreadable JSON.
 - Registration: `WayPlot.infrastructure/TenantClientExtensions.cs:28-32,54` registers `ConfiguredPipelineStageProvider` as `IPipelineStageProvider` and `PipelineConfigService`.
 - Board build: `WayPlot.domain/Services/DataCollection/LeadService.cs:338-405`. It calls `pipelineStages.EnsureLoadedAsync()` (line 344), reads configuration (line 367), computes active stages plus inactive stages that still have leads (lines 368-374), then iterates `PipelineStageDefinition.GetStagesForBoard(...)` (line 375). Card names/days-in-stage come from `pipelineStages.GetDisplayName(...)` and stage history (lines 384-398). Column key is parsed from `stageInfo.Key` (line 377), not from a hard-coded UI list.
-- Active view: `WayPlot/Presenters/PipelineSummaryPresenter.cs:33-57` calls `leads.GetPipelineBoardAsync(filter)` and passes `PipelineBoardDto` to `IPipelineSummaryView.ShowSummary`; it never interprets stage order.
+- Active view: `WayPlot/Presenters/PipelineSummaryPresenter.cs:33-57` calls `leads.GetPipelineBoardAsync(filter)` and passes `PipelineBoardDto` to `IPipelineSummaryView.ShowSummary`; it never interprets stage order. Since M4, `WayPlot/UI/PipelineSummaryPresentation.cs` groups the received `PipelineBoardDto.Columns` in that exact provider order, derives counts, caps each stage card at six leads and hides Closed/Lost by layout only when the checkbox is off. A lead whose `LeadStage` key is absent from the columns is added to a display-only `Other` card at the end; no DTO or service is changed.
 - Legacy view: `WayPlot/Presenters/PipelinePresenter.cs:31-39` exposes `Stages`, `ClosingStage`, `StageDisplayName` from the provider; `WayPlot/Views/PipelineView.cs:212-241` builds `PipelineColumnControl`s from `board.Columns`.
 - `WayPlot/Views/MoveStageDialog.cs:15` constructs `new DefaultPipelineStageProvider().GetStages()` for its parameterless designer constructor; runtime callers pass provider stages.
 
@@ -320,7 +320,7 @@ Conclusion: stage names/order are configurable and must be read from `PipelineBo
   - `ButtonStyle.Apply` lines 18-37 creates flat themed buttons.
   - `ButtonStyle.ApplyAvailability` lines 39-70 mutes disabled buttons (Surface back, Disabled fore, default cursor, no hover) and registers a reason tooltip on the parent.
   - `DisabledButtonToolTipTracker` lines 72-128 shows the reason on parent hover because disabled buttons do not receive mouse events.
-- Examples: `ContactsView.cs:325-343` (New/Import), `:873-879` (closed request options), `:946-947` (lead mutations); `DealsView.cs:93,395`; `CommissionsView.cs:67,79`; `ParcelMapView.cs:378-416,477-495,837-845`; `PipelineView.cs:600-609`; `PipelineSummaryView.cs:206-207` (busy Refresh); `PillTabBar.cs:136` (disabled pills).
+- Examples: `ContactsView.cs:325-343` (New/Import), `:873-879` (closed request options), `:946-947` (lead mutations); `DealsView.cs:93,395`; `CommissionsView.cs:67,79`; `ParcelMapView.cs:378-416,477-495,837-845`; `PipelineView.cs:600-609`; `PipelineSummaryView.cs` `SetRefreshBusy` (busy Refresh) and `ApplyRoleActions` (hidden Configure/agent filter, read-only muted Configure); `PillTabBar.cs:136` (disabled pills).
 - Gaps to fix in later phases: some controls are hidden rather than muted, e.g. `MainShellPresenter.cs:28-35` omits tabs by role, `PipelineView.cs:567` sets `btnConfigureStages.Visible = _presenter.IsAdmin`, `MainShell.cs:23-25` shows a read-only banner rather than muting individual actions. Services still enforce permissions, but the UI rule is inconsistent.
 
 ---
@@ -339,9 +339,9 @@ Conclusion: stage names/order are configurable and must be read from `PipelineBo
 
 | Problem | Code finding |
 |---|---|
-| a) Contacts stuck on "Loading contacts..." | Historical guard removed; current `ContactsView.ShowContacts:353` clears unconditionally. No live run performed. See section 6. |
+| a) Contacts stuck on "Loading contacts..." | Historical guard removed; current `ContactsView.ShowContacts:530` clears the subtitle unconditionally. M3 harness verifies Loading/Content/Empty/Error. See section 6. |
 | b) Pipeline board broken/misaligned | Legacy `PipelineView.ShowBoard` previously used zero-height columns; `WayPlot/Views/PipelineView.cs:51-54,221` now clamps to `Math.Max(400, ClientSize.Height)` and handles Resize. Active shell uses `PipelineSummaryView`, whose layout was rebuilt on branch `copilot/pipeline-ui-consistency` and merged to `master`. Live board not run in this phase. |
-| c) Contact detail buttons clipped/misplaced | `WayPlot/Views/ContactsView.cs:767+` `AddLeadCard`; action buttons placed in a wrap-friendly `FlowLayoutPanel` at line 816. Handlers still need per-button verification in Phase 3B. |
+| c) Contact detail buttons clipped/misplaced | M3 detail actions are built by `WayPlot/Views/ContactsView.cs:1011` `BuildDetailActions` into the single right-wrapping `detailActions` row; role denial now hides controls, state denial mutes them. M3 harness checks the row and role visibility. |
 | d) Dialogs clipped at >100% scaling | High-DPI mode not explicitly configured; dialogs are a mix of absolute and panel layout (section 5). `LoginForm`, `ContactImportDialog`, `LogInteractionDialog`, `AttachLeadDialog` are highest risk. |
 | e) Not a professional desktop app | Shell uses owner-drawn pill row, navy/white theme with inconsistent fonts/sizes; no sidebar/top-bar title/status strip; 75 colour-literal sites and 9 `new Font(...)` sites outside `Theme.cs` (baseline count). Tier B disabled Intelligence tab is still present. |
 
@@ -416,3 +416,304 @@ Legend: `V` = Visible and enabled; `M` = visible but Muted with a reason; `H` = 
 | Agent | null | H | H | H | H | H | H | H | — |
 
 Approved parity exceptions: (a) `intelligence` has no descriptor; (b) role-omitted tenant modules are Muted instead of omitted; (c) `null` tier hides every tenant module, as E1 requires. D1(a) trace: `AuthController.Login` reads `tenant?.Plan?.Tier`, `Plan.Tier` is non-nullable and `Tenant.PlanId` is required, and `SessionStarter.StartAsync` copies `login.Tier` into `SessionContext`. No real tenant login path produces a null tier. Null tier is a defensive state only.
+
+---
+
+## 13. Deal actions: current duplicated conditions
+
+Documentation only, for Phase 3E. `DealCardControl` is shared and was not changed in Phase 3B;
+`ContactsView` now recreates these actions natively so each can be muted with a reason. These are
+the conditions that must match when both screens use one muted-aware `DealCardControl`.
+
+| Action key | Shown when | Enabled when | Notes |
+|---|---|---|---|
+| `deal-map` | Every deal with a parcel | A map hand-off callback exists | Invokes `ShowParcelOnMap(parcel id)`. |
+| `payments` | Every deal | Always | Toggles the payment section and label. |
+| `record-payment` | Every deal | Deal is not Pending and status is Current/Overdue, and (`IsAgent` or `IsAdmin`) | Read-only overrides with the existing mutation reason. |
+| `cancel-deal` | Every deal | Deal is not Pending and status is Current/Overdue, and `IsAdmin` | Danger. |
+| `default-deal` | Every deal | Deal is not Pending and status is Current/Overdue, and `IsAdmin` | Danger. |
+| `confirm-request` | Every deal | Deal has a pending Closed request and `IsAdmin` | Read-only overrides with the existing mutation reason. |
+| `return-request` | Every deal | Deal has a pending Closed request and `IsAdmin` | Read-only overrides with the existing mutation reason. |
+| `cancel-request` | Every deal | Deal has a pending Closed request and `IsAgent` | Read-only overrides with the existing mutation reason. |
+| `deal-documents` | Every deal | `CanShowDealDocuments` | Opens the documents dialog; adding inside it is separately gated by read-only. |
+| `confirm-payment` | Every expanded payment | Payment status is AwaitingAdmin and `IsAdmin` | Read-only overrides with the existing mutation reason. |
+| `return-payment` | Every expanded payment | Payment status is AwaitingAdmin and `IsAdmin` | Read-only overrides with the existing mutation reason. |
+
+Muted buttons remain visible with the gate reason as a tooltip. The old `DealCardControl` omitted
+unavailable buttons instead of muting them; 3E should align both screens on the native table above.
+
+---
+
+## M5 — Parcel information pane inventory
+
+- The protected map host is never re-parented, hidden, collapsed, disposed or recreated. It stays
+  docked Fill in the map cell; the WebView2, JS/HTML assets and `IParcelMapControl` are unchanged.
+  Every M5 visual harness swaps in a placeholder map and never starts WebView2.
+- The right inspector is a `Card` inside `layoutMain.Panel2`, collapsed until a parcel is selected.
+  The splitter clamps are unchanged: 280 logical px minimum panel, 420 logical px minimum map and
+  60% of the window as the maximum panel, re-applied on resize and DPI change.
+- The inspector has exactly one scroll host, `inspector.Content`. The facts section, description and
+  photo strip have no inner scrollbar. Only the leads `ListView` scrolls, and only when it holds
+  more than six rows.
+- Cards use 12 px vertical gaps and 16 px padding. The 13 fact rows are a two-column key/value grid.
+  Description and Last changed use muted text and wrap without a fixed height.
+- The Actions card uses two equal-width columns for the Parcel and Owner groups. A group caption is
+  rendered only when that group has at least one visible button. Danger buttons (`Archive parcel`,
+  `Archive owner`, `Remove photo`) are supplied last and occupy the last cells. Role-denied buttons
+  leave the layout; state-unavailable buttons stay visible and muted with a reason.
+- Photos: the header shows a count or "No photos yet."; the strip wraps whole thumbnail rows, has
+  no inner scrollbar and grows to fit 0, 1 or 12 photos without reserved empty height.
+- Leads: the header is muted while loading; the list is capped at six visible rows and only then
+  owns an inner vertical scrollbar. Stage pills are drawn with the shared `StatusPill` painter; no
+  `LeadStage` value or `ToString()` is used for display.
+- Status uses `StatusPill.SetStatus("ParcelStatus", ...)` with only `Available`, `Reserved`, `Sold`
+  and `Leased`. No `LeadStage` value, enum `ToString()` or new status is used.
+- Existing fields only: 13 facts, description, last changed, linked leads, photos and documents.
+  Every original Click handler, photo-loading path, document hand-off and map hand-off is retained.
+- Mode-only map buttons stay visible and are muted only for mode state; `New parcel` remains the only
+  Primary button and the toolbar continues to use the existing `CanPlotParcel`/`PlotPermission`
+  members unchanged.
+- Inspector width store: `%LOCALAPPDATA%\WayPlot\parcel-map.settings` holds only the parcel
+  inspector width as one invariant integer in **device pixels**, read in `LoadInspectorWidth()` on
+  `OnLoad` and written in `SaveInspectorWidth()` on `SplitterMoved`. Contacts uses its own
+  `contacts-detail.settings`; the two widths no longer overwrite each other.
+- `parcel-map` has **no slots by design** in `SlotKeys`; none was created.
+- Parcel-load error shows a slim banner with **Try again** that reruns `Presenter.LoadAsync()`. No
+  Loading/Empty overlay and no WebView2-failure mirroring was added. Today a WebView2 failure is
+  presented only by the protected control: `webView` and `btnFitAll` are hidden and a centred
+  `lblUnavailable` explains that the Edge WebView2 Runtime is needed.
+- Raw M5 colour checklist rows are cleared: `ParcelColors.For` now resolves only `Theme` tokens and
+  the parcel inspector contains no raw colour literals assigned to M5.
+
+### M5 O4 presenter-member audit
+
+Every role-gated parcel-pane control below resolves visibility through an existing
+`ParcelMapPresenter` member. No new role comparison was added to the view.
+
+| Control | Existing presenter member(s) | Hidden or muted |
+|---|---|---|
+| Attach lead | `CanShowAttachLead`, `CanAttachLeads`, `AttachUnavailableReason` | Hidden when `CanShowAttachLead` denies the role; visible muted with the reason for no selection or unavailable attachments. |
+| Edit details | `CanShowParcelActions`, `GetEditPermission(parcelId)` | Hidden when `CanShowParcelActions` denies the role; visible muted with the `RuleResult` reason for no selection, read-only workspace or another agent's parcel. |
+| Edit shape | `CanShowParcelActions`, `GetShapeEditPermission(parcelId)` | Hidden when `CanShowParcelActions` denies the role; visible muted with the `RuleResult` reason for no selection, read-only workspace, assignment or unusable geometry. |
+| Change price | `CanShowParcelActions`, `CanShowAdminParcelActions`, `ChangeParcelPricePermission` | Hidden for non-admin roles or when `CanShowParcelActions` is false; visible muted with the `RuleResult` reason for no selection or read-only workspace. |
+| Reassign | `CanShowParcelActions`, `CanShowAdminParcelActions`, `ReassignParcelPermission` | Hidden for non-admin roles or when `CanShowParcelActions` is false; visible muted with the `RuleResult` reason. |
+| Archive parcel | `CanShowParcelActions`, `CanShowAdminParcelActions`, `ArchiveParcelPermission` | Hidden for non-admin roles or when `CanShowParcelActions` is false; visible muted with the `RuleResult` reason. Danger styling is last in the group. |
+| Edit owner | `CanShowOwnerActions`, `OwnerEditPermission` | Hidden when `CanShowOwnerActions` denies the role; visible muted with the `RuleResult` reason. |
+| Archive owner | `CanShowOwnerActions`, `CanShowOwnerArchive`, `OwnerArchivePermission` | Hidden for non-admin roles or when `CanShowOwnerActions` is false; visible muted with the `RuleResult` reason. Danger styling is last in the group. |
+| Add photos | `CanShowPhotoActions`, `GetPhotoMutationPermission(parcelId)` | Hidden when `CanShowPhotoActions` denies the role; visible muted with the `RuleResult` reason for no selection, read-only workspace or a busy photo operation. |
+| Remove photo | `CanShowPhotoActions`, `GetPhotoMutationPermission(parcelId)` | Hidden when `CanShowPhotoActions` denies the role; visible muted with the `RuleResult` reason for no selection, no selected photo, read-only workspace or a busy photo operation. Danger styling is last in the photo row. |
+| Documents | `CanShowDocumentActions`, `DocumentReadPermission` | Hidden when `CanShowDocumentActions` denies the role; visible muted with the `RuleResult` reason for no selection or unreadable documents. |
+
+Conflict reported under O4: the earlier Phase 3D wording described role and read-only gates alike as
+visible-muted. M5 separates them — a role refusal hides the control through the presenter gate, while
+read-only, busy, no-selection and no-photo states keep the control visible and muted with its reason.
+Where master wording and a presenter member disagree, the presenter member wins. No permission rule
+was changed.
+
+---
+
+## M0 findings — blank Contacts list root cause
+
+Evidence: outside-repo harness `C:\Users\gabny\source\repos\wayplot-ui-harness` (references
+`WayPlot.csproj`, removes the WebView2.Wpf reference exactly like `WayPlot.Tests`). Snapshots and a
+full geometry dump are in `C:\Users\gabny\AppData\Local\Temp\opencode\wayplot-snapshots\M0\`.
+
+### Root cause (measured, not guessed)
+
+`WayPlot/UI/ListScreenLayout.cs` adds its `StateOverlay` to the root `TableLayoutPanel`'s content
+cell **without a Dock or four-sided Anchor**:
+
+- `ListScreenLayout.cs:74` — `private readonly StateOverlay _overlay = new();` (no `Dock`).
+- `ListScreenLayout.cs:124` — `_root.Controls.Add(_overlay, 0, 1);` (default `Anchor = Top|Left`).
+
+A `TableLayoutPanel` keeps an un-docked, un-anchored child at its preferred size instead of
+stretching it to the cell. `StateOverlay` is a `UserControl`, whose preferred size is the WinForms
+default **150 × 150**. The harness measured, at both 1366×768 and 1920×1080:
+
+- `screen.Bounds` = full content area (correct);
+- `overlay.Bounds` = **{X=19, Y=188, Width=150, Height=150}** (collapsed to the top-left corner);
+- `contentHost` / `Card` = 150×150; `grid` = 118×118 with `RowCount = 24`, `Visible = true`.
+
+The load flow is correct and reaches `Content` with 24 bound rows — but the list renders inside a
+150×150 box in the corner, which on a real window reads as a blank screen. The 3A harness "passed on
+geometry" because it checked only `RowCount`/`Visible`/`Height>0` inside that tiny box, never that
+the grid fills the screen.
+
+The correct pattern already exists in this codebase, and is what the M3 fix must use:
+
+- `WayPlot/Views/MainShell.cs:49` — `private readonly StateOverlay _overlay = new() { Dock = DockStyle.Fill };`
+- `WayPlot/Views/PipelineSummaryView.Designer.cs:213` — `listOverlay.Dock = DockStyle.Fill;`
+
+Fix for M3 (deliberately NOT applied in M0): give `_overlay` `Dock = DockStyle.Fill` (or the
+four-sided `Anchor`) before adding it to `_root`.
+
+### The "thin divider ~190 px" line
+
+The most visible element of the collapsed content is the 1 px top border of the `Card`
+(`RoundedPanel.OnPaint` → `g.DrawPath(...)`, `WayPlot/UI/RoundedPanel.cs:55`). The card is 150
+logical px wide; at 125% DPI that is ≈188 device px, matching the reported "around 190 px". The
+card's white fill on the light canvas is near-invisible, so only that border line shows.
+
+### Flow trace (initial load, reload after save, search, filters)
+
+All four entry points reach `ContactsPresenter.LoadAsync` → `view.ShowContacts(...)`, which fills
+`_rows` then calls `ApplyFinalState()` → `screen.SetState(Content)` → `StateOverlay.SetContent()`.
+That chain is correct; the bug is purely layout, downstream of the state machine (the `Content` state
+is entered, but its host is 150×150).
+
+- Initial load: `ContactsView.OnLoad` (`ContactsView.cs:110`) → `LoadContactsAsync` (`:128`/`:328`).
+- Reload after save: `NewContactAsync` (`ContactsView.cs:368`) → `LoadContactsAsync(null, saved.Message)` (`:387`).
+- Debounced search: `ListScreenLayout` debounce timer raises `.SearchChanged` (`ListScreenLayout.cs:152`) → handler (`ContactsView.cs:50`).
+- Kind filter: `SetKindAsync` → `LoadContactsAsync`; agent filter: `cboAgent.SelectedIndexChanged` → `LoadContactsAsync`.
+
+### Audit of other screens for the same failure class
+
+- `PipelineSummaryView` — uses `StateOverlay` but docks it (`PipelineSummaryView.Designer.cs:213`); **not affected**.
+- `MainShell` — docks its `StateOverlay` (`MainShell.cs:49`); **not affected**.
+- `DealsView`, `CommissionsView`, `AdminReviewView` (Review), `TeamAdminView`, `ParcelMapView` — do
+  not use `ListScreenLayout` or `StateOverlay` (legacy layouts; grep found no occurrence), so they
+  cannot exhibit this specific collapse. Their blank/clip status will be measured by the mandatory
+  S10 harness when each is restyled in M5/M6/M7/M8; not verifiable headlessly today without their
+  presenters/data.
+
+### Harness evidence
+
+- Content-24 sample: whole-view distinct colours ≈ 10–14 (flat / blank); grid region (118×118) ≈ 64
+  distinct colours (real rows, but confined to the tiny box).
+- Snapshots saved for states A (initial) / B (loading) / C (content 24) / D (empty) / E (error) at
+  1366×768 and 1920×1080: `C:\Users\gabny\AppData\Local\Temp\opencode\wayplot-snapshots\M0\`.
+
+---
+
+## Raw color literals to remove
+
+M2 did **not** restyle the legacy deal and pipeline screens. These raw colours remain on disk
+and are assigned to the milestone that restyles their screen. `Theme` tokens already exist for
+every one of them; replace the literal with the token in that milestone, not before. No file in
+this table is touched by M2. The only raw colour literals found in M2-touched files were three
+`Color.White` foregrounds in `NavSidebar.cs` (2) and `StyledButton.cs` (1); they were replaced now
+with the new `Theme.OnDark` token.
+
+| File | Line(s) | Literal | Replace with token | Remove in |
+|---|---|---|---|---|
+| `WayPlot/UI/DealCardControl.cs` | 82, 198 | `Color.FromArgb(143, 42, 27)` | `Theme.ErrorText` (`#8F2A1B`) | M6 deals |
+| `WayPlot/UI/DealCardControl.cs` | 155 | `Color.FromArgb(248, 248, 248)` | `Theme.SurfaceAlt` | M6 deals |
+| `WayPlot/UI/DealCardControl.cs` | 269, 284 | `Color.FromArgb(178, 49, 49)` (`#B23131` overdue red) | `Theme.Danger` | M6 deals |
+| `WayPlot/UI/DealCardControl.cs` | 270, 285 | `Color.FromArgb(38, 91, 168)` | `Theme.Info` | M6 deals |
+| `WayPlot/UI/DealCardControl.cs` | 271, 286, 287 | `Color.FromArgb(120, 120, 120)` / `Color.Gray` | `Theme.TextMuted` | M6 deals |
+| `WayPlot/UI/DealCardControl.cs` | 273, 280, 283 | `Color.FromArgb(191, 127, 36)` / `Color.FromArgb(46, 125, 82)` | `Theme.Warning` / `Theme.Success` | M6 deals |
+| `WayPlot/Views/TerminateDealDialog.cs` | 49 | `ColorTranslator.FromHtml("#704B00")` | `Theme.Warning` | M6 deals |
+| `WayPlot/UI/MoneyBarControl.cs` | 51 | `Color.FromArgb(232, 235, 238)` | `Theme.DisabledBack` | M6 deals |
+| `WayPlot/Views/CommissionsView.Designer.cs` | 49, 50 | `Color.FromArgb(245,247,251)`, `Color.FromArgb(227,232,242)` (designer grays) | `Theme.SurfaceAlt`, `Theme.Border` | M6 deals |
+
+Excluded deliberately: `WayPlot/UI/LeafletMapControl.Designer.cs:24`
+(`Color.FromArgb(235, 240, 244)`) belongs to the protected WebView2 host, not to a restyled
+screen. `Theme.cs` hex literals are the token definitions themselves, and `Color.FromArgb` inside
+`Theme.Mix` / `StatusPill.Mix` is computed blending, not a fixed colour literal.
+
+---
+
+## M2 — shell layout inventory
+
+- Full-height navy sidebar: `_root.SetRowSpan(_sidebar, 4)` in `MainShell.cs`; black/dark row spans
+  all four rows. Active item uses `Theme.SidebarActive`, text `Theme.SidebarText`.
+- Nav items are a fixed `Theme.NavItemHeight` (44 logical px, DPI-scaled) absolute row with a final
+  100% spacer row; no item grows to fill leftover height (`NavSidebar.cs:191,200-203`).
+- Role denial is `ModuleVisibility.Hidden` at `ModuleAccess.cs:62` (S6). Hidden items are not
+  rendered; tier-null and SuperAdmin are also Hidden with their agreed reasons.
+- Top bar items live in a right-aligned `OrderedSlotPanel` docked Fill with a vertical pad computed
+  from `(Theme.TopBarHeight - Theme.ControlHeight) / 2`; the bottom divider is 1 px `Theme.Border`
+  (`MainShell.cs:179-190`). Status strip version label is always added.
+- Ampersands: the only runtime strings containing `&` are the `deals` descriptor title
+  (`AppModules.cs:85`), `DealsView.Designer.cs:97` and `CommissionsView.Designer.cs:107`. All three
+  controls set `UseMnemonic = false`; `StyledButton.OnPaint`, `StatusPill.OnPaint`/`FitToText` and
+  `StatusChip.OnPaint` use `TextFormatFlags.NoPrefix`. No tooltip text contains `&`.
+- Rounded surfaces: `StyledButton`, `RoundedPanel`/`Card` and `StatusPill` all paint an antialiased
+  `GraphicsPath` with `SmoothingMode.AntiAlias` and never assign `Region`. The M2 snapshot
+  `design-sheet.png` samples a button corner and shows intermediate blended pixels.
+
+---
+
+## M3 — Contacts list and detail inventory
+
+- `ListScreenLayout` now renders one `Card` filter strip (`_filterCard`) above one `Card` list
+  (`_card`) inside `StateOverlay`. The muted one-line `_subtitle` carries the list count/status;
+  the visible module title lives only in `MainShell`'s top bar. `SubtitleLabel` is the live label
+  used by `ContactsView.ShowStatus`/`RestoreStatus`.
+- The filter strip hosts search, `contacts.filters` (kind chips and the admin-only agent filter)
+  and `contacts.actions` (New contact and Import CSV) in right-aligned slots. The detail pane is
+  a separate `Card` (`detailPanel`) in `root` column 1 with the existing adjustable device-pixel
+  width. Its only scroll host is `detailScroll`.
+- Detail header: `AvatarBadge` + name + optional `Client` `StatusPill` + Close. Body sections are
+  `DetailSection` and a `Card` of `SummaryTile`s for deals, followed by a right-aligned wrapping
+  `FlowLayoutPanel` of actions. Slot keys `contact-detail.sections` and `contact-detail.actions`
+  still use `person.ContactId ?? person.Id`.
+- S6 presentation only: the agent filter (`IsAdmin`), Import CSV when `CanImport` denies it,
+  role-denied New contact and role-denied detail actions are hidden. Import CSV is visible for an
+  Agent because `ContactsPresenter.CanImport` allows Agent and TenantAdmin; a read-only workspace
+  keeps it visible and muted. Read-only workspace, missing map hand-off and unavailable workflow
+  options stay visible and muted through `ContactDetailPresentation.ActionVisibility`.
+- Width persistence: `ContactsDetailPresentation` owns `SettingsFileName`
+  (`contacts-detail.settings`), `DefaultWidth` (380 device px), the 330/420 logical minima and
+  `ClampWidth`. `Parcel map` and `PipelineView` still use their own existing behaviour.
+- Raw M3 colour checklist rows were cleared: `ContactsView.cs` overdue red is `Theme.Danger`,
+  danger-button foreground is `Theme.OnDark`, and the former designer gray is gone because the
+  detail pane is now a `Card`.
+
+### M3 S6 presenter-member audit
+
+Every M3 control changed from muted to hidden resolves its visibility through an existing
+`ContactsPresenter` permission member. No view contains a new hand-written role comparison.
+
+| Control | File and line | Presenter permission member |
+|---|---|---|
+| Agent filter | `WayPlot/Views/ContactsView.cs:310` | `IsAdmin` |
+| New contact | `WayPlot/Views/ContactsView.cs:400` | `CanCapture` |
+| Import CSV | `WayPlot/Views/ContactsView.cs:401` | `CanImport` (N1; no longer `IsAdmin`) |
+| Edit contact | `WayPlot/Views/ContactsView.cs:1027` | `CanEditContacts` |
+| Archive contact | `WayPlot/Views/ContactsView.cs:1034` | `IsAdmin` |
+| Add lead | `WayPlot/Views/ContactsView.cs:1046` | `CanCapture` |
+| Switch lot | `WayPlot/Views/ContactsView.cs:1065` | `CanCapture` |
+| Request Closed | `WayPlot/Views/ContactsView.cs:1074` | `CanCapture` |
+| Record payment | `WayPlot/Views/ContactsView.cs:1104` | `CanCapture` |
+| Cancel deal | `WayPlot/Views/ContactsView.cs:1111` | `IsAdmin` |
+| Default deal | `WayPlot/Views/ContactsView.cs:1118` | `IsAdmin` |
+| Confirm Closed request | `WayPlot/Views/ContactsView.cs:1129` | `IsAdmin` |
+| Return Closed request | `WayPlot/Views/ContactsView.cs:1136` | `IsAdmin` |
+| Cancel Closed request | `WayPlot/Views/ContactsView.cs:1143` | `IsAgent` |
+| Deal documents | `WayPlot/Views/ContactsView.cs:1152` | `CanShowDealDocuments` |
+| Confirm payment | `WayPlot/Views/ContactsView.cs:1164` | `IsAdmin` |
+| Return payment | `WayPlot/Views/ContactsView.cs:1171` | `IsAdmin` |
+
+Conflict reported under the N2 rule: section 4 step 3 of `UI_MASTER_PROMPT.md` says roles not
+allowed see NO Import CSV, but `ContactsPresenter.CanImport` allows Agent. The presenter member
+wins, so the master wording is treated as stale; Import CSV is hidden only when `CanImport` is
+false. No permission rule was changed.
+
+---
+
+## M4 — pipeline summary inventory
+
+- Active screen: `WayPlot/Views/PipelineSummaryView.cs` and its designer. The old flat
+  `DataGridView`, oversized stage-chip band and in-screen `Pipeline summary` title are gone.
+  The page is a slim filter `Card`, a derived `SummaryTile` row hosted by `BentoGrid`, and a
+  `StateOverlay` whose content is a `BentoGrid` of provider-ordered stage cards inside one
+  scrolling host. `SetRefreshBusy` is kept and still mutes Refresh with a reason.
+- Grouping: `WayPlot/UI/PipelineSummaryPresentation.cs` keeps
+  `PipelineBoardDto.Columns` order and names, adds a display-only `Other` card at the end for any
+  `LeadCardDto.Stage` whose `PipelineStageDefinition.Key` is not one of the supplied column keys,
+  caps each card at the first six leads and derives all tile counts from the loaded board.
+  Closed/Lost hiding is layout-only (`ForDisplay`) and never filters or mutates the board.
+- S6: `PipelineSummaryView.ApplyRoleActions` hides Configure stages and the agent filter from
+  non-admins using `PipelineSummaryPresenter.IsAdmin`; Configure stages stays visible and muted
+  for a read-only admin using `CanConfigureStages` and `ConfigureStagesUnavailableReason`.
+  No new view role comparison and no permission-rule change was introduced.
+- Slots: `pipeline.filters` stays in the filter card; `pipeline.card-badges` pills are rendered on
+  each lead row next to its existing closed-request and deal pills, tagged with
+  `LeadCardDto.LeadId`.
+- `BentoGrid` gained optional `MinimumCardWidth` and `MaximumColumns` so the compact tile row can
+  use up to four columns without consuming the stage-card body at the 1100x700 minimum window.
+  Default breakpoint behaviour used by other screens is unchanged.
+- Raw M4 colour checklist rows were cleared: `PipelineColumnControl.SetDropState` uses
+  `Theme.SuccessTint`, and the former designer gray in `PipelineSummaryView.Designer.cs` is now
+  `Theme.SurfaceAlt`.

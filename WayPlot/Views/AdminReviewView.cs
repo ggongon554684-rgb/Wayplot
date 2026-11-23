@@ -251,7 +251,7 @@ public partial class AdminReviewView : UserControl
     {
         if (IsDisposed) return;
         lblStatus.Text = message;
-        lblStatus.ForeColor = isError ? ColorTranslator.FromHtml("#8F2A1B") : Theme.Muted;
+        lblStatus.ForeColor = isError ? Theme.ErrorText : Theme.Muted;
     }
 
     private static string Summary(AdminReviewData data) =>

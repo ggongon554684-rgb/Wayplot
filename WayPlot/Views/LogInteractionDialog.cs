@@ -1,4 +1,4 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 using WayPlot.domain.Common;
 using WayPlot.domain.Contracts;
 using WayPlot.UI;
@@ -76,7 +76,7 @@ public partial class LogInteractionDialog : Form
             label.ForeColor = Theme.Muted;
         }
         lblLeadStatus.ForeColor = Theme.Muted;
-        lblError.ForeColor = ColorTranslator.FromHtml("#8F2A1B");
+        lblError.ForeColor = Theme.ErrorText;
         txtLeadSearch.Font = Theme.Body;
         cboLead.Font = Theme.Body;
         cboType.Font = Theme.Body;
@@ -229,7 +229,7 @@ public partial class LogInteractionDialog : Form
     {
         if (IsDisposed) return;
         lblLeadStatus.Text = text;
-        lblLeadStatus.ForeColor = isError ? ColorTranslator.FromHtml("#8F2A1B") : Theme.Muted;
+        lblLeadStatus.ForeColor = isError ? Theme.ErrorText : Theme.Muted;
     }
 
     private void ShowError(string text)

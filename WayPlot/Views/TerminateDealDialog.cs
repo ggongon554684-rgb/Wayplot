@@ -53,7 +53,7 @@ public partial class TerminateDealDialog : Form
         lblRefundAmount.ForeColor = Theme.Muted;
         lblEffects.Font = Theme.Small;
         lblEffects.ForeColor = Theme.Muted;
-        lblError.ForeColor = ColorTranslator.FromHtml("#8F2A1B");
+        lblError.ForeColor = Theme.ErrorText;
         txtReason.Font = Theme.Body;
         nudRefundAmount.Font = Theme.Body;
         rdoRefunded.Font = Theme.Body;

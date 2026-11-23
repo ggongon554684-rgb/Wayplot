@@ -74,7 +74,7 @@ public partial class CreateDealDialog : Form
         lblInstallmentCount.ForeColor = Theme.Muted;
         lblDueDay.Font = Theme.Small;
         lblDueDay.ForeColor = Theme.Muted;
-        lblError.ForeColor = ColorTranslator.FromHtml("#8F2A1B");
+        lblError.ForeColor = Theme.ErrorText;
         cboLead.Font = Theme.Body;
         cboPaymentPlan.Font = Theme.Body;
         nudPrice.Font = Theme.Body;

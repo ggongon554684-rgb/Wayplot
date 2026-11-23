@@ -103,6 +103,6 @@ public partial class MoveStageDialog : Form
     private void ShowStatus(string text, bool isError)
     {
         lblStatus.Text = text;
-        lblStatus.ForeColor = isError ? ColorTranslator.FromHtml("#8F2A1B") : Theme.Muted;
+        lblStatus.ForeColor = isError ? Theme.ErrorText : Theme.Muted;
     }
 }

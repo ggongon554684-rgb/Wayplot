@@ -1,4 +1,4 @@
-﻿using Microsoft.Data.SqlClient;
+using Microsoft.Data.SqlClient;
 using System.ComponentModel;
 using System.Data;
 using System.Xml.Linq;
@@ -102,7 +102,7 @@ public partial class ContactDialog : Form
             label.ForeColor = Theme.Muted;
             label.Font = Theme.Small;
         }
-        lblError.ForeColor = ColorTranslator.FromHtml("#8F2A1B");
+        lblError.ForeColor = Theme.ErrorText;
         chkSms.ForeColor = Theme.Text;
         chkEmail.ForeColor = Theme.Text;
         cboReferrerType.Font = Theme.Body;

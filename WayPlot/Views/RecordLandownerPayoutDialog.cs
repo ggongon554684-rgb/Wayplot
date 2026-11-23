@@ -81,7 +81,7 @@ public partial class RecordLandownerPayoutDialog : Form
         lblAmount.ForeColor = Theme.Muted;
         lblReference.Font = Theme.Small;
         lblReference.ForeColor = Theme.Muted;
-        lblError.ForeColor = ColorTranslator.FromHtml("#8F2A1B");
+        lblError.ForeColor = Theme.ErrorText;
         dtpPaidDate.Font = Theme.Body;
         nudAmount.Font = Theme.Body;
         txtReference.Font = Theme.Body;

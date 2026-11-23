@@ -19,6 +19,7 @@ internal static class Program
     private static void Main()
     {
         ApplicationConfiguration.Initialize();
+        AppScreenExtensions.RegisterExtensions();
         TimingLog.Info = AppLog.Info;
         try
         {

@@ -57,6 +57,7 @@ public sealed class StateOverlay : UserControl
 
     public StateOverlay()
     {
+        Dock = DockStyle.Fill;   // Never collapse to the UserControl 150x150 default in a layout cell.
         BackColor = Theme.Background;
         _detail.MaximumSize = new Size(LogicalToDeviceUnits(360), 0);
         _progress.Width = LogicalToDeviceUnits(180);

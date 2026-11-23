@@ -362,14 +362,14 @@ public partial class DealsView : UserControl, IDealsView
     {
         if (IsDisposed) return;
         lblSummary.Text = text;
-        lblSummary.ForeColor = isError ? ColorTranslator.FromHtml("#8F2A1B") : Theme.Muted;
+        lblSummary.ForeColor = isError ? Theme.ErrorText : Theme.Muted;
     }
 
     public void ShowPaymentStatus(string text, bool isError)
     {
         if (IsDisposed) return;
         lblPaymentSummary.Text = text;
-        lblPaymentSummary.ForeColor = isError ? ColorTranslator.FromHtml("#8F2A1B") : Theme.Muted;
+        lblPaymentSummary.ForeColor = isError ? Theme.ErrorText : Theme.Muted;
     }
 
     private Guid? SelectedDealId =>

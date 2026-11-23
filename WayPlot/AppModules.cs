@@ -55,6 +55,7 @@ public static class AppModules
                         services.GetRequiredService<DealService>(),
                         services.GetRequiredService<DocumentService>(),
                         services.GetRequiredService<ICurrentUser>(),
+                        services.GetRequiredService<ITenantFeatures>(),
                         services.GetRequiredService<TenantAccessPolicy>());
                     view.DocumentsDialogFactory = () => services.GetRequiredService<DocumentsDialog>();
                     return view;
@@ -73,7 +74,8 @@ public static class AppModules
                         services.GetRequiredService<ParcelService>(),
                         services.GetRequiredService<StaffService>(),
                         services.GetRequiredService<PipelineConfigService>(),
-                        services.GetRequiredService<ICurrentUser>());
+                        services.GetRequiredService<ICurrentUser>(),
+                        services.GetRequiredService<ITenantFeatures>());
                     return view;
                 },
                 Roles.TenantAdmin, Roles.BranchManager, Roles.Agent)

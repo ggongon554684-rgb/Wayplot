@@ -385,7 +385,7 @@ public partial class ContactImportDialog : Form
         if (IsDisposed)
             return;
         lblSummary.Text = text;
-        lblSummary.ForeColor = isError ? ColorTranslator.FromHtml("#8F2A1B") : Theme.Muted;
+        lblSummary.ForeColor = isError ? Theme.ErrorText : Theme.Muted;
     }
 
     private void UpdateActionAvailability()

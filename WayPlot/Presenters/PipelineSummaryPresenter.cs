@@ -11,6 +11,9 @@ public interface IPipelineSummaryView
     bool IsDisposed { get; }
     void ShowSummary(PipelineBoardDto board);
     void ShowStatus(string text, bool isError);
+    void ShowLoading(string message);
+    void ShowError(string message);
+    bool IsAgentFilterable(StaffListItem staff);
 }
 
 /// <summary>
@@ -24,35 +27,49 @@ public sealed class PipelineSummaryPresenter(
     ParcelService parcels,
     StaffService staff,
     PipelineConfigService pipelineConfig,
-    ICurrentUser user)
+    ICurrentUser user,
+    ITenantFeatures? features = null)
 {
     private int _latest;
 
     public bool IsAdmin => user.Role == Roles.TenantAdmin;
+    public bool IsReadOnly => user.ReadOnly;
+    public bool CanConfigureStages => IsAdmin && !user.ReadOnly;
+    public string ConfigureStagesUnavailableReason => user.ReadOnly
+        ? TenantAccessPolicy.ReadOnlyWorkspaceMessage
+        : "Only a Tenant Admin can change pipeline stages.";
+
+    /// <summary>The signed-in session and plan flags used by screen-extension slots.</summary>
+    public ICurrentUser CurrentUser => user;
+    public ITenantFeatures? Features => features;
+
+    /// <summary>Only active Agents can be chosen in the agent filter.</summary>
+    public static bool IsAgentFilterableRole(string role) => role == Roles.Agent;
+    public bool IsAgentFilterable(StaffListItem staff) => IsAgentFilterableRole(staff.Role);
 
     public async Task LoadAsync(PipelineFilter filter)
     {
         var ticket = ++_latest;
         if (view.IsDisposed) return;
-        view.ShowStatus("Loading pipeline summary...", false);
+        view.ShowLoading("Loading pipeline summary...");
         try
         {
             var result = await leads.GetPipelineBoardAsync(filter);
             if (ticket != _latest || view.IsDisposed) return;
             if (!result.Ok || result.Value is null)
             {
-                view.ShowStatus(result.Message, true);
+                view.ShowError(result.Message);
                 return;
             }
 
             view.ShowSummary(result.Value);
-            view.ShowStatus("", false);
+            view.ShowStatus(string.Empty, false);
         }
         catch (Exception ex)
         {
             WayPlot.UI.AppLog.Error("PipelineSummaryPresenter.LoadAsync", ex);
             if (ticket == _latest && !view.IsDisposed)
-                view.ShowStatus("Could not load the pipeline summary. Try again.", true);
+                view.ShowError("Could not load the pipeline summary. Try again.");
         }
     }
 

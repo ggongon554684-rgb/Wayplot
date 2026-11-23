@@ -17,41 +17,48 @@ with `EmitCompilerGeneratedFiles=true` produced
 `Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);` (line 26 of the generated file).
 The normal solution build then succeeded with 0 warnings and 0 errors.
 
-## 2. Tokens (`WayPlot/UI/Theme.cs`)
+## 2. Tokens (`WayPlot/UI/Theme.cs`) — M1 navy/white bento
 
 | Token | Value | Use |
 |---|---|---|
-| `Primary` | `#1F6F5B` | Main actions, active navigation |
-| `PrimaryDark` | `#174F41` | Primary hover/pressed |
-| `PrimaryTint` | `#E3F1EC` | Hover for secondary actions, selection |
-| `Background` | `#F5F6F4` | Page background |
+| `Primary` | `#1F3C88` | Main actions, active navigation |
+| `PrimaryDark` | `#162C66` | Primary hover/pressed |
+| `PrimaryTint` | `#E8EDFA` | Hover for secondary actions, selection |
+| `Background` (Canvas) | `#F3F5FA` | Window/page background |
 | `Surface` | `#FFFFFF` | Cards and content panels |
-| `Border` | `#DCE0DC` | Card and input borders, grid lines |
-| `TextPrimary` | `#1D2521` | Body text |
-| `TextMuted` | `#6B7670` | Secondary text, unknown stage |
-| `DisabledBack` | `#ECEFEC` | Muted control fill |
-| `DisabledText` | `#A3ABA6` | Muted control text |
-| `Success` | `#2E7D32` | Closed / confirmed |
-| `Warning` | `#B26A00` | Negotiation / needs attention |
-| `Danger` | `#B3261E` | Lost / error |
-| `Info` | `#1B5FA6` | Contacted / information |
-| `Viewing` | `#7B4FA3` | Viewing stage only |
+| `SurfaceAlt` | `#F8FAFD` | Grid header row, subtle surfaces |
+| `Border` | `#E4E9F3` | Card and input borders, grid lines |
+| `TextPrimary` | `#0F1B33` | Body text |
+| `TextMuted` | `#66738F` | Secondary text, unknown stage |
+| `DisabledBack` | `#EDF0F6` | Muted control fill |
+| `DisabledText` | `#A3ADC2` | Muted control text |
+| `Success` | `#1E8E5A` | Closed / confirmed |
+| `Warning` | `#B7791F` | Negotiation / needs attention |
+| `Danger` | `#C0392B` | Lost / error |
+| `Info` | `#3F7DD8` | Contacted / information |
+| `Viewing` | `#7A5BC7` | Viewing stage only |
+| `Navy` | `#0B1D3F` | Sidebar background (M1: no longer an alias of Primary) |
+| `SidebarActive` | `#1B3A78` | Active nav item (new M1) |
+| `SidebarText` | `#D6DEEF` | Sidebar text (new M1) |
+| `SidebarTextMuted` | `#8EA0C4` | Sidebar muted text (new M1) |
+| `ErrorText` | `#8F2A1B` | Error/status text (M1: migrated from the `#8F2A1B` literal) |
 
 Stage colours are mapped **by runtime name** in `Theme.StageColor(string?)`:
 New → `TextMuted`, Contacted → `Info`, Viewing → `Viewing`, Negotiation → `Warning`,
 Closed → `Success`, Lost → `Danger`; anything else → `TextMuted`. Stage names and order still
 come from `IPipelineStageProvider`; never loop over `LeadStage` or hard-code names in a view.
 
-Typography: Segoe UI Body 9.5pt, Small 8.5pt, Heading 14pt semibold, Title 18pt semibold,
-Nav 10pt semibold. `SemiBold()` uses the "Segoe UI Semibold" family when installed and falls
-back to Segoe UI bold.
+Typography (M1): Segoe UI Body 9.5pt, Small 8.5pt, Heading 12pt semibold, Title 18pt semibold,
+Nav 10pt semibold, Stat 22pt semibold. `SemiBold()` uses the "Segoe UI Semibold" family when
+installed and falls back to Segoe UI bold.
 
 Spacing: 4 / 8 / 12 / 16 / 24 (`SpaceXs` … `SpaceXl`). Sizes: control 32, grid row 36,
 nav item 44, sidebar 220, top bar 56, status strip 28, minimum window 1100 × 700.
+Radius: card 16, button 10, input 8 (`CardRadius`, `ButtonRadius`, `InputRadius`; pill = full).
 
-Legacy names (`Page`, `Navy`, `Text`, `Muted`, `SurfaceHover`, `Disabled`, `ButtonHeight`,
-`CardRadius`, `TileRadius`) remain as aliases so existing screens compile. New code uses the
-semantic names.
+Legacy names (`Page`, `Text`, `Muted`, `SurfaceHover`, `Disabled`, `ButtonHeight`, `TileRadius`)
+remain as aliases so existing screens compile. `Navy` is now a real sidebar colour, not an alias.
+New code uses the semantic names.
 
 ## 3. Shared controls
 
@@ -74,6 +81,20 @@ semantic names.
 
 All controls above take strings, colours, delegates or controls. None references a domain
 entity; domain mapping belongs in screens and presenters.
+
+M1 additions: `AvatarBadge` (circle with initials from a string; colour from a stable hash into
+five navy tints; `PersonName` + `BadgeSize` Small/Medium/Large) and `BentoGrid` (cards in 1/2/3
+equal columns by available width — 1 below 900, 2 below 1400, else 3 — AutoSize rows, no own
+scroll). M4 added optional `MinimumCardWidth` and `MaximumColumns` for compact tile rows; the
+default 1/2/3 breakpoint behaviour is unchanged when they are unset. `StyledButton` now has a
+`Kind` (Primary/Secondary/Danger/Link) with rounded corners
+(radius `ButtonRadius`) and a Danger outline; `Primary` remains as a backward-compatible alias.
+`StatusPill` is 22 px tall with the `Small` font. `Theme.StyleGrid` uses `SurfaceAlt` for the
+header and a white (non-alternating) body.
+
+M0 fix (carried into M1): `StateOverlay` defaults to `Dock = DockStyle.Fill`, and
+`ListScreenLayout` docks its overlay before adding it to the cell — the blank-contacts root
+cause. `docs/UI_INVENTORY.md` §"M0 findings" records the diagnosis.
 
 ## 4. Module registry and gating (E1)
 
@@ -183,11 +204,138 @@ E2 extension slots are explicit and ordered:
 Lower order values come first; equal orders keep insertion order. The status-strip left slot stays
 empty because no sync/offline service exists. Read-only state remains the existing banner.
 
-There is still no activation/deactivation hook. `IScreenView` carries only `Title`; existing screens
-adopt it in Phase 3.
+There is still no activation/deactivation hook. `IScreenView` carries only `Title`; `ContactsView`
+adopts it in Phase 3A and other screens adopt it as they are restyled.
 
-## 10. Deferred
+## 9.1 M2 shell layout and rendering
 
-- Tier B/C screens and status categories remain unbuilt; no disabled tier placeholder exists.
-- Existing screens adopt `IScreenView` and receive the shared layout controls in Phase 3.
+`MainShell` is a four-row, two-column root. The `NavSidebar` spans all four rows in the left
+column (full-height navy), while the right column holds the top bar, an optional read-only banner,
+the content `StateOverlay` and the status strip. Nav item rows are absolute
+`LogicalToDeviceUnits(Theme.NavItemHeight)` = 44 logical px; a final 100% spacer row absorbs
+leftover height so the last item never stretches. Role-denied modules are **Hidden** (S6) and are
+not rendered at all; tier-null and SuperAdmin are Hidden with their agreed empty-state message.
+Plan-feature-disabled modules remain Muted with a reason tooltip.
+
+The top bar puts user name, role pill and sign-out in a right-aligned `OrderedSlotPanel` docked
+Fill with top padding `(TopBarHeight - ControlHeight) / 2`, so every item is vertically centred and
+inside the bar. The bottom 1 px divider is `Theme.Border`. A version label
+(`v<assembly version>`) is always added to the right status slot.
+
+Rounded surfaces never use `Region`. `StyledButton.OnPaint`, `RoundedPanel.OnPaint` and
+`StatusPill.OnPaint` each fill and stroke a `Theme.RoundedPath` with
+`SmoothingMode = SmoothingMode.AntiAlias`; the button clears its client area to the parent
+`BackColor` first so no square corner is painted. `StyledButton` draws its text with
+`TextFormatFlags.NoPrefix`, so `"Deals & payments"` shows the ampersand literally instead of
+underlining the following letter. The three runtime strings containing `&` all set
+`UseMnemonic = false`; custom-painted `StatusPill` and `StatusChip` also draw with `NoPrefix`.
+M2-touched files use the `Theme.OnDark` token instead of raw `Color.White` foregrounds.
+
+The M2 harness constructs the real `MainShell` headlessly for TenantAdmin, Agent and SuperAdmin
+with the real `AppModules` descriptors and a stub view factory. It runs `AssertFillsCell` geometry
+checks and saves role/size snapshots under
+`C:\Users\gabny\AppData\Local\Temp\opencode\wayplot-snapshots\M2\`.
+
+## 10. Screen extensions (Phase 3.0)
+
+`AccessRequirement` is the shared requirement shape for navigation modules and screen
+contributions. `AppModuleDescriptor` exposes its requirement through `Requirement`; the existing
+constructor, `Create`, `WithGlyph` and `WithFeature` signatures are unchanged.
+`ModuleAccess.Evaluate` keeps its existing descriptor overload and adds an overload taking
+`AccessRequirement`. Both apply the same rules through one implementation.
+
+`ScreenExtensions` is the one registry for contributions inside Tier A screens. Registration uses
+`(slotKey, AccessRequirement, order, factory)`; `Resolve(slotKey, ICurrentUser, ITenantFeatures)`
+returns only Visible or Muted results, with the Muted reason, sorted by order. `SlotKeys` is the
+only list of valid keys. `AppScreenExtensions.RegisterExtensions()` is called from `Program.cs`
+and registers nothing in Tier A. `docs/UI_EXTENSION_GUIDE.md` lists every slot, its host and the
+plain inputs for each contribution kind.
+
+## 11. Contacts list (Phase 3A)
+
+`ContactsView` now uses `ListScreenLayout`: title, debounced search, filters in `FiltersPanel`,
+actions in `ActionsPanel`, and a styled `DataGridView` inside `Card` / `StateOverlay`. It
+implements `IScreenView.Title`. The grid keeps the existing nine columns and binds to
+`PeopleListItemDto` property names. The client tag is shown as a `StatusPill` through the
+`ContactTag` category in the detail header; the grid keeps its existing text cell.
+
+Loads route through `ViewState.Loading`, then `Content` or `Empty`; failures show `Error` with a
+working Retry. `ContactsListState.ForPeople(count)` is the headless final-state rule. The summary
+label is updated whenever fresh data arrives. `contacts.filters`, `contacts.actions` and
+`contacts.columns` are resolved from `ScreenExtensions` after the screen's own contributions;
+Muted buttons use `ButtonAvailability` and Muted columns use a disabled header style plus tooltip.
+With an empty registry the slots add no controls, columns or gaps.
+
+The agent filter no longer compares `Roles.Agent` in the view. `ContactsPresenter.IsAssignableAgent`
+returns the `bool` through `IContactsView.IsAssignableAgent`, with the same behaviour as before.
+The filter is muted with a reason for roles that cannot use it.
+
+The detail pane was rebuilt in Phase 3B with `DetailSection`, `SummaryTile`, `Card` and one
+right-wrapping `FlowLayoutPanel` for all detail actions. Client money blocks use `DealStatus` pills;
+non-clients get no money section or empty gap. `contact-detail.sections` append to the same scrolling
+layout, and `contact-detail.actions` append to the one action panel. In a read-only workspace every
+mutating detail action is muted with `TenantAccessPolicy.ReadOnlyWorkspaceMessage`.
+
+Phase 3C restyled `PipelineSummaryView` with a header, own filters, a bounded wrapping stage-chip
+row and a `Card` + `StateOverlay` + `Theme.StyleGrid` list that keeps the original eight fields,
+provider order and Enter/double-click hand-off. Stage chips and row stage pills are `StatusPill`s
+coloured by the provider stage name through `StatusStyleRegistry` category `PipelineStage`, with an
+unknown name falling back to `Theme.TextMuted`; the selected chip also uses a glyph and bold font.
+`pipeline.filters` and `pipeline.card-badges` are hosted; badge pills are rendered for each lead
+row using that row's lead id. `Configure stages` and the agent filter are visible but muted with a
+reason for roles that cannot use them, and `Configure stages` is also muted in a read-only workspace.
+
+## 11.1 Phase 3D — Parcel map layout
+
+`ParcelMapView` is a `SplitContainer`: the protected `LeafletMapControl` fills the map cell and a
+right-hand `Card` inspector fills the other cell. The inspector is collapsed until a parcel is
+selected, exactly as before. Layout uses `TableLayoutPanel`/`Dock` only, with `AutoScaleMode = Dpi`;
+there are no absolute layout `Location`/`Size` values on the new structure.
+
+The inspector contains a `StatusPill` (`ParcelStatus` registry category), a `DetailSection` for the
+same 13 existing facts, a wrapping description/last-changed block with no 300×66 clip, grouped
+right-aligned wrapping action rows with captions, a bounded scrollable photo strip, and the linked
+leads list. Long values wrap; the outer inspector and the facts block scroll vertically.
+
+Actions stay visible and become muted with presenter-supplied reasons when a role, read-only
+workspace or application state denies them. Mode-only map buttons are muted without a reason.
+`New parcel` is the single Primary action; only the pre-existing destructive actions use Danger.
+No role literal was added to the view.
+
+Inspector width is still stored as one invariant integer in **device pixels** in
+`%LOCALAPPDATA%\WayPlot\parcel-map.settings`, read on `OnLoad` and written on `SplitterMoved`.
+The value is clamped on read, splitter move, resize and DPI change to a 280-logical-pixel minimum,
+a 420-logical-pixel map minimum and 60% of the window. M3 gave the Contacts detail pane its own
+file, so the two widths no longer overwrite each other.
+
+A parcel-load failure shows a slim retry banner above the map with **Try again**, which reruns the
+existing presenter load. No Loading or Empty overlay was added: the protected map page already shows
+its own loading message and an empty list must leave the map usable. WebView2 failure presentation
+stays entirely inside `LeafletMapControl`.
+
+## 11.2 Phase M3 — Contacts list and detail
+
+`ListScreenLayout` is a generic bento host: a padded `TableLayoutPanel` with an AutoSize filter
+`Card` above a `StateOverlay`-hosted list `Card`. The filter card owns the search box, the muted
+`Subtitle` status line, `contacts.filters` and `contacts.actions`; the list card owns
+`Theme.StyleGrid(_grid)`. `StateOverlay` keeps all four states and the Retry/Empty action buttons.
+`ContactsView` no longer sets a screen title; the top bar is the only visible title.
+
+`ContactsView` is a single `root` row with `screen` in column 0 and a separate detail `Card` in
+column 1. The detail card uses `AvatarBadge`, `DetailSection`, `SummaryTile`, `StatusPill` and one
+right-aligned wrapping action row. `detailScroll` is the only detail scroll host. Slot keys and
+the `person.ContactId ?? person.Id` Guid are unchanged.
+
+`ContactDetailPresentation.ActionVisibility` distinguishes the two S6 cases: `roleAllowed == false`
+hides the whole control; a role-allowed but unavailable action stays visible and muted with its
+existing state reason. TenantAccessPolicy permission rules are not changed.
+
+Contacts detail width is stored as one invariant integer in device pixels in
+`%LOCALAPPDATA%\WayPlot\contacts-detail.settings`. `ContactsDetailPresentation` owns the 380 px
+default, the 330/420 logical minima and the clamp; no migration from the old shared file is done.
+
+## 12. Deferred
+
+- Tier B/C screens, contributions and status categories remain unbuilt; no disabled tier placeholder exists.
+- `deals.actions` and `deal-detail.sections` slots are hosted in Phase 3X, not yet.
 - No sync/offline service was found, so the left status slot stays empty.

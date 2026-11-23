@@ -63,6 +63,15 @@ public sealed class DetailSection : Card
         _rows.Controls.Add(key, 0, _rows.RowCount - 1);
         value.Dock = DockStyle.Fill;
         _rows.Controls.Add(value, 1, _rows.RowCount - 1);
+        SizeToRows();
+    }
+
+    /// <summary>Keeps the docked rows inside their preferred height as values wrap.</summary>
+    private void SizeToRows()
+    {
+        _rows.PerformLayout();
+        var preferred = _rows.GetPreferredSize(new Size(Math.Max(0, Content.ClientSize.Width), 0));
+        Content.MinimumSize = new Size(0, preferred.Height);
     }
 
     /// <summary>Removes all rows. Removed value controls are disposed.</summary>

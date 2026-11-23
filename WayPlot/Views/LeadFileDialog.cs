@@ -1,4 +1,4 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 using System.Globalization;
 using WayPlot.domain.Common;
 using WayPlot.domain.Contracts;
@@ -206,7 +206,7 @@ public partial class LeadFileDialog : Form
     {
         if (IsDisposed) return;
         lblStatus.Text = text;
-        lblStatus.ForeColor = isError ? ColorTranslator.FromHtml("#8F2A1B") : Theme.Muted;
+        lblStatus.ForeColor = isError ? Theme.ErrorText : Theme.Muted;
     }
 
     private static string Dash(string? text) => string.IsNullOrWhiteSpace(text) ? "—" : text;

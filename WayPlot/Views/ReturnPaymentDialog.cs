@@ -33,7 +33,7 @@ public partial class ReturnPaymentDialog : Form
         lblHelp.ForeColor = Theme.Muted;
         lblNote.Font = Theme.Small;
         lblNote.ForeColor = Theme.Muted;
-        lblError.ForeColor = ColorTranslator.FromHtml("#8F2A1B");
+        lblError.ForeColor = Theme.ErrorText;
         txtNote.Font = Theme.Body;
         ButtonStyle.Apply(btnSave, primary: true);
         ButtonStyle.Apply(btnCancel, primary: false);

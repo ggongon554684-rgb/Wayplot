@@ -17,7 +17,7 @@ public sealed class SummaryTile : Card
     private readonly Label _value = new()
     {
         AutoSize = true,
-        Font = Theme.Title,
+        Font = Theme.Stat,
         ForeColor = Theme.TextPrimary
     };
     private readonly Label _secondary = new()

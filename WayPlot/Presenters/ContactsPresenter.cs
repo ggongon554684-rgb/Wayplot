@@ -12,6 +12,7 @@ public interface IContactsView
     void ShowContacts(IReadOnlyList<PeopleListItemDto> people);
     void ShowStatus(string text, bool isError);
     bool IsDisposed { get; }
+    bool IsAssignableAgent(StaffListItem staff);
 }
 
 /// <summary>Loads and searches the contact list and saves new contacts. All rules stay in ContactService.</summary>
@@ -25,6 +26,7 @@ public sealed class ContactsPresenter(
     DealService deals,
     DocumentService documents,
     ICurrentUser user,
+    ITenantFeatures features,
     TenantAccessPolicy access)
 {
     private int _latest;
@@ -43,6 +45,14 @@ public sealed class ContactsPresenter(
         : "Only Agents and Tenant Admins can add deal documents.";
     public bool CanAddOrSwitchLeads => access.CanMutateData;
     public string LeadMutationUnavailableReason => access.MutationUnavailableReason;
+
+    /// <summary>The signed-in session and plan flags used by screen-extension slots.</summary>
+    public ICurrentUser CurrentUser => user;
+    public ITenantFeatures Features => features;
+
+    /// <summary>Only active Agents can receive imported or filtered contacts.</summary>
+    public static bool IsAssignableAgentRole(string role) => role == Roles.Agent;
+    public bool IsAssignableAgent(StaffListItem staff) => IsAssignableAgentRole(staff.Role);
 
     private IReadOnlySet<PersonKind> _kinds = new HashSet<PersonKind>();
     private Guid? _agentFilter;

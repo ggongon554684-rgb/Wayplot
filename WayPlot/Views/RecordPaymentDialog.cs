@@ -79,7 +79,7 @@ public partial class RecordPaymentDialog : Form
         lblAmount.ForeColor = Theme.Muted;
         lblMethod.Font = Theme.Small;
         lblMethod.ForeColor = Theme.Muted;
-        lblError.ForeColor = ColorTranslator.FromHtml("#8F2A1B");
+        lblError.ForeColor = Theme.ErrorText;
         nudAmount.Font = Theme.Body;
         dtpPaidAt.Font = Theme.Body;
         txtReceipt.Font = Theme.Body;

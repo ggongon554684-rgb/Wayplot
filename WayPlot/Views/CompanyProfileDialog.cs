@@ -18,7 +18,7 @@ public partial class CompanyProfileDialog : Form
         lblTitle.ForeColor = Theme.Navy;
         lblVersion.Font = Theme.Small;
         lblVersion.ForeColor = Theme.Muted;
-        lblError.ForeColor = ColorTranslator.FromHtml("#8F2A1B");
+        lblError.ForeColor = Theme.ErrorText;
         ButtonStyle.Apply(btnSave, true);
         ButtonStyle.Apply(btnCancel, false);
         btnSave.Click += (_, _) =>

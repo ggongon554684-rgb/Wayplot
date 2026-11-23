@@ -46,12 +46,12 @@ public sealed class ModuleAccessTests
     }
 
     [Fact]
-    public void Muted_when_role_is_not_allowed()
+    public void Hidden_when_role_is_not_allowed()
     {
         var result = ModuleAccess.Evaluate(
             Descriptor(allowedRole: Roles.TenantAdmin), User(Roles.Agent, Tier.A), new FakeTenantFeatures());
 
-        Assert.Equal(ModuleVisibility.Muted, result.Visibility);
+        Assert.Equal(ModuleVisibility.Hidden, result.Visibility);
         Assert.Equal(ModuleAccess.RoleDeniedReason, result.Reason);
     }
 
@@ -85,7 +85,7 @@ public sealed class ModuleAccessTests
             User(Roles.Agent, Tier.A),
             features);
 
-        Assert.Equal(ModuleVisibility.Muted, result.Visibility);
+        Assert.Equal(ModuleVisibility.Hidden, result.Visibility);
         Assert.Equal(ModuleAccess.RoleDeniedReason, result.Reason);
     }
 

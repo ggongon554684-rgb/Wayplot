@@ -116,7 +116,7 @@ public partial class CommissionRulesDialog : Form
             label.Font = Theme.Small;
             label.ForeColor = Theme.Muted;
         }
-        lblError.ForeColor = ColorTranslator.FromHtml("#8F2A1B");
+        lblError.ForeColor = Theme.ErrorText;
         listHistory.Font = Theme.Small;
         listHistory.BackColor = Theme.Surface;
         listHistory.ForeColor = Theme.Text;

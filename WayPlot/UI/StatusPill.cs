@@ -22,7 +22,7 @@ public enum PillTone
 /// </summary>
 public sealed class StatusPill : Control
 {
-    private const int PillHeight = 24;
+    private const int PillHeight = 22;
 
     private string _text = string.Empty;
     private PillTone _tone = PillTone.Neutral;
@@ -34,7 +34,7 @@ public sealed class StatusPill : Control
                  ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw |
                  ControlStyles.SupportsTransparentBackColor, true);
         BackColor = Color.Transparent;
-        Font = Theme.SmallBold;
+        Font = Theme.Small;
         Margin = new Padding(Theme.SpaceXs, 0, Theme.SpaceXs, 0);
         TabStop = false;
         FitToText();
@@ -91,10 +91,16 @@ public sealed class StatusPill : Control
     /// Renders a status by resolving its colour from StatusStyleRegistry. Unknown values keep
     /// their text and use the muted fallback colour.
     /// </summary>
-    public void SetStatus(string category, string value)
+    public void SetStatus(string category, string value) => SetStatus(category, value, value);
+
+    /// <summary>
+    /// Same colour lookup, but lets the caller keep a longer display string such as
+    /// "Stage: 3" while the colour still comes from the plain status value.
+    /// </summary>
+    public void SetStatus(string category, string value, string? displayText)
     {
         _statusColour = StatusStyleRegistry.Resolve(category, value);
-        var next = value ?? string.Empty;
+        var next = displayText ?? value ?? string.Empty;
         if (_text != next)
         {
             _text = next;
@@ -112,26 +118,64 @@ public sealed class StatusPill : Control
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
-        if (Width <= 0 || Height <= 0) return;
+        PaintPill(
+            e.Graphics,
+            ClientRectangle,
+            _text,
+            Font,
+            Enabled ? _statusColour ?? ToneColour(_tone) : Theme.DisabledText,
+            Enabled,
+            Surface());
+    }
 
-        var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        var colour = _statusColour ?? ToneColour(_tone);
+    /// <summary>Draws a stage pill into an owner-drawn list cell using the same shared palette and
+    /// rounded path as the StatusPill control. Unknown stage names use the muted fallback.</summary>
+    public static void DrawStagePill(
+        System.Drawing.Graphics graphics,
+        Rectangle bounds,
+        string? text,
+        Font font,
+        Color backColor = default)
+    {
+        PaintPill(
+            graphics,
+            bounds,
+            text ?? string.Empty,
+            font,
+            StatusStyleRegistry.Resolve("PipelineStage", text ?? string.Empty),
+            enabled: true,
+            backColor == Color.Empty ? Theme.Surface : backColor);
+    }
 
-        using var path = Theme.RoundedPath(new Rectangle(0, 0, Width - 1, Height - 1), Height / 2);
-        using var brush = new SolidBrush(Mix(colour, Surface(), 0.9f));
-        using var pen = new Pen(colour);
-        g.FillPath(brush, path);
-        g.DrawPath(pen, path);
+    private static void PaintPill(
+        System.Drawing.Graphics graphics,
+        Rectangle bounds,
+        string text,
+        Font font,
+        Color colour,
+        bool enabled,
+        Color backColor)
+    {
+        if (bounds.Width <= 0 || bounds.Height <= 0 || graphics is null) return;
 
-        TextRenderer.DrawText(g, _text, Font, ClientRectangle, colour,
+        graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        using var path = Theme.RoundedPath(
+            new Rectangle(bounds.Left, bounds.Top, bounds.Width - 1, bounds.Height - 1),
+            bounds.Height / 2);
+        using var brush = new SolidBrush(Mix(colour, enabled ? backColor : Theme.DisabledBack, 0.9f));
+        using var pen = new Pen(enabled ? colour : Theme.Border);
+        graphics.FillPath(brush, path);
+        graphics.DrawPath(pen, path);
+
+        TextRenderer.DrawText(graphics, text, font, bounds, colour,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
-            TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
+            TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis |
+            TextFormatFlags.NoPrefix);
     }
 
     private void FitToText()
     {
-        var flags = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine;
+        var flags = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix;
         var size = TextRenderer.MeasureText(_text, Font, new Size(int.MaxValue, int.MaxValue), flags);
         var pad = LogicalToDeviceUnits(Theme.SpaceSm);
         Width = Math.Max(size.Width + pad * 2, LogicalToDeviceUnits(32));

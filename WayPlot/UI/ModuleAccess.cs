@@ -37,6 +37,16 @@ public static class ModuleAccess
         ITenantFeatures? features = null)
     {
         ArgumentNullException.ThrowIfNull(descriptor);
+        return Evaluate(descriptor.Requirement, user, features);
+    }
+
+    /// <summary>Evaluates the same rules for a non-navigation contribution.</summary>
+    public static ModuleAccessResult Evaluate(
+        AccessRequirement requirement,
+        ICurrentUser user,
+        ITenantFeatures? features = null)
+    {
+        ArgumentNullException.ThrowIfNull(requirement);
         ArgumentNullException.ThrowIfNull(user);
 
         if (user.Role == Roles.SuperAdmin)
@@ -45,13 +55,13 @@ public static class ModuleAccess
         if (user.Tier is not { } tier)
             return ModuleAccessResult.Hidden(NullTierReason);
 
-        if (tier < descriptor.RequiredTier)
+        if (tier < requirement.RequiredTier)
             return ModuleAccessResult.Hidden(TierTooLowReason);
 
-        if (descriptor.AllowedRoles.Count > 0 && !descriptor.AllowedRoles.Contains(user.Role))
-            return ModuleAccessResult.Muted(RoleDeniedReason);
+        if (requirement.AllowedRoles.Count > 0 && !requirement.AllowedRoles.Contains(user.Role))
+            return ModuleAccessResult.Hidden(RoleDeniedReason);   // S6: role-denied is Hidden, not Muted
 
-        if (descriptor.FeatureEnabled is { } feature && features is not null && !feature(features))
+        if (requirement.FeatureEnabled is { } feature && features is not null && !feature(features))
             return ModuleAccessResult.Muted(FeatureDisabledReason);
 
         return ModuleAccessResult.Visible();

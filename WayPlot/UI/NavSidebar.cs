@@ -18,7 +18,8 @@ public sealed record NavGroup(NavSection Section, IReadOnlyList<NavItem> Items);
 
 /// <summary>
 /// Reusable left navigation. It renders only the groups and items supplied to SetItems; muted
-/// items keep their tooltip reason and cannot raise SelectedKeyChanged.
+/// items keep their tooltip reason and cannot raise SelectedKeyChanged. Hidden items are not
+/// rendered. Nav items are a FIXED height and never grow; a spacer row absorbs the leftover.
 /// </summary>
 public sealed class NavSidebar : UserControl
 {
@@ -32,32 +33,33 @@ public sealed class NavSidebar : UserControl
         Dock = DockStyle.Fill,
         ColumnCount = 1,
         RowCount = 3,
-        BackColor = Theme.PrimaryDark
+        BackColor = Theme.Navy
     };
     private readonly Label _wordmark = new()
     {
         AutoSize = true,
         Dock = DockStyle.Fill,
         Font = Theme.Title,
-        ForeColor = Color.White,
+        ForeColor = Theme.OnDark,
         Text = "WayPlot",
-        TextAlign = ContentAlignment.MiddleLeft
+        TextAlign = ContentAlignment.MiddleLeft,
+        UseMnemonic = false
     };
     private readonly Label _subtitle = new()
     {
         AutoSize = true,
         Dock = DockStyle.Fill,
         Font = Theme.Small,
-        ForeColor = Theme.PrimaryTint,
+        ForeColor = Theme.SidebarTextMuted,
         TextAlign = ContentAlignment.MiddleLeft,
+        UseMnemonic = false,
         Visible = false
     };
     private readonly TableLayoutPanel _groups = new()
     {
         Dock = DockStyle.Fill,
         ColumnCount = 1,
-        AutoSize = true,
-        BackColor = Theme.PrimaryDark,
+        BackColor = Theme.Navy,
         AutoScroll = true
     };
     private readonly ToolTip _tip = new();
@@ -69,8 +71,8 @@ public sealed class NavSidebar : UserControl
     public NavSidebar()
     {
         Dock = DockStyle.Fill;
-        BackColor = Theme.PrimaryDark;
-        ForeColor = Color.White;
+        BackColor = Theme.Navy;
+        ForeColor = Theme.SidebarText;
         Font = Theme.Nav;
         TabStop = true;
 
@@ -135,7 +137,6 @@ public sealed class NavSidebar : UserControl
         _focusIndex = -1;
 
         var pad = LogicalToDeviceUnits(Theme.SpaceMd);
-        var accentWidth = LogicalToDeviceUnits(4);
         var row = 0;
 
         foreach (var group in BuildGroups(items))
@@ -145,10 +146,11 @@ public sealed class NavSidebar : UserControl
                 AutoSize = true,
                 Dock = DockStyle.Fill,
                 Font = Theme.SmallBold,
-                ForeColor = Theme.PrimaryTint,
-                Text = group.Section.ToString(),
+                ForeColor = Theme.SidebarTextMuted,
+                Text = group.Section.ToString().ToUpperInvariant(),
                 Margin = new Padding(pad, pad, pad, Theme.SpaceXs),
-                TextAlign = ContentAlignment.MiddleLeft
+                TextAlign = ContentAlignment.MiddleLeft,
+                UseMnemonic = false
             };
             _groups.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             _groups.RowCount++;
@@ -156,6 +158,7 @@ public sealed class NavSidebar : UserControl
 
             foreach (var item in group.Items)
             {
+                var visible = item.State == ModuleVisibility.Visible;
                 var button = new StyledButton
                 {
                     Text = item.Title,
@@ -163,52 +166,41 @@ public sealed class NavSidebar : UserControl
                     Font = Theme.Nav,
                     Dock = DockStyle.Fill,
                     Margin = Padding.Empty,
-                    Padding = new Padding(pad + accentWidth, 0, pad, 0),
-                    TabStop = item.State == ModuleVisibility.Visible
+                    Padding = new Padding(pad, 0, pad, 0),
+                    TabStop = visible,
+                    Enabled = visible,
+                    BackColor = Theme.Navy,
+                    ForeColor = visible ? Theme.SidebarText : Theme.SidebarTextMuted,
+                    UseMnemonic = false
                 };
-                var accent = new Panel
-                {
-                    Dock = DockStyle.Left,
-                    Width = accentWidth,
-                    BackColor = Theme.Accent,
-                    Visible = false
-                };
+                button.FlatAppearance.BorderSize = 0;
+                button.FlatAppearance.MouseOverBackColor = Theme.SidebarActive;
+                button.FlatAppearance.MouseDownBackColor = Theme.SidebarActive;
+
                 var cell = new Panel
                 {
                     Dock = DockStyle.Fill,
-                    BackColor = Theme.PrimaryDark,
+                    BackColor = Theme.Navy,
                     Margin = Padding.Empty,
                     Padding = Padding.Empty
                 };
                 cell.Controls.Add(button);
-                cell.Controls.Add(accent);
+                if (!visible && item.Reason is not null)
+                    _tip.SetToolTip(cell, item.Reason);
 
                 _groups.RowStyles.Add(new RowStyle(SizeType.Absolute, LogicalToDeviceUnits(Theme.NavItemHeight)));
                 _groups.RowCount++;
                 _groups.Controls.Add(cell, 0, row++);
-                _buttons.Add(new NavButton(item, cell, accent, button));
+                _buttons.Add(new NavButton(item, button));
 
                 button.Click += (_, _) => SelectKey(item.Key);
-                button.GotFocus += (_, _) =>
-                {
-                    if (button.Enabled) button.FlatAppearance.BorderColor = Theme.Accent;
-                };
-                button.LostFocus += (_, _) =>
-                {
-                    if (button.Enabled) button.FlatAppearance.BorderColor = Theme.PrimaryDark;
-                };
             }
         }
 
-        ButtonStyle.ApplyAvailability(
-            _buttons.Select(entry =>
-                new ButtonAvailability(
-                    entry.Button,
-                    true,
-                    entry.Item.State == ModuleVisibility.Visible,
-                    entry.Item.Reason,
-                    false)),
-            _tip);
+        // Spacer absorbs any leftover height so no nav item can grow.
+        _groups.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+        _groups.RowCount++;
+        _groups.Controls.Add(new Panel { BackColor = Theme.Navy, Dock = DockStyle.Fill, Margin = Padding.Empty }, 0, row);
 
         SelectKey(selectedKey ?? _buttons.FirstOrDefault(entry => entry.Item.State == ModuleVisibility.Visible)?.Item.Key);
     }
@@ -259,14 +251,10 @@ public sealed class NavSidebar : UserControl
         {
             var entry = _buttons[index];
             var active = entry.Item.Key == _selectedKey;
-            entry.Accent.Visible = active;
             if (entry.Item.State != ModuleVisibility.Visible) continue;
 
-            entry.Button.BackColor = active ? Theme.Primary : Theme.PrimaryDark;
-            entry.Button.ForeColor = Color.White;
-            entry.Button.FlatAppearance.BorderColor = active ? Theme.Accent : Theme.PrimaryDark;
-            entry.Button.FlatAppearance.MouseOverBackColor = Theme.Primary;
-            entry.Button.FlatAppearance.MouseDownBackColor = Theme.PrimaryDark;
+            entry.Button.BackColor = active ? Theme.SidebarActive : Theme.Navy;
+            entry.Button.ForeColor = active ? Theme.OnDark : Theme.SidebarText;
             if (active) _focusIndex = index;
         }
     }
@@ -286,5 +274,5 @@ public sealed class NavSidebar : UserControl
         _buttons[_focusIndex].Button.Focus();
     }
 
-    private sealed record NavButton(NavItem Item, Panel Cell, Panel Accent, StyledButton Button);
+    private sealed record NavButton(NavItem Item, StyledButton Button);
 }

@@ -395,7 +395,7 @@ public partial class DocumentsDialog : Form
     private void SetStatus(string text, bool isError)
     {
         lblStatus.Text = text;
-        lblStatus.ForeColor = isError ? ColorTranslator.FromHtml("#8F2A1B") : Theme.Muted;
+        lblStatus.ForeColor = isError ? Theme.ErrorText : Theme.Muted;
     }
 
     private static string? ExtensionForContentType(string contentType) => contentType switch

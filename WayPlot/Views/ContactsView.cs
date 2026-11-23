@@ -2,48 +2,54 @@ using System.ComponentModel;
 using System.Globalization;
 using WayPlot.domain.Common;
 using WayPlot.domain.Contracts;
+using WayPlot.domain.Interfaces;
+using WayPlot.domain.Services.DataCollection;
 using WayPlot.Presenters;
 using WayPlot.UI;
 
 namespace WayPlot.Views;
 
-public partial class ContactsView : UserControl, IContactsView
+public partial class ContactsView : UserControl, IContactsView, IScreenView
 {
+    private const string DetailExtensionTag = "contact-detail-section-extension";
+
     private ContactsPresenter? _presenter;
+    private readonly BindingList<PeopleListItemDto> _rows = [];
     private IReadOnlySet<PersonKind> _kinds = new HashSet<PersonKind>();
     private readonly HashSet<Guid> _selectedPeople = [];
     private Guid? _selectedPersonId;
+    private Guid? _selectedContactId;
     private PeopleListItemDto? _selectedPerson;
+    private ContactListItem? _selectedContact;
     private IReadOnlyList<PeopleListItemDto> _people = [];
+    private IReadOnlyList<DealSummaryDto> _detailDeals = [];
+    private IReadOnlyList<ContactLeadCardDto> _detailLeads = [];
+    private IReadOnlyList<ParcelDto> _detailParcels = [];
+    private readonly Dictionary<Guid, IReadOnlyList<DealPaymentDto>> _detailPayments = [];
+    private readonly Dictionary<Guid, LeadMoveOptionDto?> _requestClosedOptions = [];
+    private readonly Dictionary<Guid, DetailSection> _paymentSections = [];
+    private readonly HashSet<Guid> _expandedPayments = [];
     private int _dealLoadToken;
-    private int _preferredDetailWidth = 380;
+    private int _preferredDetailWidth = ContactsDetailPresentation.DefaultWidth;
+    private bool _detailOpen;
     private bool _settingsLoaded;
-    private readonly System.Windows.Forms.Timer transientStatusTimer;
+    private bool _loadInProgress;
+    private bool _suppressSelection;
+    private readonly Dictionary<string, Func<Guid, string>> _columnLookups = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _mutedColumnReasons = new(StringComparer.Ordinal);
+    private readonly List<Control> _extensionControls = [];
     private string _normalStatus = "Loading people...";
 
     public ContactsView()
     {
         InitializeComponent();
-        splitMain.Panel2Collapsed = false;
-        splitMain.SplitterDistance = 420;
-        splitMain.Panel1MinSize = 420;
-        splitMain.Panel2MinSize = 330;
-        splitMain.Panel2Collapsed = true;
-        transientStatusTimer = new System.Windows.Forms.Timer(components!) { Interval = 4000 };
-        transientStatusTimer.Tick += (_, _) => RestoreStatus();
+        ConfigureGrid();
         ApplyTheme();
 
-        txtSearch.TextChanged += (_, _) =>
-        {
-            searchTimer.Stop();
-            searchTimer.Start();
-        };
-        searchTimer.Tick += (_, _) => AsyncUiEvent.Run(this, async () =>
-        {
-            searchTimer.Stop();
-            if (_presenter is not null)
-                await _presenter.LoadAsync(txtSearch.Text);
-        }, "Could not refresh contacts. Try again.");
+        screen.SearchChanged += (_, _) => AsyncUiEvent.Run(
+            this, () => LoadContactsAsync(screen.SearchText), "Could not refresh contacts. Try again.");
+        screen.ErrorRetry = () => AsyncUiEvent.Run(
+            this, () => LoadContactsAsync(screen.SearchText), "Could not refresh contacts. Try again.");
 
         btnKindAll.Click += (_, _) => AsyncUiEvent.Run(this, () => SetKindAsync(null), "Could not filter contacts. Try again.");
         btnKindCustomers.Click += (_, _) => AsyncUiEvent.Run(this, () => SetKindAsync(PersonKind.Customer), "Could not filter contacts. Try again.");
@@ -51,21 +57,24 @@ public partial class ContactsView : UserControl, IContactsView
         btnKindLandowners.Click += (_, _) => AsyncUiEvent.Run(this, () => SetKindAsync(PersonKind.Landowner), "Could not filter contacts. Try again.");
         cboAgent.SelectedIndexChanged += (_, _) => AsyncUiEvent.Run(this, async () =>
         {
-            if (_presenter is null || _filterLoading > 0) return;
+            if (_presenter is null || _filterLoading > 0 || !cboAgent.Enabled) return;
             _presenter.SetAgentFilter(cboAgent.SelectedItem is StaffListItem staff && staff.Id != Guid.Empty
                 ? staff.Id : null);
-            await _presenter.LoadAsync(txtSearch.Text);
+            await LoadContactsAsync(screen.SearchText);
         }, "Could not filter contacts. Try again.");
         btnNew.Click += (_, _) => AsyncUiEvent.Run(this, NewContactAsync, "Could not open the contact form. Try again.");
         btnImport.Click += (_, _) => AsyncUiEvent.Run(this, ImportCsvAsync, "Could not import contacts. Try again.");
         btnCloseDetail.Click += (_, _) => CloseDetail();
-        listContacts.SelectedIndexChanged += (_, _) => AsyncUiEvent.Run(this, SelectPersonAsync, "Could not load the selected contact. Try again.");
-        listContacts.Resize += (_, _) => FitColumns();
-        splitMain.SplitterMoved += (_, _) => SaveDetailWidth();
+        screen.Grid.SelectionChanged += (_, _) => AsyncUiEvent.Run(this, SelectPersonAsync, "Could not load the selected contact. Try again.");
+        detailPanel.Resize += (_, _) => SaveDetailWidth();
+        statusTimer.Tick += (_, _) => RestoreStatus();
 
-        splitMain.Panel2Collapsed = true;
         ApplyKindSelection(null);
+        UpdateAgentFilterAvailability();
     }
+
+    // The shell top bar owns the visible title; this is only the screen identity string.
+    public string Title => "Contacts";
 
     [Browsable(false)]
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -83,6 +92,8 @@ public partial class ContactsView : UserControl, IContactsView
         {
             _presenter = value;
             UpdateImportAction();
+            UpdateAgentFilterAvailability();
+            ApplyExtensionSlots();
         }
     }
 
@@ -90,116 +101,146 @@ public partial class ContactsView : UserControl, IContactsView
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Func<DocumentsDialog>? DocumentsDialogFactory { get; set; }
 
+    /// <summary>The one boolean the view uses instead of a role literal for staff assignment.</summary>
+    public bool IsAssignableAgent(StaffListItem staff) =>
+        _presenter?.IsAssignableAgent(staff) ?? ContactsPresenter.IsAssignableAgentRole(staff.Role);
+
     protected override async void OnLoad(EventArgs e)
     {
         try
         {
             base.OnLoad(e);
             LoadDetailWidth();
+            ApplyDetailState(false);
             UpdateImportAction();
-            if (_presenter is not null && !DesignMode)
+            UpdateAgentFilterAvailability();
+            ApplyExtensionSlots();
+
+            if (_presenter is null || DesignMode)
             {
-                AppLog.Info("Contacts: load started");
-                if (!await AppLog.TimeAsync(
-                        "Contacts.LoadAgentsAsync", LoadAgentsAsync, AppLog.ScreenLoadTimeout))
-                {
-                    ShowStatus("Loading agents took too long. Try again.", true);
-                    return;
-                }
-                if (!await AppLog.TimeAsync(
-                        "Contacts.RefreshDealStatusesAsync",
-                        () => _presenter.RefreshDealStatusesAsync(),
-                        AppLog.ScreenLoadTimeout))
-                {
-                    ShowStatus("Refreshing deal statuses took too long. Try again.", true);
-                    return;
-                }
-                if (ShowContactSelection is { } contactId)
-                {
-                    _kinds = new HashSet<PersonKind>();
-                    _presenter.SetKindFilter(_kinds);
-                    ApplyKindSelection(null);
-                }
-                if (!await AppLog.TimeAsync(
-                        "Contacts.LoadAsync", () => _presenter.LoadAsync(), AppLog.ScreenLoadTimeout))
-                {
-                    ShowStatus("Loading contacts took too long. Try again.", true);
-                    return;
-                }
-                if (ShowContactSelection is { } pendingId)
-                {
-                    var person = _people.FirstOrDefault(item => item.Id == pendingId);
-                    if (person is null)
-                    {
-                        var contact = await AppLog.TimeAsync(
-                            "Contacts.GetContactAsync",
-                            () => _presenter.GetContactAsync(pendingId),
-                            AppLog.ScreenLoadTimeout);
-                        if (!contact.Completed)
-                        {
-                            ShowStatus("Loading the selected contact took too long.", true);
-                            return;
-                        }
-                        if (contact.Value is { Ok: true, Value: not null } selected)
-                        {
-                            txtSearch.Text = selected.Value.FullName;
-                            if (!await AppLog.TimeAsync(
-                                    "Contacts.LoadAsync(search)",
-                                    () => _presenter.LoadAsync(selected.Value.FullName),
-                                    AppLog.ScreenLoadTimeout))
-                            {
-                                ShowStatus("Loading contacts took too long. Try again.", true);
-                                return;
-                            }
-                            person = _people.FirstOrDefault(item => item.Id == pendingId);
-                        }
-                    }
-                    if (person is not null)
-                    {
-                        foreach (ListViewItem item in listContacts.Items)
-                        {
-                            if (item.Tag is Guid id && id == pendingId)
-                            {
-                                item.Selected = true;
-                                item.EnsureVisible();
-                                break;
-                            }
-                        }
-                    }
-                    ShowContactSelection = null;
-                }
+                ApplyFinalState();
+                return;
             }
+
+            await LoadAgentsAsync();
+            await _presenter.RefreshDealStatusesAsync();
+            await LoadContactsAsync();
+            if (ShowContactSelection is { } contactId)
+                await OpenPendingContactAsync(contactId);
         }
         catch (Exception ex)
         {
             AppLog.Error("ContactsView.OnLoad", ex);
             if (!IsDisposed)
-                ShowStatus("Could not load contacts. Try again.", true);
+            {
+                const string message = "Could not load contacts. Try again.";
+                ShowStatus(message, true);
+                screen.SetError(message);
+            }
         }
+        finally
+        {
+            _loadInProgress = false;
+        }
+    }
+
+    private void ConfigureGrid()
+    {
+        var grid = screen.Grid;
+        grid.AutoGenerateColumns = false;
+        grid.MultiSelect = false;
+        grid.ReadOnly = true;
+        grid.RowHeadersVisible = false;
+        grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+        grid.DataSource = _rows;
+        grid.Columns.AddRange(
+            GridColumn("colName", "Name", nameof(PeopleListItemDto.Name), 210),
+            GridColumn("colKind", "Kind", nameof(PeopleListItemDto.Kind), 90),
+            GridColumn("colPhone", "Phone", nameof(PeopleListItemDto.Phone), 130),
+            GridColumn("colEmail", "Email", nameof(PeopleListItemDto.Email), 220),
+            GridColumn("colAgent", "Agent", nameof(PeopleListItemDto.AssignedAgentName), 140),
+            GridColumn("colOpenLeads", "Open leads", nameof(PeopleListItemDto.OpenLeadCount), 90),
+            GridColumn("colDeals", "Deals", nameof(PeopleListItemDto.DealCount), 70),
+            GridColumn("colBalance", "Balance", nameof(PeopleListItemDto.BalanceTotal), 110),
+            GridColumn("colParcels", "Parcels", nameof(PeopleListItemDto.ParcelCount), 80));
+        grid.CellFormatting += GridCellFormatting;
+    }
+
+    private DataGridViewTextBoxColumn GridColumn(string name, string header, string property, int width) =>
+        new()
+        {
+            Name = name,
+            HeaderText = header,
+            DataPropertyName = property,
+            Width = LogicalToDeviceUnits(width),
+            ReadOnly = true
+        };
+
+    private void GridCellFormatting(object? sender, DataGridViewCellFormattingEventArgs e)
+    {
+        var grid = screen.Grid;
+        if (e.RowIndex < 0 || e.RowIndex >= grid.Rows.Count) return;
+        if (grid.Rows[e.RowIndex].DataBoundItem is not PeopleListItemDto person) return;
+
+        var name = grid.Columns[e.ColumnIndex].Name;
+        switch (name)
+        {
+            case "colName":
+                e.Value = person.Name + (person.HasOverdueDeal ? "  OVERDUE" : "");
+                if (person.HasOverdueDeal)
+                    e.CellStyle.ForeColor = Theme.Danger;
+                return;
+            case "colKind":
+                e.Value = person.Kind.ToString();
+                return;
+            case "colPhone":
+                e.Value = Dash(person.Phone);
+                return;
+            case "colEmail":
+                e.Value = Dash(person.Email);
+                return;
+            case "colAgent":
+                e.Value = Dash(person.AssignedAgentName);
+                return;
+            case "colOpenLeads":
+                e.Value = person.OpenLeadCount.ToString(CultureInfo.InvariantCulture);
+                return;
+            case "colDeals":
+                e.Value = person.DealCount.ToString(CultureInfo.InvariantCulture);
+                return;
+            case "colBalance":
+                e.Value = person.Kind == PersonKind.Client ? Peso(person.BalanceTotal ?? 0) : "—";
+                return;
+            case "colParcels":
+                e.Value = person.Kind == PersonKind.Landowner
+                    ? person.ParcelCount.ToString(CultureInfo.InvariantCulture)
+                    : "—";
+                return;
+        }
+
+        if (_columnLookups.TryGetValue(name, out var lookup))
+        {
+            e.Value = Lookup(lookup, person.Id);
+            if (_mutedColumnReasons.TryGetValue(name, out var reason))
+                grid.Rows[e.RowIndex].Cells[e.ColumnIndex].ToolTipText = reason;
+        }
+    }
+
+    private static string Lookup(Func<Guid, string> lookup, Guid id)
+    {
+        try { return lookup(id) ?? "—"; }
+        catch { return "—"; }
     }
 
     private void ApplyTheme()
     {
-        BackColor = Theme.Page;
-        lblTitle.Font = Theme.Heading;
-        lblTitle.ForeColor = Theme.Navy;
-        lblSummary.Font = Theme.Body;
-        lblSummary.ForeColor = Theme.Muted;
-        txtSearch.Font = Theme.Body;
-        txtSearch.PlaceholderText = "Search name, phone or email";
-        listContacts.Font = Theme.Body;
-        listContacts.BackColor = Theme.Surface;
-        listContacts.ForeColor = Theme.Text;
-        // Detail panel: left border acts as a visual separator from the list
-        detailPanel.BackColor = Color.FromArgb(218, 220, 224); // border colour
-        detailBody.BackColor = Theme.Surface;
-        // Header strip for the detail panel
-        detailTop.BackColor = Theme.Surface;
-        detailScroll.BackColor = Theme.Surface;
-        ButtonStyle.Apply(btnNew, true);
-        ButtonStyle.Apply(btnImport, false);
-        ButtonStyle.Apply(btnCloseDetail, false);
+        BackColor = Theme.Background;
+        screen.SubtitleLabel.Font = Theme.Body;
+        screen.SubtitleLabel.ForeColor = Theme.TextMuted;
+        cboAgent.Font = Theme.Body;
+        screen.Grid.Font = Theme.Body;
         UpdateKindButtons();
+        UpdateImportAction();
     }
 
     private async Task SetKindAsync(PersonKind? kind)
@@ -207,22 +248,15 @@ public partial class ContactsView : UserControl, IContactsView
         _kinds = kind is null
             ? new HashSet<PersonKind>()
             : new HashSet<PersonKind> { kind.Value };
-        if (_presenter is not null)
-            _presenter.SetKindFilter(_kinds);
+        _presenter?.SetKindFilter(_kinds);
         ApplyKindSelection(kind);
-        if (_presenter is not null)
-            await _presenter.LoadAsync(txtSearch.Text);
+        await LoadContactsAsync(screen.SearchText);
     }
 
-    private void ApplyKindSelection(PersonKind? kind)
-    {
-        UpdateKindButtons(kind);
-    }
+    private void ApplyKindSelection(PersonKind? kind) => UpdateKindButtons(kind);
 
     private void UpdateKindButtons(PersonKind? kind = null)
     {
-        foreach (var button in new[] { btnKindAll, btnKindCustomers, btnKindClients, btnKindLandowners })
-            ButtonStyle.Apply(button, false);
         var selected = kind switch
         {
             PersonKind.Customer => btnKindCustomers,
@@ -230,17 +264,24 @@ public partial class ContactsView : UserControl, IContactsView
             PersonKind.Landowner => btnKindLandowners,
             _ => btnKindAll
         };
-        selected.BackColor = Theme.Navy;
-        selected.ForeColor = Color.White;
+        var availability = new[]
+        {
+            btnKindAll, btnKindCustomers, btnKindClients, btnKindLandowners
+        }.Select(button => new ButtonAvailability(
+            button, true, true, null, ReferenceEquals(button, selected)));
+        ButtonStyle.ApplyAvailability(availability, actionToolTip);
     }
 
-    // Incremented while filter combos are being populated so the SelectedIndexChanged
-    // handler ignores those programmatic changes and does not trigger a redundant reload.
+    // Incremented while the combo is being populated so the handler ignores programmatic changes.
     private int _filterLoading;
 
     private async Task LoadAgentsAsync()
     {
-        if (_presenter is null || !_presenter.IsAdmin) return;
+        if (_presenter is null || !_presenter.IsAdmin)
+        {
+            UpdateAgentFilterAvailability();
+            return;
+        }
         var result = await _presenter.ListStaffAsync();
         if (!result.Ok || result.Value is null)
         {
@@ -252,35 +293,65 @@ public partial class ContactsView : UserControl, IContactsView
         {
             cboAgent.Items.Clear();
             cboAgent.Items.Add(new StaffListItem(Guid.Empty, "", "All agents", "", null, true, 0, 0));
-            foreach (var staff in result.Value.Where(item => item.Role == Roles.Agent && item.IsActive))
+            foreach (var staff in result.Value.Where(item => item.IsActive && IsAssignableAgent(item)))
                 cboAgent.Items.Add(staff);
             cboAgent.SelectedIndex = 0;
-            cboAgent.Visible = true;
         }
         finally
         {
             _filterLoading--;
         }
+        UpdateAgentFilterAvailability();
     }
 
-    private void FitColumns()
+    private void UpdateAgentFilterAvailability()
     {
-        // With the detail pane open the list is only ~420-800 px wide, so Email, Agent and Parcels
-        // collapse to zero width instead of pushing Deals/Balance off the edge behind a scrollbar.
-        var compact = !splitMain.Panel2Collapsed;
-        colName.Width = LogicalToDeviceUnits(210);
-        colKind.Width = LogicalToDeviceUnits(90);
-        colPhone.Width = LogicalToDeviceUnits(130);
-        colEmail.Width = compact ? 0 : LogicalToDeviceUnits(220);
-        colAgent.Width = compact ? 0 : LogicalToDeviceUnits(140);
-        colOpenLeads.Width = LogicalToDeviceUnits(90);
-        colDeals.Width = LogicalToDeviceUnits(70);
-        colBalance.Width = LogicalToDeviceUnits(110);
-        colParcels.Width = compact ? 0 : LogicalToDeviceUnits(80);
-        var used = colName.Width + colKind.Width + colPhone.Width + colEmail.Width
-            + colAgent.Width + colOpenLeads.Width + colDeals.Width + colBalance.Width + colParcels.Width;
-        colName.Width = Math.Max(colName.Width,
-            listContacts.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - used + colName.Width);
+        // S6: role denial is hidden; there is no state-muted presentation for this filter.
+        var visible = _presenter?.IsAdmin ?? false;
+        cboAgent.Visible = visible;
+        cboAgent.Enabled = visible;
+        cboAgent.ForeColor = Theme.TextPrimary;
+        cboAgent.BackColor = Theme.Surface;
+    }
+
+    private async Task LoadContactsAsync(string? search = null, string? notice = null)
+    {
+        if (_presenter is null) return;
+        _loadInProgress = true;
+        screen.SetState(ViewState.Loading, "Loading contacts...");
+        try
+        {
+            await _presenter.LoadAsync(search, notice);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("ContactsView.LoadContactsAsync", ex);
+            ShowStatus("Could not load contacts. Check the database connection and try again.", true);
+        }
+        finally
+        {
+            _loadInProgress = false;
+            if (screen.State == ViewState.Loading)
+                ApplyFinalState();
+        }
+    }
+
+    private void ApplyFinalState()
+    {
+        var state = ContactsListState.ForPeople(_people.Count);
+        if (state == ViewState.Content)
+        {
+            screen.SetState(ViewState.Content);
+            return;
+        }
+
+        const string message = "No contacts yet";
+        screen.SetState(ViewState.Empty, message);
+        if (_presenter?.CanCapture == true)
+            screen.SetEmptyAction("Add contact", () =>
+                AsyncUiEvent.Run(this, NewContactAsync, "Could not open the contact form. Try again."));
+        else
+            screen.ClearEmptyAction();
     }
 
     private async Task NewContactAsync()
@@ -300,9 +371,9 @@ public partial class ContactsView : UserControl, IContactsView
         };
         if (dialog.ShowDialog(FindForm()) != DialogResult.OK || dialog.Result is not { } saved)
             return;
-        txtSearch.Clear();
-        searchTimer.Stop();
-        await _presenter.LoadAsync(null, saved.Message);
+        screen.SearchText = string.Empty;
+        screen.StopSearch();
+        await LoadContactsAsync(null, saved.Message);
     }
 
     private async Task ImportCsvAsync()
@@ -317,29 +388,135 @@ public partial class ContactsView : UserControl, IContactsView
         };
         if (dialog.ShowDialog(FindForm()) != DialogResult.OK || dialog.Result is not { } summary)
             return;
-        await _presenter.LoadAsync(txtSearch.Text,
+        await LoadContactsAsync(screen.SearchText,
             $"Import complete: {summary.ContactsCreated} contacts, {summary.LeadsCreated} leads, " +
             $"{summary.Duplicates} duplicates, {summary.Rejected} rejected.");
     }
 
     private void UpdateImportAction()
     {
-        if (_presenter is null)
-        {
-            ButtonStyle.ApplyAvailability([
-                new ButtonAvailability(btnNew, false, false, null, true),
-                new ButtonAvailability(btnImport, false, false, null, false)
-            ], actionToolTip);
-            return;
-        }
-        var canCapture = _presenter.CanCapture;
-        var canImport = _presenter.CanImport;
+        // S6: role-denied actions are hidden. Read-only workspace is a state, so it stays muted.
+        var presenter = _presenter;
+        var newVisible = presenter?.CanCapture ?? false;
+        var importVisible = presenter?.CanImport ?? false;
+        var readOnly = presenter is not null && IsWorkspaceReadOnly;
+        var canCapture = newVisible && !readOnly;
+        var canImport = importVisible && !readOnly;
+        var reason = readOnly ? TenantAccessPolicy.ReadOnlyWorkspaceMessage : null;
         ButtonStyle.ApplyAvailability([
-            new ButtonAvailability(btnNew, canCapture, canCapture,
-                canCapture ? null : _presenter.CaptureUnavailableReason, true),
-            new ButtonAvailability(btnImport, canImport, canImport,
-                canImport ? null : "Only Agents and Tenant Admins can import contacts.", false)
+            new ButtonAvailability(btnNew, newVisible, canCapture,
+                canCapture ? null : reason, true),
+            new ButtonAvailability(btnImport, importVisible, canImport,
+                canImport ? null : reason, false)
         ], actionToolTip);
+    }
+
+    private void ApplyExtensionSlots()
+    {
+        ClearExtensionControls();
+        _columnLookups.Clear();
+        _mutedColumnReasons.Clear();
+        RemoveExtensionColumns();
+        if (_presenter is null) return;
+
+        var user = _presenter.CurrentUser;
+        var features = _presenter.Features;
+        AddExtensionButtons(SlotKeys.ContactsFilters, screen.FiltersPanel, user, features);
+        AddExtensionButtons(SlotKeys.ContactsActions, screen.ActionsPanel, user, features);
+        AddExtensionColumns(user, features);
+    }
+
+    private void ClearExtensionControls()
+    {
+        foreach (var control in _extensionControls)
+        {
+            control.Parent?.Controls.Remove(control);
+            control.Dispose();
+        }
+        _extensionControls.Clear();
+    }
+
+    private void RemoveExtensionColumns()
+    {
+        var grid = screen.Grid;
+        foreach (var column in grid.Columns.Cast<DataGridViewColumn>()
+                     .Where(item => item.Name.StartsWith("extension.", StringComparison.Ordinal))
+                     .ToList())
+            grid.Columns.Remove(column);
+    }
+
+    private void AddExtensionButtons(
+        string slotKey,
+        Control panel,
+        WayPlot.domain.Interfaces.ICurrentUser user,
+        WayPlot.domain.Interfaces.ITenantFeatures features)
+    {
+        foreach (var item in ScreenExtensions.Resolve(slotKey, user, features))
+        {
+            var contribution = item.Factory();
+            var (text, click, kind) = contribution switch
+            {
+                FilterContribution filter => (filter.Text, filter.Click, filter.Kind),
+                ActionContribution action => (action.Text, action.Click, action.Kind),
+                _ => (null, null, ButtonKind.Secondary)
+            };
+            if (text is null || click is null) continue;
+
+            var button = new StyledButton
+            {
+                Text = text,
+                Primary = kind == ButtonKind.Primary,
+                Margin = Padding.Empty
+            };
+            panel.Controls.Add(button);
+            _extensionControls.Add(button);
+            var availability = item.Visibility == ModuleVisibility.Muted
+                ? new ButtonAvailability(button, true, false, item.Reason, kind == ButtonKind.Primary)
+                : new ButtonAvailability(button, true, true, null, kind == ButtonKind.Primary);
+            ButtonStyle.ApplyAvailability([availability], actionToolTip);
+            if (item.Visibility == ModuleVisibility.Visible)
+            {
+                var handler = click;
+                button.Click += (_, _) => AsyncUiEvent.Run(
+                    this, () => { handler(); return Task.CompletedTask; },
+                    "Could not complete the screen action. Try again.");
+            }
+        }
+    }
+
+    private void AddExtensionColumns(
+        WayPlot.domain.Interfaces.ICurrentUser user,
+        WayPlot.domain.Interfaces.ITenantFeatures features)
+    {
+        var index = 0;
+        foreach (var item in ScreenExtensions.Resolve(SlotKeys.ContactsColumns, user, features))
+        {
+            if (item.Factory() is not ColumnContribution column) continue;
+            var name = "extension." + index++;
+            var gridColumn = new DataGridViewTextBoxColumn
+            {
+                Name = name,
+                HeaderText = column.Header,
+                DataPropertyName = string.Empty,
+                Width = LogicalToDeviceUnits(column.Width),
+                ReadOnly = true
+            };
+            if (item.Visibility == ModuleVisibility.Muted)
+            {
+                var reason = string.IsNullOrWhiteSpace(item.Reason)
+                    ? "Not available for this workspace."
+                    : item.Reason;
+                gridColumn.HeaderCell.ToolTipText = reason;
+                gridColumn.HeaderCell.Style.ForeColor = Theme.DisabledText;
+                gridColumn.DefaultCellStyle.ForeColor = Theme.DisabledText;
+                _mutedColumnReasons[name] = reason;
+            }
+            else
+            {
+                _columnLookups[name] = column.Lookup;
+            }
+            screen.Grid.Columns.Add(gridColumn);
+        }
     }
 
     public void ShowContacts(IReadOnlyList<PeopleListItemDto> people)
@@ -349,150 +526,321 @@ public partial class ContactsView : UserControl, IContactsView
         _normalStatus = people.Count == 200
             ? "Showing the first 200. Refine the search."
             : people.Count == 1 ? "1 person" : $"{people.Count} people";
-        // Always update summary when fresh data arrives, not only while "Loading..."
-        lblSummary.Text = _normalStatus;
-        lblSummary.ForeColor = Theme.Muted;
-        listContacts.BeginUpdate();
-        listContacts.Items.Clear();
-        foreach (var person in people)
-        {
-            var kindText = person.Kind.ToString();
-            var item = new ListViewItem(person.Name + (person.HasOverdueDeal ? "  OVERDUE" : "")) { Tag = person.Id };
-            if (person.HasOverdueDeal)
-            {
-                item.ForeColor = Color.FromArgb(178, 49, 49);
-            }
-            item.SubItems.Add(kindText);
-            item.SubItems.Add(Dash(person.Phone));
-            item.SubItems.Add(Dash(person.Email));
-            item.SubItems.Add(Dash(person.AssignedAgentName));
-            item.SubItems.Add(person.OpenLeadCount.ToString(CultureInfo.InvariantCulture));
-            item.SubItems.Add(person.DealCount.ToString(CultureInfo.InvariantCulture));
-            item.SubItems.Add(person.Kind == PersonKind.Client
-                ? Peso(person.BalanceTotal ?? 0)
-                : "—");
-            item.SubItems.Add(person.Kind == PersonKind.Landowner
-                ? person.ParcelCount.ToString(CultureInfo.InvariantCulture)
-                : "—");
-            listContacts.Items.Add(item);
-        }
-        listContacts.EndUpdate();
-        FitColumns();
+        // Always update summary when fresh data arrives, not only while "Loading...".
+        screen.SubtitleLabel.Text = _normalStatus;
+        screen.SubtitleLabel.ForeColor = Theme.TextMuted;
 
+        _suppressSelection = true;
+        _rows.RaiseListChangedEvents = false;
+        _rows.Clear();
+        foreach (var person in people)
+            _rows.Add(person);
+        _rows.RaiseListChangedEvents = true;
+        _rows.ResetBindings();
+        _suppressSelection = false;
+
+        ApplyFinalState();
         if (_selectedPersonId is { } selectedId)
-        {
-            foreach (ListViewItem item in listContacts.Items)
-            {
-                if (item.Tag is Guid id && id == selectedId)
-                {
-                    item.Selected = true;
-                    item.EnsureVisible();
-                    break;
-                }
-            }
-        }
+            SelectPersonInGrid(selectedId);
     }
 
     private async Task SelectPersonAsync()
     {
-        if (_presenter is null || listContacts.SelectedItems.Count != 1)
-            return;
-        if (listContacts.SelectedItems[0].Tag is not Guid personId)
-            return;
-
-        var person = await FindPersonAsync(personId);
-        if (person is null) return;
-        _selectedPersonId = personId;
+        if (_presenter is null || _suppressSelection) return;
+        if (screen.Grid.CurrentRow?.DataBoundItem is not PeopleListItemDto person) return;
+        _selectedPersonId = person.Id;
         _selectedPerson = person;
         await OpenDetailAsync(person);
     }
 
-    private async Task<PeopleListItemDto?> FindPersonAsync(Guid id)
+    private async Task OpenPendingContactAsync(Guid contactId)
     {
-        await Task.CompletedTask;
-        return _people.FirstOrDefault(person => person.Id == id);
+        if (_presenter is null) return;
+        var person = _people.FirstOrDefault(item => item.Id == contactId);
+        if (person is null)
+        {
+            var contact = await _presenter.GetContactAsync(contactId);
+            if (contact.Ok && contact.Value is { } selected)
+            {
+                screen.SearchText = selected.FullName;
+                await LoadContactsAsync(selected.FullName);
+                person = _people.FirstOrDefault(item => item.Id == contactId);
+            }
+        }
+        if (person is not null)
+            SelectPersonInGrid(person.Id);
+        ShowContactSelection = null;
+    }
+
+    private void SelectPersonInGrid(Guid personId)
+    {
+        var grid = screen.Grid;
+        _suppressSelection = true;
+        foreach (DataGridViewRow row in grid.Rows)
+        {
+            if (row.DataBoundItem is not PeopleListItemDto person || person.Id != personId) continue;
+            if (row.Cells.Count > 0)
+                grid.CurrentCell = row.Cells[0];
+            row.Selected = true;
+            break;
+        }
+        _suppressSelection = false;
     }
 
     private async Task OpenDetailAsync(PeopleListItemDto person)
     {
         if (_presenter is null) return;
+
+        _selectedPerson = person;
+        _selectedPersonId = person.Id;
+        _selectedContactId = person.ContactId ?? person.Id;
         lblDetailName.Text = person.Name;
+        avatarBadge.PersonName = person.Name;
+        clientTagPill.Visible = person.Kind == PersonKind.Client;
+        if (clientTagPill.Visible)
+            clientTagPill.SetStatus("ContactTag", "Client");
         ApplyPreferredDetailWidth();
-        splitMain.Panel2Collapsed = false;
-        FitColumns();
+        ClearDetailContent();
 
-        detailBody.Controls.Clear();
-        detailBody.SuspendLayout();
+        _detailDeals = [];
+        _detailLeads = [];
+        _detailParcels = [];
+        _selectedContact = null;
+        _detailPayments.Clear();
+        _expandedPayments.Clear();
+        _requestClosedOptions.Clear();
 
+        ContactListItem? contact = null;
         if (person.ContactId is { } contactId)
         {
-            var contact = await _presenter.GetContactAsync(contactId);
-            if (contact.Ok && contact.Value is { } c)
+            var result = await _presenter.GetContactAsync(contactId);
+            if (IsDisposed) return;
+            if (result.Ok && result.Value is { } loaded)
             {
-                AddDetailLine($"Kind: {person.Kind}");
-                AddDetailLine($"Phone: {Dash(c.Phone)}");
-                AddDetailLine($"Email: {Dash(c.Email)}");
-                AddDetailLine($"Source: {EnumText.Pretty(c.Source)}");
-                AddDetailLine($"SMS consent: {(c.ConsentSms ? "Yes" : "No")}");
-                AddDetailLine($"Email consent: {(c.ConsentEmail ? "Yes" : "No")}");
-                AddDetailLine($"Assigned agent: {Dash(person.AssignedAgentName)}");
-                if (_presenter.CanEditContacts)
-                    AddDetailAction("Edit contact", () => EditContactAsync(c));
-                if (_presenter.IsAdmin)
-                    AddDetailAction("Archive contact", () => ArchiveContactAsync(c.Id));
+                contact = loaded;
+                _selectedContact = loaded;
             }
-
-            if (person.Kind is PersonKind.Customer or PersonKind.Client)
+            else
             {
-                await LoadDealsSectionAsync(person);
-                AddDetailHeading("Leads");
-                var leads = await _presenter.ListByContactAsync(contactId);
-                if (!leads.Ok || leads.Value is null)
-                {
-                    AddDetailLine(leads.Message);
-                }
-                else
-                {
-                    foreach (var lead in leads.Value)
-                        AddLeadCard(person, lead);
-                }
-                AddMutationButton("Add lead", () => AddLeadAsync(person), true);
-            }
-            else if (person.OwnerId is { } ownerId)
-            {
-                AddDetailHeading("Parcels");
-                var parcels = await _presenter.ListParcelsAsync();
-                if (parcels.Ok && parcels.Value is { } all)
-                    foreach (var parcel in all.Where(item => item.OwnerId == ownerId))
-                        AddParcelRow(parcel);
+                AddDetailMessage(result.Message);
             }
         }
-        else
-        {
-            AddDetailLine($"Kind: Landowner");
-            AddDetailLine($"Phone: {Dash(person.Phone)}");
-            AddDetailLine($"Email: {Dash(person.Email)}");
-            AddDetailHeading("Parcels");
-            var parcels = await _presenter.ListParcelsAsync();
-            if (parcels.Ok && parcels.Value is { } all)
-            {
-                foreach (var parcel in all.Where(item =>
-                             person.OwnerId is { } ownerId && item.OwnerId == ownerId))
-                    AddParcelRow(parcel);
-            }
-        }
+        AddContactDetailsSection(person, contact);
 
-        detailBody.ResumeLayout();
+        if (person.Kind == PersonKind.Client)
+            await AddMoneyBlocksAsync(person);
+        if (IsDisposed) return;
+
+        if (person.ContactId is { } historyContactId &&
+            person.Kind is PersonKind.Customer or PersonKind.Client)
+            await AddLeadHistoryAsync(historyContactId);
+        else if (person.OwnerId is { } ownerId)
+            await AddParcelsSectionAsync(ownerId);
+        if (IsDisposed) return;
+
+        AddDetailExtensionSections(_selectedContactId.Value);
+        BuildDetailActions(person);
         detailScroll.VerticalScroll.Value = 0;
     }
 
-    private void AddDetailAction(string text, Func<Task> action)
+    private bool IsWorkspaceReadOnly =>
+        _presenter?.CurrentUser.ReadOnly == true && !_presenter.CurrentUser.IsSystemOperation;
+
+    private void ClearDetailContent()
     {
-        var button = new Button { Text = text, AutoSize = true, Margin = new Padding(12, 8, 12, 12) };
-        ButtonStyle.Apply(button, false);
-        button.Click += (_, _) => AsyncUiEvent.Run(
-            this, action, "Could not complete the contact action. Try again.");
-        detailBody.Controls.Add(button);
+        foreach (var control in detailBody.Controls.Cast<Control>().ToList())
+        {
+            detailBody.Controls.Remove(control);
+            control.Dispose();
+        }
+        foreach (var button in detailActions.Controls.Cast<Control>().ToList())
+        {
+            detailActions.Controls.Remove(button);
+            button.Dispose();
+        }
+        foreach (var section in _paymentSections.Values)
+            section.Dispose();
+        _paymentSections.Clear();
+    }
+
+    private static DetailSection CreateDetailSection(string heading)
+    {
+        var section = new DetailSection
+        {
+            Heading = heading,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Dock = DockStyle.Top,
+            Margin = new Padding(8, 8, 8, 8)
+        };
+        section.Content.AutoSize = true;
+        section.Content.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        return section;
+    }
+
+    private void AddContactDetailsSection(PeopleListItemDto person, ContactListItem? contact)
+    {
+        var section = CreateDetailSection("Contact details");
+        section.AddRow("Kind", person.Kind.ToString());
+        section.AddRow("Phone", Dash(contact?.Phone ?? person.Phone));
+        section.AddRow("Email", Dash(contact?.Email ?? person.Email));
+        section.AddRow("Assigned agent", Dash(person.AssignedAgentName));
+        if (contact is not null)
+        {
+            section.AddRow("Source", EnumText.Pretty(contact.Source));
+            section.AddRow("SMS consent", contact.ConsentSms ? "Yes" : "No");
+            section.AddRow("Email consent", contact.ConsentEmail ? "Yes" : "No");
+        }
+        detailBody.Controls.Add(section);
+    }
+
+    private void AddDetailMessage(string message)
+    {
+        if (string.IsNullOrWhiteSpace(message)) return;
+        var section = CreateDetailSection("Notice");
+        section.AddRow("Details", message);
+        detailBody.Controls.Add(section);
+    }
+
+    private async Task AddMoneyBlocksAsync(PeopleListItemDto person)
+    {
+        if (_presenter is null) return;
+        var token = ++_dealLoadToken;
+        var result = await _presenter.GetDealSummariesAsync(person.Id);
+        if (token != _dealLoadToken || IsDisposed) return;
+        if (!result.Ok || result.Value is null)
+        {
+            AddDetailMessage(result.Message);
+            return;
+        }
+
+        _detailDeals = result.Value.ToList();
+        AddMoneyBlocks(_detailDeals);
+    }
+
+    private void AddMoneyBlocks(IReadOnlyList<DealSummaryDto> deals)
+    {
+        var blocks = ContactDetailPresentation.MoneyBlocks(
+            true,
+            deals.Select(deal => (
+                deal.ParcelLabel,
+                deal.Balance,
+                deal.NextDueDate,
+                deal.Status.ToString())).ToList());
+        if (blocks.Count == 0) return;
+
+        var section = new Card
+        {
+            Title = "Money summary",
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Dock = DockStyle.Top,
+            Margin = new Padding(8, 8, 8, 8)
+        };
+        section.Content.AutoSize = true;
+        section.Content.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        var flow = new FlowLayoutPanel
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Dock = DockStyle.None,
+            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = true,
+            Margin = Padding.Empty
+        };
+        foreach (var block in blocks)
+        {
+            var tile = new SummaryTile
+            {
+                Label = block.Parcel,
+                Value = block.Balance,
+                Secondary = block.NextDue,
+                Margin = new Padding(4)
+            };
+            tile.Content.AutoSize = true;
+            tile.Content.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            tile.SetStatus("DealStatus", block.Status);
+            flow.Controls.Add(tile);
+        }
+        section.Content.Controls.Add(flow);
+        detailBody.Controls.Add(section);
+    }
+
+    private async Task AddLeadHistoryAsync(Guid contactId)
+    {
+        if (_presenter is null) return;
+        var result = await _presenter.ListByContactAsync(contactId);
+        if (IsDisposed) return;
+        if (result.Ok && result.Value is not null)
+            _detailLeads = result.Value.ToList();
+
+        if (_presenter.CanAddOrSwitchLeads && !IsWorkspaceReadOnly)
+        {
+            foreach (var lead in _detailLeads.Where(item =>
+                         item.Stage is not LeadStage.Closed and not LeadStage.Lost))
+            {
+                var moves = await _presenter.GetAllowedMovesAsync(lead.LeadId);
+                _requestClosedOptions[lead.LeadId] = moves.Ok && moves.Value is not null
+                    ? moves.Value.FirstOrDefault(move => move.OpensClosedRequest)
+                    : null;
+            }
+        }
+        if (IsDisposed) return;
+        AddLeadHistorySection(result.Ok && result.Value is not null ? null : result.Message);
+    }
+
+    private void AddLeadHistorySection(string? message)
+    {
+        var section = CreateDetailSection("Lead history");
+        if (message is not null)
+        {
+            section.AddRow("Details", message);
+        }
+        else if (_detailLeads.Count == 0)
+        {
+            section.AddRow("Leads", "No leads yet.");
+        }
+        else
+        {
+            foreach (var lead in _detailLeads)
+            {
+                section.AddRow(
+                    lead.ParcelLabel,
+                    $"Stage: {lead.StageName}{Environment.NewLine}Agent: {lead.AgentName}");
+            }
+        }
+        detailBody.Controls.Add(section);
+    }
+
+    private async Task AddParcelsSectionAsync(Guid? ownerId)
+    {
+        if (_presenter is null || ownerId is null) return;
+        var result = await _presenter.ListParcelsAsync();
+        if (IsDisposed) return;
+
+        if (result.Ok && result.Value is not null)
+            _detailParcels = result.Value.Where(parcel => parcel.OwnerId == ownerId).ToList();
+        AddParcelsSection(result.Ok && result.Value is not null ? null : result.Message);
+    }
+
+    private void AddParcelsSection(string? message)
+    {
+        var section = CreateDetailSection("Parcels");
+        if (message is not null)
+        {
+            section.AddRow("Details", message);
+        }
+        else if (_detailParcels.Count == 0)
+        {
+            section.AddRow("Parcels", "No parcels yet.");
+        }
+        else
+        {
+            foreach (var parcel in _detailParcels)
+                section.AddRow(parcel.Label, EnumText.Pretty(parcel.Status));
+        }
+        detailBody.Controls.Add(section);
     }
 
     private async Task EditContactAsync(ContactListItem contact)
@@ -506,9 +854,9 @@ public partial class ContactsView : UserControl, IContactsView
             return;
 
         _selectedPersonId = contact.Id;
-        txtSearch.Clear();
-        searchTimer.Stop();
-        await _presenter.LoadAsync();
+        screen.SearchText = string.Empty;
+        screen.StopSearch();
+        await LoadContactsAsync();
         var updatedPerson = _people.FirstOrDefault(person => person.Id == contact.Id);
         if (updatedPerson is not null)
             await OpenDetailAsync(updatedPerson);
@@ -529,83 +877,7 @@ public partial class ContactsView : UserControl, IContactsView
         ShowStatus(result.Message, !result.Ok);
         if (!result.Ok) return;
         CloseDetail();
-        await _presenter.LoadAsync(txtSearch.Text);
-    }
-
-    private async Task LoadDealsSectionAsync(PeopleListItemDto person)
-    {
-        if (_presenter is null) return;
-        var token = ++_dealLoadToken;
-        AddDetailHeading("Deals");
-        var result = await _presenter.GetDealSummariesAsync(person.Id);
-        if (token != _dealLoadToken || IsDisposed) return;
-        if (!result.Ok || result.Value is null)
-        {
-            AddDetailLine(result.Message);
-            return;
-        }
-        var deals = result.Value.ToList();
-        var remaining = deals.Sum(deal => deal.Balance);
-        AddDetailLine(deals.Count == 0
-            ? "No deals yet."
-            : $"{deals.Count} deals, {Peso(remaining)} remaining");
-        foreach (var deal in deals)
-        {
-            var card = new DealCardControl
-            {
-                Deal = deal,
-                Dock = DockStyle.Top,
-                Margin = new Padding(12, 4, 12, 8),
-                LoadPayments = async dealId =>
-                {
-                    var payments = await _presenter.GetPaymentsAsync(dealId);
-                    return payments.Ok && payments.Value is not null
-                        ? payments.Value
-                        : Array.Empty<DealPaymentDto>();
-                },
-                ShowMapRequested = id => ShowParcelOnMap?.Invoke(id)
-            };
-            ConfigureDealCardActions(card);
-            detailBody.Controls.Add(card);
-        }
-    }
-
-    private void ConfigureDealCardActions(DealCardControl card)
-    {
-        if (_presenter is null) return;
-        var deal = card.Deal;
-        if (_presenter.CanShowDealDocuments)
-            card.DocumentsRequested = summary => OpenDealDocumentsAsync(summary);
-
-        if (deal.IsPendingConfirmation)
-        {
-            if (_presenter.IsAdmin)
-            {
-                card.ConfirmRequested = async summary => await ConfirmDealAsync(summary);
-                card.ReturnRequested = async summary => await ReturnDealRequestAsync(summary);
-            }
-            else if (_presenter.IsAgent)
-            {
-                card.CancelRequestRequested = async summary => await ReturnDealRequestAsync(summary);
-            }
-        }
-        else if (_presenter.IsAdmin)
-        {
-            card.CancelRequested = async summary => await TerminateDealAsync(summary, false);
-            card.DefaultRequested = async summary => await TerminateDealAsync(summary, true);
-        }
-
-        if (deal.Status is DealStatus.Current or DealStatus.Overdue)
-        {
-            if (_presenter.IsAgent || _presenter.IsAdmin)
-                card.RecordPaymentRequested = async summary => await RecordPaymentAsync(summary);
-        }
-        if (_presenter.IsAdmin)
-        {
-            card.ConfirmPaymentRequested = async payment => await ConfirmPaymentAsync(payment);
-            card.ReturnPaymentRequested = async payment => await ReturnPaymentAsync(payment);
-        }
-        card.RefreshActions();
+        await LoadContactsAsync(screen.SearchText);
     }
 
     private async Task OpenDealDocumentsAsync(DealSummaryDto deal)
@@ -621,9 +893,10 @@ public partial class ContactsView : UserControl, IContactsView
             presenter.AddDocumentForDealAsync(new AddDealDocumentRequest(deal.DealId, type, fileName, bytes));
         dialog.OpenHandler = presenter.OpenDocumentAsync;
         dialog.RemoveHandler = presenter.RemoveDocumentAsync;
+        var canAttach = presenter.CanAttachDealDocuments && !IsWorkspaceReadOnly;
         dialog.SetAccess(
-            presenter.CanAttachDealDocuments,
-            presenter.DealDocumentAddUnavailableReason,
+            canAttach,
+            IsWorkspaceReadOnly ? TenantAccessPolicy.ReadOnlyWorkspaceMessage : presenter.DealDocumentAddUnavailableReason,
             presenter.IsAdmin);
         await dialog.LoadAsync();
         if (!IsDisposed)
@@ -673,7 +946,7 @@ public partial class ContactsView : UserControl, IContactsView
                 "Return request", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
             return;
         var result = await _presenter.ReturnRequestAsync(summary.DealId);
-        ShowStatus(result.Message, !result.Ok);
+        ShowStatus(result.Message, true);
         await RefreshSelectedDealSectionAsync();
         await RefreshListAsync();
     }
@@ -718,7 +991,7 @@ public partial class ContactsView : UserControl, IContactsView
         if (dialog.ShowDialog(FindForm()) != DialogResult.OK) return;
         var result = dialog.Result;
         if (result is not { } returnResult) return;
-        ShowStatus(returnResult.Message, !returnResult.Ok);
+        ShowStatus(returnResult.Message, false);
         await RefreshSelectedDealSectionAsync();
         await RefreshListAsync();
     }
@@ -732,157 +1005,384 @@ public partial class ContactsView : UserControl, IContactsView
     private async Task RefreshListAsync()
     {
         if (_presenter is null) return;
-        await _presenter.LoadAsync(txtSearch.Text);
+        await LoadContactsAsync(screen.SearchText);
     }
 
-    private void AddDetailHeading(string text)
+    private void BuildDetailActions(PeopleListItemDto person)
     {
-        var label = new Label
-        {
-            Text = text,
-            AutoSize = true,
-            Font = Theme.BodyBold,
-            ForeColor = Theme.Navy,
-            Margin = new Padding(12, 12, 12, 4)
-        };
-        detailBody.Controls.Add(label);
-    }
+        ClearDetailActions();
+        if (_presenter is null) return;
 
-    private void AddDetailLine(string text)
-    {
-        var label = new Label
-        {
-            Text = text,
-            AutoSize = true,
-            MaximumSize = new Size(DetailTextWidth(), 0),
-            ForeColor = Theme.Text,
-            Margin = new Padding(12, 4, 12, 4)
-        };
-        detailBody.Controls.Add(label);
-    }
+        var hasAddLead = person.Kind is PersonKind.Customer or PersonKind.Client;
 
-    private int DetailTextWidth() =>
-        Math.Max(LogicalToDeviceUnits(200), detailScroll.ClientSize.Width - LogicalToDeviceUnits(48));
-
-    private void AddLeadCard(PeopleListItemDto person, ContactLeadCardDto lead)
-    {
-        // Outer card panel
-        var card = new Panel
+        if (_selectedContact is { } contact)
         {
-            Margin = new Padding(12, 4, 12, 8),
-            Padding = new Padding(12, 10, 12, 10),
-            BackColor = Theme.Page,
-            BorderStyle = BorderStyle.FixedSingle,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            Anchor = AnchorStyles.Left | AnchorStyles.Right
-        };
-
-        // Inner layout: stacks title / stage / agent / buttons vertically
-        var inner = new TableLayoutPanel
-        {
-            ColumnCount = 1,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            Dock = DockStyle.Top,
-            Margin = new Padding(0)
-        };
-        inner.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-
-        var title = new Label
-        {
-            Text = lead.ParcelLabel,
-            Font = Theme.BodyBold,
-            ForeColor = Theme.Navy,
-            AutoSize = true,
-            Margin = new Padding(0, 0, 0, 2)
-        };
-        var stage = new Label
-        {
-            Text = $"Stage: {lead.StageName}",
-            AutoSize = true,
-            ForeColor = Theme.Text,
-            Margin = new Padding(0, 0, 0, 2)
-        };
-        var agent = new Label
-        {
-            Text = $"Agent: {lead.AgentName}",
-            AutoSize = true,
-            ForeColor = Theme.Muted,
-            Margin = new Padding(0, 0, 0, 6)
-        };
-
-        // Action buttons in a wrap-friendly FlowLayoutPanel
-        var btnFlow = new FlowLayoutPanel
-        {
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = true,
-            Dock = DockStyle.Top,
-            Margin = new Padding(0)
-        };
-        var map = new Button { Text = "Show on map", AutoSize = true, Margin = new Padding(0, 0, 6, 4) };
-        ButtonStyle.Apply(map, false);
-        map.Click += (_, _) => ShowParcelOnMap?.Invoke(lead.ParcelId);
-        btnFlow.Controls.Add(map);
-
-        inner.Controls.Add(title);
-        inner.Controls.Add(stage);
-        inner.Controls.Add(agent);
-
-        if (_presenter is not null && _presenter.CanAddOrSwitchLeads
-            && lead.Stage is not LeadStage.Closed and not LeadStage.Lost)
-        {
-            var switchButton = new Button
-            {
-                Text = "Switch lot",
-                AutoSize = true,
-                Margin = new Padding(0, 0, 6, 4)
-            };
-            ButtonStyle.Apply(switchButton, false);
-            switchButton.Click += (_, _) => AsyncUiEvent.Run(this, () => SwitchLotAsync(person, lead), "Could not switch the lead's lot. Try again.");
-            btnFlow.Controls.Add(switchButton);
-
-            var requestClosed = new Button
-            {
-                Text = "Request Closed",
-                AutoSize = true,
-                Margin = new Padding(0, 0, 6, 4)
-            };
-            ButtonStyle.Apply(requestClosed, false);
-            btnFlow.Controls.Add(requestClosed);
-            _ = ConfigureRequestClosedButtonAsync(requestClosed, lead.LeadId);
+            AddAction(
+                "edit-contact", "Edit contact",
+                () => EditContactAsync(contact),
+                true,
+                null,
+                true,
+                !hasAddLead,
+                _presenter.CanEditContacts);
+            AddAction(
+                "archive", "Archive contact",
+                () => ArchiveContactAsync(contact.Id),
+                true,
+                null,
+                true,
+                roleAllowed: _presenter.IsAdmin);
         }
 
-        inner.Controls.Add(btnFlow);
-        card.Controls.Add(inner);
-        detailBody.Controls.Add(card);
+        if (hasAddLead)
+        {
+            AddAction(
+                "add-lead", "Add lead",
+                () => AddLeadAsync(person),
+                true,
+                null,
+                true,
+                true,
+                _presenter.CanCapture);
+        }
+
+        foreach (var lead in _detailLeads)
+        {
+            AddAction(
+                "lead-map", $"Show on map — {lead.ParcelLabel}",
+                () => { ShowParcelOnMap?.Invoke(lead.ParcelId); return Task.CompletedTask; },
+                ShowParcelOnMap is not null,
+                "The map is unavailable in this workspace.",
+                false);
+
+            if (lead.Stage is LeadStage.Closed or LeadStage.Lost) continue;
+            AddAction(
+                "switch-lot", $"Switch lot — {lead.ParcelLabel}",
+                () => SwitchLotAsync(person, lead),
+                true,
+                null,
+                true,
+                roleAllowed: _presenter.CanCapture);
+
+            _requestClosedOptions.TryGetValue(lead.LeadId, out var option);
+            AddAction(
+                "request-closed", $"Request Closed — {lead.ParcelLabel}",
+                () => RequestClosedAsync(lead.LeadId),
+                option?.Allowed == true,
+                option?.Reason ?? "Closed request options are unavailable.",
+                true,
+                roleAllowed: _presenter.CanCapture);
+        }
+
+        foreach (var deal in _detailDeals)
+        {
+            AddAction(
+                "deal-map", $"Show on map — {deal.ParcelLabel}",
+                () => { ShowParcelOnMap?.Invoke(deal.ParcelId); return Task.CompletedTask; },
+                ShowParcelOnMap is not null,
+                "The map is unavailable in this workspace.",
+                false);
+            AddAction(
+                "payments", _expandedPayments.Contains(deal.DealId)
+                    ? $"Hide payments — {deal.ParcelLabel}"
+                    : $"Payments — {deal.ParcelLabel}",
+                () => TogglePaymentsAsync(deal),
+                true,
+                null,
+                false);
+
+            var dealActive = !deal.IsPendingConfirmation &&
+                             deal.Status is DealStatus.Current or DealStatus.Overdue;
+            if (dealActive)
+            {
+                AddAction(
+                    "record-payment", $"Record payment — {deal.ParcelLabel}",
+                    () => RecordPaymentAsync(deal),
+                    true,
+                    null,
+                    true,
+                    roleAllowed: _presenter.CanCapture);
+                AddAction(
+                    "cancel-deal", $"Cancel deal — {deal.ParcelLabel}",
+                    () => TerminateDealAsync(deal, false),
+                    true,
+                    null,
+                    true,
+                    roleAllowed: _presenter.IsAdmin);
+                AddAction(
+                    "default-deal", $"Default deal — {deal.ParcelLabel}",
+                    () => TerminateDealAsync(deal, true),
+                    true,
+                    null,
+                    true,
+                    roleAllowed: _presenter.IsAdmin);
+            }
+
+            if (deal.IsPendingConfirmation)
+            {
+                AddAction(
+                    "confirm-request", $"Confirm Closed — {deal.ParcelLabel}",
+                    () => ConfirmDealAsync(deal),
+                    true,
+                    null,
+                    true,
+                    roleAllowed: _presenter.IsAdmin);
+                AddAction(
+                    "return-request", $"Return request — {deal.ParcelLabel}",
+                    () => ReturnDealRequestAsync(deal),
+                    true,
+                    null,
+                    true,
+                    roleAllowed: _presenter.IsAdmin);
+                AddAction(
+                    "cancel-request", $"Cancel request — {deal.ParcelLabel}",
+                    () => ReturnDealRequestAsync(deal),
+                    true,
+                    null,
+                    true,
+                    roleAllowed: _presenter.IsAgent);
+            }
+
+            AddAction(
+                "deal-documents", $"Documents — {deal.ParcelLabel}",
+                () => OpenDealDocumentsAsync(deal),
+                true,
+                null,
+                false,
+                roleAllowed: _presenter.CanShowDealDocuments);
+
+            if (!_expandedPayments.Contains(deal.DealId) ||
+                !_detailPayments.TryGetValue(deal.DealId, out var payments)) continue;
+            foreach (var payment in payments.Where(item => item.Status == PaymentStatus.AwaitingAdmin))
+            {
+                AddAction(
+                    "confirm-payment", $"Confirm payment — {payment.ReceiptNo}",
+                    () => ConfirmPaymentAsync(payment),
+                    true,
+                    null,
+                    true,
+                    roleAllowed: _presenter.IsAdmin);
+                AddAction(
+                    "return-payment", $"Return payment — {payment.ReceiptNo}",
+                    () => ReturnPaymentAsync(payment),
+                    true,
+                    null,
+                    true,
+                    roleAllowed: _presenter.IsAdmin);
+            }
+        }
+
+        foreach (var parcel in _detailParcels)
+        {
+            AddAction(
+                "parcel-map", $"Show on map — {parcel.Label}",
+                () => { ShowParcelOnMap?.Invoke(parcel.Id); return Task.CompletedTask; },
+                ShowParcelOnMap is not null,
+                "The map is unavailable in this workspace.",
+                false);
+        }
+
+        AddDetailExtensionActions(_selectedContactId ?? Guid.Empty);
     }
 
-    private async Task ConfigureRequestClosedButtonAsync(Button button, Guid leadId)
+    private void ClearDetailActions()
+    {
+        foreach (var control in detailActions.Controls.Cast<Control>().ToList())
+        {
+            detailActions.Controls.Remove(control);
+            control.Dispose();
+        }
+    }
+
+    private void AddAction(
+        string key,
+        string text,
+        Func<Task> click,
+        bool allowed,
+        string? deniedReason,
+        bool mutation,
+        bool isMain = false,
+        bool roleAllowed = true)
+    {
+        var visibility = ContactDetailPresentation.ActionVisibility(
+            roleAllowed, allowed, deniedReason, IsWorkspaceReadOnly, mutation);
+        if (!visibility.Visible) return;
+
+        var kind = ContactDetailPresentation.KindFor(key, isMain);
+        var button = new StyledButton
+        {
+            Text = text,
+            Primary = kind == ButtonKind.Primary,
+            Margin = new Padding(4, 0, 4, 4)
+        };
+        ButtonStyle.ApplyAvailability(
+            [new ButtonAvailability(button, true, visibility.Enabled, visibility.Reason, kind == ButtonKind.Primary)],
+            actionToolTip);
+        if (kind == ButtonKind.Danger && visibility.Enabled)
+        {
+            button.BackColor = Theme.Negative;
+            button.ForeColor = Theme.OnDark;
+            button.FlatAppearance.BorderColor = Theme.Negative;
+            button.FlatAppearance.MouseOverBackColor = Theme.Danger;
+            button.FlatAppearance.MouseDownBackColor = Theme.Danger;
+        }
+        button.Click += (_, _) =>
+        {
+            if (!button.Enabled) return;
+            AsyncUiEvent.Run(this, click, "Could not complete the contact action. Try again.");
+        };
+        detailActions.Controls.Add(button);
+    }
+
+    private void AddDetailExtensionSections(Guid selectedId)
     {
         if (_presenter is null) return;
-        var result = await _presenter.GetAllowedMovesAsync(leadId);
-        var option = result.Ok && result.Value is not null
-            ? result.Value.FirstOrDefault(move => move.OpensClosedRequest)
-            : null;
-        if (IsDisposed) return;
-        if (option is null)
+        foreach (var item in ScreenExtensions.Resolve(
+                     SlotKeys.ContactDetailSections, _presenter.CurrentUser, _presenter.Features))
         {
-            ButtonStyle.ApplyAvailability([
-                new ButtonAvailability(button, true, false, "Closed request options are unavailable.", false)
-            ], actionToolTip);
-            return;
+            if (item.Factory() is not SectionContribution section || section.Build is null) continue;
+            var control = section.Build(selectedId);
+            if (control is null) continue;
+
+            var muted = item.Visibility == ModuleVisibility.Muted;
+            var reason = string.IsNullOrWhiteSpace(item.Reason)
+                ? "Not available for this workspace."
+                : item.Reason;
+            var host = new TableLayoutPanel
+            {
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 1,
+                Dock = DockStyle.Top,
+                Margin = new Padding(8, 4, 8, 8),
+                RowCount = muted ? 2 : 1,
+                Tag = DetailExtensionTag,
+                BackColor = Theme.Surface
+            };
+            host.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            for (var row = 0; row < host.RowCount; row++)
+                host.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+            var controlRow = 0;
+            if (muted)
+            {
+                host.Controls.Add(new Label
+                {
+                    Text = reason,
+                    AutoSize = true,
+                    ForeColor = Theme.DisabledText,
+                    Margin = new Padding(4, 4, 4, 0)
+                }, 0, 0);
+                MuteContribution(control, reason);
+                controlRow = 1;
+            }
+            control.Dock = DockStyle.Fill;
+            host.Controls.Add(control, 0, controlRow);
+            actionToolTip.SetToolTip(host, muted ? reason : null);
+            detailBody.Controls.Add(host);
         }
-        // ApplyAvailability gives a blocked button the muted look the rest of the app uses.
-        ButtonStyle.ApplyAvailability([
-            new ButtonAvailability(button, true, option.Allowed, option.Allowed ? null : option.Reason, false)
-        ], actionToolTip);
-        if (option.Allowed)
+    }
+
+    private void RemoveDetailExtensionSections()
+    {
+        foreach (var host in detailBody.Controls.Cast<Control>()
+                     .Where(item => item.Tag as string == DetailExtensionTag).ToList())
         {
-            button.Click += (_, _) => AsyncUiEvent.Run(this, () => RequestClosedAsync(leadId), "Could not request Closed. Try again.");
+            detailBody.Controls.Remove(host);
+            host.Dispose();
         }
+    }
+
+    private void MuteContribution(Control control, string reason)
+    {
+        control.Enabled = false;
+        foreach (var item in new[] { control }.Concat(Descendants(control)))
+        {
+            item.ForeColor = Theme.DisabledText;
+            if (item is Panel or TableLayoutPanel or FlowLayoutPanel or Button)
+                item.BackColor = Theme.DisabledBack;
+            actionToolTip.SetToolTip(item, reason);
+        }
+    }
+
+    private static IEnumerable<Control> Descendants(Control root)
+    {
+        foreach (Control child in root.Controls)
+        {
+            yield return child;
+            foreach (var nested in Descendants(child))
+                yield return nested;
+        }
+    }
+
+    private void AddDetailExtensionActions(Guid selectedId)
+    {
+        if (_presenter is null) return;
+        foreach (var item in ScreenExtensions.Resolve(
+                     SlotKeys.ContactDetailActions, _presenter.CurrentUser, _presenter.Features))
+        {
+            if (item.Factory() is not ActionContribution contribution || contribution.Click is null) continue;
+            var allowed = item.Visibility == ModuleVisibility.Visible;
+            AddAction(
+                "extension-action", contribution.Text,
+                () => { contribution.Click(); return Task.CompletedTask; },
+                allowed,
+                item.Reason ?? "Not available for this workspace.",
+                false,
+                contribution.Kind == ButtonKind.Primary);
+        }
+        _ = selectedId;
+    }
+
+    private async Task TogglePaymentsAsync(DealSummaryDto deal)
+    {
+        if (_presenter is null || IsDisposed) return;
+        if (!_expandedPayments.Add(deal.DealId))
+        {
+            _expandedPayments.Remove(deal.DealId);
+        }
+        else if (!_detailPayments.ContainsKey(deal.DealId))
+        {
+            var result = await _presenter.GetPaymentsAsync(deal.DealId);
+            if (IsDisposed) return;
+            _detailPayments[deal.DealId] = result.Ok && result.Value is not null
+                ? result.Value
+                : Array.Empty<DealPaymentDto>();
+            if (!result.Ok) ShowStatus(result.Message, true);
+        }
+        RebuildPaymentSections();
+        if (_selectedPerson is not null)
+            BuildDetailActions(_selectedPerson);
+    }
+
+    private void RebuildPaymentSections()
+    {
+        RemoveDetailExtensionSections();
+        foreach (var section in _paymentSections.Values)
+        {
+            section.Parent?.Controls.Remove(section);
+            section.Dispose();
+        }
+        _paymentSections.Clear();
+        foreach (var deal in _detailDeals.Where(item => _expandedPayments.Contains(item.DealId)))
+        {
+            if (!_detailPayments.TryGetValue(deal.DealId, out var payments)) continue;
+            var section = CreateDetailSection($"Payments — {deal.ParcelLabel}");
+            section.Margin = new Padding(8, 4, 8, 8);
+            if (payments.Count == 0)
+                section.AddRow("Payments", "No payments yet.");
+            foreach (var payment in payments)
+            {
+                var note = string.IsNullOrWhiteSpace(payment.ReviewNote) ? "" : $" — {payment.ReviewNote}";
+                section.AddRow(
+                    payment.PaidAtUtc.ToLocalTime().ToString("dd MMM yyyy"),
+                    $"{Peso(payment.Amount)} — {EnumText.Pretty(payment.Method)} — " +
+                    $"Receipt {payment.ReceiptNo}{note}");
+            }
+            detailBody.Controls.Add(section);
+            _paymentSections[deal.DealId] = section;
+        }
+        AddDetailExtensionSections(_selectedContactId ?? Guid.Empty);
     }
 
     private async Task RequestClosedAsync(Guid leadId)
@@ -909,45 +1409,6 @@ public partial class ContactsView : UserControl, IContactsView
         ShowStatus("Closed request submitted.", false);
         await RefreshSelectedDealSectionAsync();
         await RefreshListAsync();
-    }
-
-    private void AddParcelRow(ParcelDto parcel)
-    {
-        var row = new TableLayoutPanel
-        {
-            ColumnCount = 2,
-            AutoSize = true,
-            Margin = new Padding(12, 4, 12, 4)
-        };
-        row.Controls.Add(new Label
-        {
-            Text = $"{parcel.Label} — {EnumText.Pretty(parcel.Status)}",
-            AutoSize = true,
-            Margin = new Padding(0, 4, 8, 4)
-        }, 0, 0);
-        var map = new Button { Text = "Show on map", AutoSize = true };
-        ButtonStyle.Apply(map, false);
-        map.Click += (_, _) => ShowParcelOnMap?.Invoke(parcel.Id);
-        row.Controls.Add(map, 1, 0);
-        detailBody.Controls.Add(row);
-    }
-
-    private void AddMutationButton(string text, Func<Task> action, bool primary)
-    {
-        if (_presenter is null) return;
-        var button = new Button { Text = text, AutoSize = true, Margin = new Padding(12, 8, 12, 12) };
-        if (_presenter.CanAddOrSwitchLeads)
-        {
-            ButtonStyle.Apply(button, primary);
-            button.Click += (_, _) => AsyncUiEvent.Run(this, action, "Could not complete the contact action. Try again.");
-        }
-        else
-        {
-            ButtonStyle.ApplyAvailability([
-                new ButtonAvailability(button, false, false, _presenter.LeadMutationUnavailableReason, primary)
-            ], actionToolTip);
-        }
-        detailBody.Controls.Add(button);
     }
 
     private async Task AddLeadAsync(PeopleListItemDto person)
@@ -1004,43 +1465,58 @@ public partial class ContactsView : UserControl, IContactsView
             return;
         }
         ShowStatus(result.Message, false);
-        await _presenter.LoadAsync(txtSearch.Text);
+        await LoadContactsAsync(screen.SearchText);
         await OpenDetailAsync(person);
     }
 
     private void CloseDetail()
     {
-        splitMain.Panel2Collapsed = true;
-        FitColumns();
+        _detailOpen = false;
+        detailPanel.Visible = false;
+        root.ColumnStyles[1].Width = 0;
         _selectedPersonId = null;
+        _selectedContactId = null;
         _selectedPerson = null;
-        detailBody.Controls.Clear();
-        if (listContacts.SelectedItems.Count > 0)
-            listContacts.SelectedItems[0].Selected = false;
+        _selectedContact = null;
+        _detailDeals = [];
+        _detailLeads = [];
+        _detailParcels = [];
+        _detailPayments.Clear();
+        _expandedPayments.Clear();
+        _requestClosedOptions.Clear();
+        clientTagPill.Visible = false;
+        ClearDetailContent();
     }
 
-    private void ApplyPreferredDetailWidth()
+    private void ApplyPreferredDetailWidth() => ApplyDetailState(true);
+
+    private void ApplyDetailState(bool open)
     {
-        var maxWidth = splitMain.ClientSize.Width - splitMain.Panel1MinSize - splitMain.SplitterWidth;
-        if (maxWidth < splitMain.Panel2MinSize) return;
-        var width = Math.Clamp(_preferredDetailWidth, splitMain.Panel2MinSize, maxWidth);
-        splitMain.SplitterDistance = splitMain.ClientSize.Width - width - splitMain.SplitterWidth;
+        var minimumDetail = LogicalToDeviceUnits(ContactsDetailPresentation.MinimumDetailLogicalWidth);
+        var minimumList = LogicalToDeviceUnits(ContactsDetailPresentation.MinimumListLogicalWidth);
+        var width = open
+            ? ContactsDetailPresentation.ClampWidth(
+                root.ClientSize.Width, minimumDetail, minimumList, _preferredDetailWidth)
+            : 0;
+        _detailOpen = width > 0;
+        root.ColumnStyles[1].Width = width;
+        detailPanel.Visible = _detailOpen;
     }
 
-    private static readonly string InspectorWidthPath = Path.Combine(
+    private static readonly string DetailWidthPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "WayPlot",
-        "parcel-map.settings");
+        ContactsDetailPresentation.SettingsFileName);
 
     private void LoadDetailWidth()
     {
         _settingsLoaded = true;
         try
         {
-            if (File.Exists(InspectorWidthPath)
-                && int.TryParse(File.ReadAllText(InspectorWidthPath), NumberStyles.Integer,
+            if (File.Exists(DetailWidthPath)
+                && int.TryParse(File.ReadAllText(DetailWidthPath), NumberStyles.Integer,
                     CultureInfo.InvariantCulture, out var width)
-                && width >= splitMain.Panel2MinSize)
+                && width >= LogicalToDeviceUnits(ContactsDetailPresentation.MinimumDetailLogicalWidth))
                 _preferredDetailWidth = width;
         }
         catch
@@ -1051,13 +1527,13 @@ public partial class ContactsView : UserControl, IContactsView
 
     private void SaveDetailWidth()
     {
-        if (!_settingsLoaded || splitMain.Panel2Collapsed || IsDisposed) return;
-        var width = splitMain.ClientSize.Width - splitMain.SplitterDistance - splitMain.SplitterWidth;
-        if (width < splitMain.Panel2MinSize) return;
+        if (!_settingsLoaded || !_detailOpen || IsDisposed) return;
+        var width = (int)root.ColumnStyles[1].Width;
+        if (width < LogicalToDeviceUnits(ContactsDetailPresentation.MinimumDetailLogicalWidth)) return;
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(InspectorWidthPath)!);
-            File.WriteAllText(InspectorWidthPath, width.ToString(CultureInfo.InvariantCulture));
+            Directory.CreateDirectory(Path.GetDirectoryName(DetailWidthPath)!);
+            File.WriteAllText(DetailWidthPath, width.ToString(CultureInfo.InvariantCulture));
         }
         catch
         {
@@ -1068,19 +1544,21 @@ public partial class ContactsView : UserControl, IContactsView
     public void ShowStatus(string text, bool isError)
     {
         if (IsDisposed) return;
-        lblSummary.Text = text;
-        lblSummary.ForeColor = isError
-            ? ColorTranslator.FromHtml("#8F2A1B")
-            : Theme.Muted;
-        transientStatusTimer.Stop();
-        transientStatusTimer.Start();
+        screen.SubtitleLabel.Text = text;
+        screen.SubtitleLabel.ForeColor = isError
+            ? Theme.ErrorText
+            : Theme.TextMuted;
+        if (isError && _loadInProgress)
+            screen.SetError(text);
+        statusTimer.Stop();
+        statusTimer.Start();
     }
 
     private void RestoreStatus()
     {
-        transientStatusTimer.Stop();
-        lblSummary.Text = _normalStatus;
-        lblSummary.ForeColor = Theme.Muted;
+        statusTimer.Stop();
+        screen.SubtitleLabel.Text = _normalStatus;
+        screen.SubtitleLabel.ForeColor = Theme.TextMuted;
     }
 
     private static string Dash(string? text) =>

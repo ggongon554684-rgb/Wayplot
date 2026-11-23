@@ -386,6 +386,6 @@ public partial class TeamAdminView : UserControl
     {
         if (IsDisposed) return;
         lblStatus.Text = message;
-        lblStatus.ForeColor = isError ? ColorTranslator.FromHtml("#8F2A1B") : Theme.Muted;
+        lblStatus.ForeColor = isError ? Theme.ErrorText : Theme.Muted;
     }
 }

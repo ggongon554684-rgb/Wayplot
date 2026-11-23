@@ -193,6 +193,6 @@ public partial class PipelineStagesDialog : Form
     private void ShowStatus(string message, bool isError)
     {
         lblStatus.Text = message;
-        lblStatus.ForeColor = isError ? ColorTranslator.FromHtml("#8F2A1B") : Theme.Muted;
+        lblStatus.ForeColor = isError ? Theme.ErrorText : Theme.Muted;
     }
 }

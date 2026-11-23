@@ -1,9 +1,10 @@
 namespace WayPlot.UI;
 
-/// <summary>Which palette a dialog's confirm button uses.</summary>
+/// <summary>Which palette a button uses.</summary>
 public enum ButtonKind
 {
     Primary,
     Secondary,
-    Danger
+    Danger,
+    Link
 }
