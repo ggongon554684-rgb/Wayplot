@@ -91,19 +91,16 @@ namespace WayPlot.Views
             tilePending.Name = "tilePending";
             tilePending.Value = "₱0.00";
             tilePending.Secondary = "0 payouts";
-            tilePending.MaximumSize = new Size(0, LogicalToDeviceUnits(96));
             tileCurrent.Dock = DockStyle.Fill;
             tileCurrent.Label = "Current";
             tileCurrent.Name = "tileCurrent";
             tileCurrent.Value = "₱0.00";
             tileCurrent.Secondary = "Approved + Paid";
-            tileCurrent.MaximumSize = new Size(0, LogicalToDeviceUnits(96));
             tilePaid.Dock = DockStyle.Fill;
             tilePaid.Label = "Paid";
             tilePaid.Name = "tilePaid";
             tilePaid.Value = "₱0.00";
             tilePaid.Secondary = "Paid payouts";
-            tilePaid.MaximumSize = new Size(0, LogicalToDeviceUnits(96));
 
             // -------------------------------------------------------- recipient cards
             recipientGrid.AutoSize = true;
@@ -149,12 +146,10 @@ namespace WayPlot.Views
             tileDetailCurrent.Label = "Current commission";
             tileDetailCurrent.Name = "tileDetailCurrent";
             tileDetailCurrent.Value = "₱0.00";
-            tileDetailCurrent.MaximumSize = new Size(0, LogicalToDeviceUnits(96));
             tileDetailPending.Dock = DockStyle.Fill;
             tileDetailPending.Label = "Pending commission";
             tileDetailPending.Name = "tileDetailPending";
             tileDetailPending.Value = "₱0.00";
-            tileDetailPending.MaximumSize = new Size(0, LogicalToDeviceUnits(96));
 
             payoutActions.AutoSize = true;
             payoutActions.AutoSizeMode = AutoSizeMode.GrowAndShrink;

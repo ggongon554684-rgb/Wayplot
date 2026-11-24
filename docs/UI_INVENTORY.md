@@ -644,28 +644,22 @@ is entered, but its host is 150×150).
 
 ## Raw color literals to remove
 
-All literals previously listed here have been removed. M2 cleared the `Color.White` foregrounds
-in `NavSidebar.cs` (2) and `StyledButton.cs` (1) using `Theme.OnDark`. M6 cleared every literal
-assigned to "M6 deals":
+M9 V1 re-scanned every `.cs` under `WayPlot/Views` and `WayPlot/UI` plus `WayPlot/LoginForm.cs` and
+its designer. Cleared rows have been removed from this checklist. `Color.White` in
+`WayPlot/UI/AvatarBadge.cs:119` was the only untokenised palette colour left in an editable file and
+is now `Theme.OnDark`. No `new Font(...)`, `ColorTranslator`, hex literal or `0x` colour literal
+remains outside `WayPlot/UI/Theme.cs` except the protected map host below.
 
-- `WayPlot/UI/DealCardControl.cs` — `#8F2A1B` → `Theme.ErrorText`; `#F8F8F8` → `Theme.SurfaceAlt`;
-  `#B23131` → `Theme.Danger`; `#265BA8` → `Theme.Info`; `#787878`/`Color.Gray` →
-  `Theme.TextMuted`; `#BF7F24`/`#2E7D52` → `Theme.Warning`/`Theme.Success`. The status text
-  fallback now uses `EnumText.Pretty` instead of `DealStatus.ToString()`.
-- `WayPlot/Views/TerminateDealDialog.cs` — `#704B00` → `Theme.Warning`.
-- `WayPlot/UI/MoneyBarControl.cs` — `#E8EBEE` → `Theme.DisabledBack`; `Color.Black` →
-  `Theme.TextPrimary`.
-- `WayPlot/Views/CommissionsView.Designer.cs` — the two designer grays → `Theme.SurfaceAlt` and
-  `Theme.Border`.
+| Remaining literal | File and line | Owner phase | Reason / action |
+|---|---|---|---|
+| `Color.FromArgb(235, 240, 244)` | `WayPlot/UI/LeafletMapControl.Designer.cs:24` | visual review pass | Protected WebView2 host (V6); its diff must stay empty. Do not edit in M9. Tokenise only in a later authorized visual pass. |
+| `Color.Transparent` | `WayPlot/UI/AvatarBadge.cs:39`, `WayPlot/UI/StatTile.cs:17`, `WayPlot/UI/StatusPill.cs:37`, `WayPlot/UI/StatusChip.cs:20`, `WayPlot/Views/PipelineSummaryView.cs:864` | visual review pass | Structural transparency for owner-drawn controls, not a palette colour. Keep unless the visual pass requires a token for strict conformance. |
 
-M7 rebuilt `CommissionsView.Designer.cs` as a token-only bento layout: it contains no raw colour
-literal, no `Color.FromArgb` and no `&` ampersand label. `RecipientCardControl` likewise uses only
-`Theme` tokens and shared controls.
-
-Excluded deliberately: `WayPlot/UI/LeafletMapControl.Designer.cs:24`
-(`Color.FromArgb(235, 240, 244)`) belongs to the protected WebView2 host, not to a restyled
-screen. `Theme.cs` hex literals are the token definitions themselves, and `Color.FromArgb` inside
-`Theme.Mix` / `StatusPill.Mix` is computed blending, not a fixed colour literal.
+Excluded by design: `WayPlot/UI/Theme.cs` hex tokens and font factories; `Color.FromArgb` in
+`Theme.Mix` (`WayPlot/UI/Theme.cs:230`) and `ColorTranslator.FromHtml` in `Theme.Hex`
+(`WayPlot/UI/Theme.cs:236`) are token definitions or computed blending, not fixed UI literals.
+`Color.FromArgb` in the protected `LeafletMapControl.Designer.cs` is the one remaining raw ARGB
+literal and is listed above.
 
 ---
 
@@ -774,3 +768,28 @@ false. No permission rule was changed.
 - Raw M4 colour checklist rows were cleared: `PipelineColumnControl.SetDropState` uses
   `Theme.SuccessTint`, and the former designer gray in `PipelineSummaryView.Designer.cs` is now
   `Theme.SurfaceAlt`.
+
+---
+
+## M9 code-only sweep exceptions (owner: visual review pass)
+
+Fixed in M9: `WayPlot/UI/AvatarBadge.cs:119` now uses `Theme.OnDark`; the five 96 px
+`SummaryTile.MaximumSize` caps in `WayPlot/Views/CommissionsView.Designer.cs:94,100,106,152,157`,
+`WayPlot/Views/CommissionsView.cs:383` and `WayPlot/Views/PipelineSummaryView.cs:566` were removed;
+`WayPlot/Views/PipelineStagesDialog.cs:87` no longer nests `AutoScroll` inside
+`DialogBase.ContentPanel`; and `WayPlot/Views/TeamAdminView.cs:197` keeps Change branch visible and
+muted with "Branch management is not available for this workspace." when the feature is off.
+
+| Area | File and line | Finding retained | Reason |
+|---|---|---|---|
+| Raw colour | `WayPlot/UI/LeafletMapControl.Designer.cs:24` | `Color.FromArgb(235, 240, 244)` | Protected WebView2 host; V6 requires an empty diff. Listed in the raw-colour checklist. |
+| Structural colour | `WayPlot/UI/AvatarBadge.cs:39`, `WayPlot/UI/StatTile.cs:17`, `WayPlot/UI/StatusPill.cs:37`, `WayPlot/UI/StatusChip.cs:20`, `WayPlot/Views/PipelineSummaryView.cs:864` | `Color.Transparent` | Owner-drawn control transparency, not a palette value. Listed in the raw-colour checklist. |
+| Nested scroll (legacy) | `WayPlot/Views/PipelineView.Designer.cs:97,104,151`, `WayPlot/UI/PipelineColumnControl.Designer.cs:43` | `boardPanel`, `detailLayout`, `timelineList` and `cards` all set `AutoScroll = true` | Legacy `PipelineView` is unreferenced at runtime but V3 forbids deleting or editing it. `PipelineColumnControl` is used only by that legacy view, so changing it would alter legacy-only behavior without a by-eye pass. Owner: visual review pass / later authorized cleanup. |
+| AutoScaleMode | `WayPlot/UI/ListScreenLayout.cs:11,111`, `WayPlot/UI/NavSidebar.cs:24,71`, `WayPlot/UI/StateOverlay.cs:19,58` | These code-only UserControls do not set `AutoScaleMode = Dpi` | They use the default `Inherit` from DPI-scaled hosts (`MainShell.cs:80`, `DialogBase.cs:22`) and already convert their own logical sizes with `LogicalToDeviceUnits`. Forcing Dpi here could double-scale without a visual check. Owner: visual review pass. |
+| Ampersands | `WayPlot/Views/CommissionsView.cs:48`, `WayPlot/Views/DealsView.cs:53` | Titles contain a single `&` | `IScreenView.Title` is not rendered directly; the shell title label sets `UseMnemonic = false` at `WayPlot/Views/MainShell.cs:193`. Nav buttons also use `UseMnemonic = false` and `TextFormatFlags.NoPrefix`. Owner: visual review pass if the titles are ever bound directly. |
+| Ampersand comment | `WayPlot/Views/ParcelMapView.cs:234` | `&` appears in a comment only | The label it describes sets `UseMnemonic = false`. No change needed. |
+| Legacy dead code | `WayPlot/Views/PipelineView.cs`, `WayPlot/Views/PipelineView.Designer.cs` | No `PipelineView*.resx` exists; no `new PipelineView`, DI, AppModules, MainShell or test runtime reference exists. `WayPlot.Tests/StaffRolePolicyTests.cs:78-80` requires the file to exist and contain `Roles.` | Keep for now: deleting it would break that test exception. A later authorized cleanup should delete both files together with the test exception and decide whether `IPipelineView`/`PipelinePresenter` are also dead. |
+
+No `PillTabBar`, `ComingNextView`, removed-control lookup or dangling designer control reference was
+found. Absolute `Location`/`Size` matches were all Dock/Fill seeds, anchored control sizes, logical
+measurement probes or computed positions; none was a real layout violation.

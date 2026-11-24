@@ -84,7 +84,6 @@ public partial class PipelineStagesDialog : DialogBase
 
         flowStages = new FlowLayoutPanel
         {
-            AutoScroll = true,
             Dock = DockStyle.Fill,
             FlowDirection = FlowDirection.TopDown,
             Margin = Padding.Empty,

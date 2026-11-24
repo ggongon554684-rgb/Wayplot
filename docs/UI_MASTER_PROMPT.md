@@ -12,13 +12,16 @@ STATUS (update this block when a phase is accepted)
 - M5 done (Parcel information pane)
 - P1 done (visual polish: real-DPI harnesses, design-conformance numbers, snapshot suite)
 - T1 done (tier readiness: every hosted slot has a fake-contribution test; new slots hosted)
-- M0 to M8 done; P1 and T1 done.
+- M0 to M9 done; P1 and T1 done.
 - M6 done (Deals and payments bento, shared deal actions, three hosted deal slots)
 - M7 done (Commissions bento, derived figure definitions, recipient cards for the admin, both
   commission slots hosted; agent sees only its own rows)
 - M8 done (Review and Team bento screens, every dialog and LoginForm on DialogBase/FormSection/
   FieldRow, shared StaffRolePolicy with no view role literals, S17 structural smoke tests)
-- NEXT: M9. One phase at a time: finish, report, STOP, wait for "GO Mn".
+- M9 done (code-only static hardening sweep, raw-colour checklist reconciled, manual UI checklist
+  in docs/UI_TESTING.md, full sequential build/test verification)
+- PENDING: final visual review pass chosen by the user, then `MERGE NOW`. Do not merge before that
+  exact instruction.
 - Visual review deferred (S16): no new PNGs, DrawToBitmap renders, S14 numeric harness runs,
   real-DPI or simulated-DPI reports, multi-size matrices or outside-repo harness runs from M7 on.
   The user will choose a final review pass. Existing harnesses and tests are retained.

@@ -194,9 +194,10 @@ public partial class TeamAdminView : UserControl
             new(btnReactivate, true, member is not null && !member.IsActive,
                 member is null ? "Select a staff member first."
                 : member.IsActive ? "This staff account is already active." : null, false),
-            new(btnChangeBranch, hasBranching,
+            new(btnChangeBranch, true,
                 hasBranching && branchUnavailable is null,
-                branchUnavailable, false)
+                !hasBranching ? "Branch management is not available for this workspace." : branchUnavailable,
+                false)
         ], toolTip);
     }
 

@@ -379,8 +379,7 @@ public partial class CommissionsView : UserControl, ICommissionsView, IScreenVie
                 Label = tile.Label,
                 Value = muted ? "—" : tile.Value(),
                 Tag = recordId,
-                Dock = DockStyle.Fill,
-                MaximumSize = new Size(0, LogicalToDeviceUnits(96))
+                Dock = DockStyle.Fill
             };
             if (muted)
             {

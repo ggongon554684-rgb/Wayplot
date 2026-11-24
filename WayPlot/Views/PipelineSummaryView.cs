@@ -562,8 +562,7 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
             Label = label,
             Value = value,
             Dock = DockStyle.Fill,
-            Margin = new Padding(Theme.SpaceXs),
-            MaximumSize = new Size(0, LogicalToDeviceUnits(96))
+            Margin = new Padding(Theme.SpaceXs)
         };
         tileGrid.Controls.Add(tile, column, row);
         return tile;

@@ -116,7 +116,7 @@ public sealed class AvatarBadge : Control
         g.FillEllipse(brush, 0, 0, Width - 1, Height - 1);
 
         var initials = Initials(_personName);
-        TextRenderer.DrawText(g, initials, Font, ClientRectangle, Color.White,
+        TextRenderer.DrawText(g, initials, Font, ClientRectangle, Theme.OnDark,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
             TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
     }
