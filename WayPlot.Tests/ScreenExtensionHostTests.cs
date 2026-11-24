@@ -393,7 +393,7 @@ public sealed class ScreenExtensionHostTests : IDisposable
         var user = new FakeCurrentUser(role, Tier.A);
         return new ContactsPresenter(
             null!, null!, null!, null!, null!, null!, null!, null!,
-            user, Features(dataCollection), new TenantAccessPolicy(user));
+            user, Features(dataCollection), new TenantAccessPolicy(user), new DefaultPipelineStageProvider());
     }
 
     private static PipelineSummaryPresenter PipelinePresenterFor(string role, bool dataCollection = true)
@@ -407,7 +407,7 @@ public sealed class ScreenExtensionHostTests : IDisposable
     {
         var user = new FakeCurrentUser(role, Tier.A);
         return new ParcelMapPresenter(
-            null!, null!, null!, null!, null!, null!, null!,
+            null!, null!, null!, null!, null!, null!, null!, null!,
             new TenantAccessPolicy(user), user, Features(dataCollection));
     }
 

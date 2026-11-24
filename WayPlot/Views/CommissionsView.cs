@@ -92,10 +92,9 @@ public partial class CommissionsView : UserControl, ICommissionsView, IScreenVie
         screen.Grid.MultiSelect = false;
         screen.Grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
         actionToolTip.SetToolTip(tilePending, CommissionFigures.PendingTooltip);
-        actionToolTip.SetToolTip(tileCurrent, CommissionFigures.CurrentTooltip);
         actionToolTip.SetToolTip(tilePaid, CommissionFigures.PaidTooltip);
-        actionToolTip.SetToolTip(tileDetailCurrent, CommissionFigures.CurrentTooltip);
         actionToolTip.SetToolTip(tileDetailPending, CommissionFigures.PendingTooltip);
+        actionToolTip.SetToolTip(tileDetailPaid, CommissionFigures.PaidTooltip);
         UpdateActions();
     }
 
@@ -140,10 +139,10 @@ public partial class CommissionsView : UserControl, ICommissionsView, IScreenVie
         var figures = CommissionPresentation.Figures(_payouts);
         tilePending.Value = Peso(figures.PendingSum);
         tilePending.Secondary = $"{figures.PendingCount} pending";
-        tileCurrent.Value = Peso(figures.CurrentSum);
-        tileCurrent.Secondary = "Approved + Paid";
         tilePaid.Value = Peso(figures.PaidSum);
-        tilePaid.Secondary = $"{figures.PaidNeedsReviewCount} paid — review";
+        tilePaid.Secondary = figures.PaidNeedsReviewCount == 0
+            ? $"{figures.PaidCount} paid"
+            : $"{figures.PaidCount} paid · {figures.PaidNeedsReviewCount} paid — review";
     }
 
     /// <summary>
@@ -172,7 +171,7 @@ public partial class CommissionsView : UserControl, ICommissionsView, IScreenVie
             {
                 PersonName = data.Name,
                 Caption = data.Caption,
-                CurrentValue = Peso(data.Figures.CurrentSum),
+                PaidValue = Peso(data.Figures.PaidSum),
                 PendingValue = Peso(data.Figures.PendingSum),
                 CountsText = $"{data.Rows.Count} payouts · {data.Figures.PendingCount} pending",
                 WarningCount = data.Figures.PaidNeedsReviewCount,
@@ -233,8 +232,8 @@ public partial class CommissionsView : UserControl, ICommissionsView, IScreenVie
         var selected = SelectedRecipient;
         if (selected is null)
         {
-            tileDetailCurrent.Value = "—";
             tileDetailPending.Value = "—";
+            tileDetailPaid.Value = "—";
             return;
         }
 
@@ -242,6 +241,7 @@ public partial class CommissionsView : UserControl, ICommissionsView, IScreenVie
         detailSection.AddRow("Recipient type", selected.Caption);
         detailSection.AddRow("Payouts", selected.Rows.Count.ToString(CultureInfo.InvariantCulture));
         detailSection.AddRow("Pending payouts", selected.Figures.PendingCount.ToString(CultureInfo.InvariantCulture));
+        detailSection.AddRow("Paid payouts", selected.Figures.PaidCount.ToString(CultureInfo.InvariantCulture));
         if (selected.Figures.PaidNeedsReviewCount > 0)
         {
             var pill = new StatusPill();
@@ -249,8 +249,8 @@ public partial class CommissionsView : UserControl, ICommissionsView, IScreenVie
                 $"{selected.Figures.PaidNeedsReviewCount} paid — review");
             detailSection.AddRow("Needs review", pill);
         }
-        tileDetailCurrent.Value = Peso(selected.Figures.CurrentSum);
         tileDetailPending.Value = Peso(selected.Figures.PendingSum);
+        tileDetailPaid.Value = Peso(selected.Figures.PaidSum);
     }
 
     private void BindGrid()
@@ -417,8 +417,9 @@ public partial class CommissionsView : UserControl, ICommissionsView, IScreenVie
     }
 
     /// <summary>
-    /// Rebuilds the single tiles row. With no registered contribution the row holds only the two
-    /// or three native tiles, so an empty slot adds no control, column or gap (S15).
+    /// Rebuilds the single tiles row. With no registered contribution the row holds only the
+    /// native Pending tile or Pending and Paid tiles for the Tenant Admin,
+    /// so an empty slot adds no control, column or gap (S15).
     /// </summary>
     private void LayoutTiles()
     {
@@ -426,15 +427,14 @@ public partial class CommissionsView : UserControl, ICommissionsView, IScreenVie
         tiles.SuspendLayout();
         tiles.Controls.Clear();
         var admin = IsTenantAdmin;
-        var count = (admin ? 3 : 2) + _extensionTiles.Count;
+        var count = (admin ? 2 : 1) + _extensionTiles.Count;
         tilePaid.Visible = admin;
         tiles.ColumnCount = count;
         tiles.ColumnStyles.Clear();
         for (var index = 0; index < count; index++)
             tiles.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / count));
         tiles.Controls.Add(tilePending, 0, 0);
-        tiles.Controls.Add(tileCurrent, 1, 0);
-        var next = 2;
+        var next = 1;
         if (admin)
         {
             tiles.Controls.Add(tilePaid, next, 0);

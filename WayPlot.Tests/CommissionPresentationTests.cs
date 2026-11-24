@@ -46,9 +46,9 @@ public sealed class CommissionPresentationTests
 
         var figures = CommissionPresentation.Figures(rows);
 
-        Assert.Equal(2, figures.PendingCount);
-        Assert.Equal(15.75m, figures.PendingSum);
-        Assert.Equal(140.75m, figures.CurrentSum);
+        Assert.Equal(3, figures.PendingCount);
+        Assert.Equal(115.75m, figures.PendingSum);
+        Assert.Equal(1, figures.PaidCount);
         Assert.Equal(40.75m, figures.PaidSum);
         Assert.Equal(1, figures.PaidNeedsReviewCount);
         Assert.Equal(6, figures.RowCount);
@@ -67,9 +67,9 @@ public sealed class CommissionPresentationTests
 
         var figures = CommissionPresentation.Figures(rows);
 
-        Assert.Equal(0, figures.PendingCount);
-        Assert.Equal(0m, figures.PendingSum);
-        Assert.Equal(30m, figures.CurrentSum);
+        Assert.Equal(1, figures.PendingCount);
+        Assert.Equal(30m, figures.PendingSum);
+        Assert.Equal(0, figures.PaidCount);
         Assert.Equal(0m, figures.PaidSum);
         Assert.Equal(1, figures.PaidNeedsReviewCount);
         Assert.Equal(4, figures.RowCount);
@@ -80,7 +80,7 @@ public sealed class CommissionPresentationTests
     {
         var figures = CommissionPresentation.Figures(Array.Empty<PayoutListItem>());
 
-        Assert.Equal(new CommissionFigures(0, 0m, 0m, 0m, 0, 0), figures);
+        Assert.Equal(new CommissionFigures(0, 0m, 0, 0m, 0, 0), figures);
     }
 
     [Fact]
@@ -106,22 +106,22 @@ public sealed class CommissionPresentationTests
         var all = cards[0];
         Assert.Equal("Whole workspace", all.Caption);
         Assert.Equal(rows, all.Rows);
-        Assert.Equal(new CommissionFigures(1, 10.50m, 55.25m, 30m, 1, 6), all.Figures);
+        Assert.Equal(new CommissionFigures(3, 35.75m, 1, 30m, 1, 6), all.Figures);
 
         var zoe = cards[1];
         Assert.Equal("Company", zoe.Caption);
         Assert.Equal(new[] { rows[0], rows[2], rows[4] }, zoe.Rows);
-        Assert.Equal(new CommissionFigures(1, 10.50m, 35.25m, 30m, 0, 3), zoe.Figures);
+        Assert.Equal(new CommissionFigures(2, 15.75m, 1, 30m, 0, 3), zoe.Figures);
 
         var ann = cards[2];
         Assert.Equal("Referral", ann.Caption);
         Assert.Equal(new[] { rows[1], rows[5] }, ann.Rows);
-        Assert.Equal(new CommissionFigures(0, 0m, 20m, 0m, 0, 2), ann.Figures);
+        Assert.Equal(new CommissionFigures(1, 20m, 0, 0m, 0, 2), ann.Figures);
 
         var bob = cards[3];
         Assert.Equal("Agent", bob.Caption);
         Assert.Equal(new[] { rows[3] }, bob.Rows);
-        Assert.Equal(new CommissionFigures(0, 0m, 0m, 0m, 1, 1), bob.Figures);
+        Assert.Equal(new CommissionFigures(0, 0m, 0, 0m, 1, 1), bob.Figures);
     }
 
     [Fact]
@@ -271,7 +271,6 @@ public sealed class CommissionPresentationTests
     public void Figure_tooltip_constants_are_non_empty()
     {
         Assert.False(string.IsNullOrWhiteSpace(CommissionFigures.PendingTooltip));
-        Assert.False(string.IsNullOrWhiteSpace(CommissionFigures.CurrentTooltip));
         Assert.False(string.IsNullOrWhiteSpace(CommissionFigures.PaidTooltip));
     }
 }

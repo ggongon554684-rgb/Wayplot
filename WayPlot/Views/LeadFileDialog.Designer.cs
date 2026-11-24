@@ -23,6 +23,7 @@ namespace WayPlot.Views
         private ColumnHeader colInteractionNote;
         private Label lblMove;
         private StyledButton btnMoveStage;
+        private StyledButton btnRequestClosed;
         private StyledButton btnLogInteraction;
         private Label lblStatus;
         private StyledButton btnClose;

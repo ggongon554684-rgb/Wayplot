@@ -27,7 +27,8 @@ public sealed class ContactsPresenter(
     DocumentService documents,
     ICurrentUser user,
     ITenantFeatures features,
-    TenantAccessPolicy access)
+    TenantAccessPolicy access,
+    IPipelineStageProvider pipelineStages)
 {
     private int _latest;
 
@@ -45,6 +46,9 @@ public sealed class ContactsPresenter(
         : "Only Agents and Tenant Admins can add deal documents.";
     public bool CanAddOrSwitchLeads => access.CanMutateData;
     public string LeadMutationUnavailableReason => access.MutationUnavailableReason;
+
+    /// <summary>FIX2 L4: display names and order for stage choices come only from the configured provider.</summary>
+    public IReadOnlyList<PipelineStageInfo> LeadStages => pipelineStages.GetStages();
 
     /// <summary>The signed-in session and plan flags used by screen-extension slots.</summary>
     public ICurrentUser CurrentUser => user;
@@ -163,6 +167,10 @@ public sealed class ContactsPresenter(
 
     public async Task<ServiceResult<IReadOnlyList<LeadMoveOptionDto>>> GetAllowedMovesAsync(Guid leadId) =>
         await leads.GetAllowedMovesAsync(leadId);
+
+    /// <summary>FIX2 L4: the Contacts detail Move stage action uses the same service path as the parcel dialog.</summary>
+    public async Task<ServiceResult<LeadDto>> MoveStageAsync(MoveStageRequest request) =>
+        await leads.MoveStageAsync(request);
 
     public async Task<ServiceResult<IReadOnlyList<DealCandidateItem>>> GetDealCandidatesAsync() =>
         await deals.ListCandidatesAsync();

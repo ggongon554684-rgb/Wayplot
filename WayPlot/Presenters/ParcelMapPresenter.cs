@@ -3,6 +3,7 @@ using System.Text.Json;
 using WayPlot.domain.Contracts;
 using WayPlot.domain.Interfaces;
 using WayPlot.domain.Services.DataCollection;
+using WayPlot.domain.Services.MainTransaction;
 
 namespace WayPlot.Presenters;
 
@@ -36,6 +37,7 @@ public sealed class ParcelMapPresenter(
     IParcelMapView view,
     ParcelService parcels,
     LeadService leads,
+    DealService deals,
     ContactService contacts,
     InteractionService interactions,
     ParcelPhotoService photos,
@@ -395,6 +397,52 @@ public sealed class ParcelMapPresenter(
         catch (Exception)
         {
             return ServiceResult<LeadFileDto>.Fail("Could not load the lead file. Check the database connection and try again.");
+        }
+    }
+
+    /// <summary>FIX2 L3: the Closed request button is driven by the same allowed-moves service rule
+    /// used by ContactsView and MoveStageDialog.</summary>
+    public async Task<ServiceResult<IReadOnlyList<LeadMoveOptionDto>>> GetAllowedMovesAsync(Guid leadId)
+    {
+        try
+        {
+            return await leads.GetAllowedMovesAsync(leadId);
+        }
+        catch (Exception)
+        {
+            return ServiceResult<IReadOnlyList<LeadMoveOptionDto>>.Fail(
+                "Could not load the lead's stage options. Check the database connection and try again.");
+        }
+    }
+
+    /// <summary>FIX2 L3: candidates for the shared Request Closed dialog.</summary>
+    public async Task<ServiceResult<IReadOnlyList<DealCandidateItem>>> GetDealCandidatesAsync()
+    {
+        try
+        {
+            return await deals.ListCandidatesAsync();
+        }
+        catch (Exception)
+        {
+            return ServiceResult<IReadOnlyList<DealCandidateItem>>.Fail(
+                "Could not load the leads eligible for a Closed request. Check the database connection and try again.");
+        }
+    }
+
+    /// <summary>FIX2 L3: submits the request and refreshes the parcel pane's leads list on success.</summary>
+    public async Task<ServiceResult<DealListItem>> RequestClosedAsync(CreateDealRequest request)
+    {
+        try
+        {
+            var result = await deals.RequestClosedAsync(request);
+            if (result.Ok)
+                await RefreshSelectedAsync();
+            return result;
+        }
+        catch (Exception)
+        {
+            return ServiceResult<DealListItem>.Fail(
+                "The Closed request could not be submitted. Check the database connection and try again.");
         }
     }
 

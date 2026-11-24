@@ -110,7 +110,7 @@ public sealed class ContactsM3Tests
         var user = new UserWithoutStaffId(Roles.Agent);
         var presenter = new ContactsPresenter(
             null!, null!, null!, null!, null!, null!, null!, null!,
-            user, new FakeTenantFeatures(), new TenantAccessPolicy(user));
+            user, new FakeTenantFeatures(), new TenantAccessPolicy(user), new DefaultPipelineStageProvider());
         view.Presenter = presenter;
 
         Assert.False(presenter.CanImport);
@@ -153,7 +153,7 @@ public sealed class ContactsM3Tests
         var user = new FakeCurrentUser(role, tier, readOnly);
         return new ContactsPresenter(
             null!, null!, null!, null!, null!, null!, null!, null!,
-            user, new FakeTenantFeatures(), new TenantAccessPolicy(user));
+            user, new FakeTenantFeatures(), new TenantAccessPolicy(user), new DefaultPipelineStageProvider());
     }
 
     private static IReadOnlyList<PeopleListItemDto> BuildPeople(int count) =>

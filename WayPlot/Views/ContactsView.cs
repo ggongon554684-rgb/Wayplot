@@ -32,6 +32,7 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
     private IReadOnlyList<ParcelDto> _detailParcels = [];
     private readonly Dictionary<Guid, IReadOnlyList<DealPaymentDto>> _detailPayments = [];
     private readonly Dictionary<Guid, LeadMoveOptionDto?> _requestClosedOptions = [];
+    private readonly Dictionary<Guid, IReadOnlyList<LeadMoveOptionDto>> _leadStageMoves = [];
     private readonly Dictionary<Guid, DetailSection> _paymentSections = [];
     private readonly HashSet<Guid> _expandedPayments = [];
     private int _dealLoadToken;
@@ -620,6 +621,7 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
         _detailPayments.Clear();
         _expandedPayments.Clear();
         _requestClosedOptions.Clear();
+        _leadStageMoves.Clear();
 
         ContactListItem? contact = null;
         if (person.ContactId is { } contactId)
@@ -788,6 +790,8 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
                          item.Stage is not LeadStage.Closed and not LeadStage.Lost))
             {
                 var moves = await _presenter.GetAllowedMovesAsync(lead.LeadId);
+                if (moves.Ok && moves.Value is not null)
+                    _leadStageMoves[lead.LeadId] = moves.Value;
                 _requestClosedOptions[lead.LeadId] = moves.Ok && moves.Value is not null
                     ? moves.Value.FirstOrDefault(move => move.OpensClosedRequest)
                     : null;
@@ -1092,6 +1096,16 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
                 roleAllowed: _presenter.CanCapture,
                 label: "Switch lot");
 
+            _leadStageMoves.TryGetValue(lead.LeadId, out var moves);
+            var moveState = LeadStagePresentation.MoveStageAction(
+                _presenter.CanAddOrSwitchLeads, IsWorkspaceReadOnly, _presenter.LeadStages, moves);
+            AddAction(
+                "move-stage", $"Move stage — {lead.ParcelLabel}",
+                () => OpenMoveStageAsync(lead, moves),
+                moveState.Enabled, moveState.Reason, true,
+                roleAllowed: moveState.Visible,
+                label: "Move stage");
+
             _requestClosedOptions.TryGetValue(lead.LeadId, out var option);
             AddAction(
                 "request-closed", $"Request Closed — {lead.ParcelLabel}",
@@ -1122,16 +1136,19 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
                 true, null, false,
                 label: _expandedPayments.Contains(deal.DealId) ? "Hide payments" : "Payments");
 
+            var recordPayment = DealActionPresentation.RecordPaymentForDeal(
+                _presenter.CanCapture, IsWorkspaceReadOnly, deal.Status, deal.IsPendingConfirmation);
+            AddAction(
+                "record-payment", $"Record payment — {deal.ParcelLabel}",
+                () => RecordPaymentAsync(deal),
+                recordPayment.Enabled, recordPayment.Reason, true,
+                roleAllowed: recordPayment.Visible,
+                label: "Record payment");
+
             var dealActive = !deal.IsPendingConfirmation &&
                              deal.Status is DealStatus.Current or DealStatus.Overdue;
             if (dealActive)
             {
-                AddAction(
-                    "record-payment", $"Record payment — {deal.ParcelLabel}",
-                    () => RecordPaymentAsync(deal),
-                    true, null, true,
-                    roleAllowed: _presenter.CanCapture,
-                    label: "Record payment");
                 AddAction(
                     "cancel-deal", $"Cancel deal — {deal.ParcelLabel}",
                     () => TerminateDealAsync(deal, false),
@@ -1501,6 +1518,51 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
         AddDetailExtensionSections(_selectedContactId ?? Guid.Empty);
     }
 
+    /// <summary>
+    /// FIX2 L4: the Contacts detail entry point uses the same dialog, allowed-moves option and
+    /// presenter service path as the parcel pane's lead file. Closed is not a dialog choice.
+    /// </summary>
+    private async Task OpenMoveStageAsync(
+        ContactLeadCardDto lead, IReadOnlyList<LeadMoveOptionDto>? moves)
+    {
+        if (_presenter is null || IsDisposed) return;
+        var choices = LeadStagePresentation.MoveStageChoices(_presenter.LeadStages, moves);
+        if (choices.Count == 0)
+        {
+            ShowStatus(LeadStagePresentation.NoMoveReason, true);
+            return;
+        }
+
+        using var dialog = new MoveStageDialog(choices);
+        dialog.SelectStage(lead.Stage);
+        if (dialog.ShowDialog(FindForm()) != DialogResult.OK || dialog.Result is not { } move)
+            return;
+
+        await SubmitMoveStageAsync(new MoveStageRequest(
+            lead.LeadId, move.TargetStage, move.Note, move.LostReason));
+    }
+
+    /// <summary>Headless save contract: the service message is shown inline on success or refusal.</summary>
+    public async Task<ServiceResult<LeadDto>> SubmitMoveStageAsync(MoveStageRequest request)
+    {
+        if (_presenter is null)
+        {
+            const string unavailable = "Stage moves are unavailable in this workspace.";
+            ShowStatus(unavailable, true);
+            return ServiceResult<LeadDto>.Fail(unavailable);
+        }
+
+        var result = await _presenter.MoveStageAsync(request);
+        if (IsDisposed) return result;
+        ShowStatus(result.Message, !result.Ok);
+        if (result.Ok && !IsDisposed)
+        {
+            await RefreshSelectedDealSectionAsync();
+            await RefreshListAsync();
+        }
+        return result;
+    }
+
     private async Task RequestClosedAsync(Guid leadId)
     {
         if (_presenter is null) return;
@@ -1599,6 +1661,7 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
         _detailPayments.Clear();
         _expandedPayments.Clear();
         _requestClosedOptions.Clear();
+        _leadStageMoves.Clear();
         clientTagPill.Visible = false;
         ClearDetailContent();
     }

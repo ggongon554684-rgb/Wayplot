@@ -14,8 +14,8 @@ public sealed class RecipientCardControl : RoundedPanel
     private readonly AvatarBadge _avatar = new() { BadgeSize = AvatarSize.Medium };
     private readonly Label _name = NewLabel(Theme.BodyBold, Theme.TextPrimary);
     private readonly Label _caption = NewLabel(Theme.Small, Theme.TextMuted);
-    private readonly Label _currentCaption = NewLabel(Theme.Small, Theme.TextMuted);
-    private readonly Label _currentValue = NewLabel(Theme.Stat, Theme.TextPrimary);
+    private readonly Label _paidCaption = NewLabel(Theme.Small, Theme.TextMuted);
+    private readonly Label _paidValue = NewLabel(Theme.Stat, Theme.TextPrimary);
     private readonly Label _pendingCaption = NewLabel(Theme.Small, Theme.TextMuted);
     private readonly Label _pendingValue = NewLabel(Theme.Stat, Theme.Warning);
     private readonly Label _counts = NewLabel(Theme.Small, Theme.TextMuted);
@@ -36,7 +36,7 @@ public sealed class RecipientCardControl : RoundedPanel
         MinimumSize = new Size(LogicalToDeviceUnits(280), 0);
 
         _name.AutoSize = true;
-        _currentValue.AutoSize = true;
+        _paidValue.AutoSize = true;
         _pendingValue.AutoSize = true;
         _warning.Visible = false;
 
@@ -60,10 +60,10 @@ public sealed class RecipientCardControl : RoundedPanel
         body.SetRowSpan(_avatar, 2);
         body.Controls.Add(_name, 1, 0);
         body.Controls.Add(_caption, 1, 1);
-        body.Controls.Add(_currentCaption, 0, 2);
-        body.SetColumnSpan(_currentCaption, 2);
-        body.Controls.Add(_currentValue, 0, 3);
-        body.SetColumnSpan(_currentValue, 2);
+        body.Controls.Add(_paidCaption, 0, 2);
+        body.SetColumnSpan(_paidCaption, 2);
+        body.Controls.Add(_paidValue, 0, 3);
+        body.SetColumnSpan(_paidValue, 2);
         body.Controls.Add(_pendingCaption, 0, 4);
         body.SetColumnSpan(_pendingCaption, 2);
         body.Controls.Add(_pendingValue, 0, 5);
@@ -74,7 +74,7 @@ public sealed class RecipientCardControl : RoundedPanel
         body.SetColumnSpan(_warning, 2);
         Controls.Add(body);
 
-        _currentCaption.Text = "Current commission";
+        _paidCaption.Text = "Paid commission";
         _pendingCaption.Text = "Pending commission";
         _name.Text = string.Empty;
         _caption.Text = string.Empty;
@@ -105,10 +105,10 @@ public sealed class RecipientCardControl : RoundedPanel
     }
 
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Visible)]
-    public string CurrentValue
+    public string PaidValue
     {
-        get => _currentValue.Text;
-        set => _currentValue.Text = value ?? string.Empty;
+        get => _paidValue.Text;
+        set => _paidValue.Text = value ?? string.Empty;
     }
 
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Visible)]

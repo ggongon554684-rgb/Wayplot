@@ -3,6 +3,7 @@ using WayPlot.domain.Contracts;
 using WayPlot.domain.Interfaces;
 using WayPlot.domain.Services.DataCollection;
 using WayPlot.domain.Services.MainTransaction;
+using WayPlot.UI;
 
 namespace WayPlot.Presenters;
 
@@ -55,6 +56,8 @@ public sealed class DealsPresenter(
         var isAgent = user.Role == Roles.Agent;
         var isTenantAdmin = user.Role == Roles.TenantAdmin;
         var canRequestOrReturn = isAgent || isTenantAdmin;
+        var recordPayment = DealActionPresentation.RecordPaymentForDeal(
+            canRequestOrReturn, IsWorkspaceReadOnly, deal?.Status, deal?.IsConfirmed == false);
 
         return new DealActionStates(
             ForRole(canRequestOrReturn, null),
@@ -62,7 +65,7 @@ public sealed class DealsPresenter(
             ForRole(canRequestOrReturn, ReturnRequestDisabledReason(deal)),
             ForRole(isTenantAdmin, TerminationBlockedReason(deal, "cancel")),
             ForRole(isTenantAdmin, TerminationBlockedReason(deal, "default")),
-            ForRole(canRequestOrReturn, RecordPaymentDisabledReason(deal)),
+            new ActionAvailability(recordPayment.Visible, recordPayment.Enabled, recordPayment.Reason),
             ForRole(isTenantAdmin, ConfirmPaymentDisabledReason(deal, payment)),
             ForRole(isTenantAdmin, ReturnPaymentDisabledReason(deal, payment)),
             ForRole(isTenantAdmin, deal is null ? "Select a deal first." : null),
@@ -347,18 +350,6 @@ public sealed class DealsPresenter(
         if (!deal.CloseRequested) return "There is no pending Closed request.";
         if (deal.LeadStage != pipelineStages.ClosingStage)
             return $"Only a lead in {pipelineStages.GetDisplayName(pipelineStages.ClosingStage)} can be confirmed as Closed.";
-        return null;
-    }
-
-    private static string? RecordPaymentDisabledReason(DealListItem? deal)
-    {
-        if (deal is null) return "Select a deal first.";
-        if (deal.Status == DealStatus.FullyPaid) return "This deal is already fully paid.";
-        if (deal.Status == DealStatus.Cancelled) return "This deal is cancelled.";
-        if (deal.Status == DealStatus.Defaulted) return "A defaulted deal cannot receive payments.";
-        if (!deal.IsActive || deal.Status != DealStatus.Current) return "Only an active, current deal can receive payments.";
-        if (!deal.IsConfirmed) return "A Tenant Admin must confirm this deal before payments can be recorded.";
-        if (deal.RemainingBalance <= 0) return "Confirmed payments already cover the net deal price.";
         return null;
     }
 

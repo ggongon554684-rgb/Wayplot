@@ -30,6 +30,7 @@ public static class AppModules
                     view.ConfigureMapTiles(mapTileOptions);
                     view.Presenter = new ParcelMapPresenter(
                         view, services.GetRequiredService<ParcelService>(), services.GetRequiredService<LeadService>(),
+                        services.GetRequiredService<DealService>(),
                         services.GetRequiredService<ContactService>(), services.GetRequiredService<InteractionService>(),
                         services.GetRequiredService<ParcelPhotoService>(),
                         services.GetRequiredService<DocumentService>(),
@@ -58,7 +59,8 @@ public static class AppModules
                         services.GetRequiredService<DocumentService>(),
                         services.GetRequiredService<ICurrentUser>(),
                         services.GetRequiredService<ITenantFeatures>(),
-                        services.GetRequiredService<TenantAccessPolicy>());
+                        services.GetRequiredService<TenantAccessPolicy>(),
+                        services.GetRequiredService<IPipelineStageProvider>());
                     view.DocumentsDialogFactory = () => services.GetRequiredService<DocumentsDialog>();
                     return view;
                 },

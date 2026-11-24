@@ -1,3 +1,4 @@
+using WayPlot.domain.Common;
 using WayPlot.domain.Services.DataCollection;
 
 namespace WayPlot.UI;
@@ -12,6 +13,29 @@ public sealed record DealActionView(bool Visible, bool Enabled, string? Reason, 
 /// </summary>
 public static class DealActionPresentation
 {
+    public const string RecordPaymentBlockedReason =
+        "Only a confirmed deal that is not cancelled, defaulted or fully paid can receive payments.";
+
+    /// <summary>
+    /// FIX2 L1: the single status rule for Record payment on both the Deals screen and the Contacts
+    /// detail pane. Only confirmed Current and Overdue deals can receive a payment. Role denial is
+    /// hidden and a read-only workspace is muted by the shared S6 gate.
+    /// </summary>
+    public static DealActionView RecordPaymentForDeal(
+        bool roleAllowed,
+        bool workspaceReadOnly,
+        DealStatus? status,
+        bool pendingConfirmation)
+    {
+        if (status is null)
+            return Apply(roleAllowed, false, "Select a deal first.", workspaceReadOnly, true,
+                KindFor("record-payment"));
+
+        var allowed = !pendingConfirmation && status is DealStatus.Current or DealStatus.Overdue;
+        return Apply(roleAllowed, allowed, allowed ? null : RecordPaymentBlockedReason,
+            workspaceReadOnly, true, KindFor("record-payment"));
+    }
+
     /// <summary>Applies S6 to one permission decision. A role-denied action has no control at all.</summary>
     public static DealActionView Apply(
         bool roleAllowed,

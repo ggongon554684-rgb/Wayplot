@@ -8,14 +8,14 @@ namespace WayPlot.UI;
 public sealed record CommissionFigures(
     int PendingCount,
     decimal PendingSum,
-    decimal CurrentSum,
+    int PaidCount,
     decimal PaidSum,
     int PaidNeedsReviewCount,
     int RowCount)
 {
-    public const string PendingTooltip = "Pending = payouts with status Pending (sum and count).";
-    public const string CurrentTooltip = "Current = payouts with status Approved plus Paid. Cancelled and PaidNeedsReview are excluded.";
-    public const string PaidTooltip = "Paid = payouts with status Paid. Cancelled is excluded.";
+    public const string PendingTooltip =
+        "Pending = payouts with status Pending or Approved (sum and count); everything not yet paid out.";
+    public const string PaidTooltip = "Paid = payouts with status Paid (sum and count). Cancelled is excluded.";
 }
 
 /// <summary>One commission summary card: a recipient group and its computed figures.</summary>
@@ -34,15 +34,15 @@ public static class CommissionPresentation
     public const string AllRecipientsName = "All recipients";
 
     /// <summary>
-    /// Sums the statuses used by the commission cards. Cancelled rows are excluded from every
-    /// figure except the total row count; PaidNeedsReview rows are counted separately and are
-    /// excluded from Current.
+    /// Sums the statuses used by the commission cards. Approved stays on the Pending side until it
+    /// is Paid, matching the Review queue. Cancelled rows are excluded from every figure except the
+    /// total row count; PaidNeedsReview rows are counted separately only as a warning.
     /// </summary>
     public static CommissionFigures Figures(IReadOnlyList<PayoutListItem> rows)
     {
         var pendingCount = 0;
         decimal pendingSum = 0m;
-        decimal currentSum = 0m;
+        var paidCount = 0;
         decimal paidSum = 0m;
         var paidNeedsReviewCount = 0;
 
@@ -51,14 +51,12 @@ public static class CommissionPresentation
             switch (row.Status)
             {
                 case CommissionStatus.Pending:
+                case CommissionStatus.Approved:
                     pendingCount++;
                     pendingSum += row.Amount;
                     break;
-                case CommissionStatus.Approved:
-                    currentSum += row.Amount;
-                    break;
                 case CommissionStatus.Paid:
-                    currentSum += row.Amount;
+                    paidCount++;
                     paidSum += row.Amount;
                     break;
                 case CommissionStatus.PaidNeedsReview:
@@ -70,7 +68,7 @@ public static class CommissionPresentation
         }
 
         return new CommissionFigures(
-            pendingCount, pendingSum, currentSum, paidSum, paidNeedsReviewCount, rows.Count);
+            pendingCount, pendingSum, paidCount, paidSum, paidNeedsReviewCount, rows.Count);
     }
 
     /// <summary>

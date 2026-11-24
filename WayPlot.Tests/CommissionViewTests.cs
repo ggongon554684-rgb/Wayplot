@@ -103,10 +103,41 @@ public sealed class CommissionViewTests
     {
         using var view = new CommissionsView { Size = new Size(1366, 768) };
         view.Presenter = PresenterFor(Roles.TenantAdmin);
+        AssertNoField(view, "tileCurrent");
+        AssertNoField(view, "tileDetailCurrent");
         Assert.Equal(CommissionFigures.PendingTooltip, ToolTip(view, Field<SummaryTile>(view, "tilePending")));
-        Assert.Equal(CommissionFigures.CurrentTooltip, ToolTip(view, Field<SummaryTile>(view, "tileCurrent")));
         Assert.Equal(CommissionFigures.PaidTooltip, ToolTip(view, Field<SummaryTile>(view, "tilePaid")));
+        Assert.Equal(CommissionFigures.PendingTooltip, ToolTip(view, Field<SummaryTile>(view, "tileDetailPending")));
+        Assert.Equal(CommissionFigures.PaidTooltip, ToolTip(view, Field<SummaryTile>(view, "tileDetailPaid")));
     }
+
+    [Fact]
+    public void Tiles_and_cards_show_pending_plus_approved_and_paid_counts()
+    {
+        using var view = new CommissionsView { Size = new Size(1366, 768) };
+        view.Presenter = PresenterFor(Roles.TenantAdmin);
+        view.ShowPayouts([
+            Payout("Ana", 10m, CommissionStatus.Pending),
+            Payout("Ana", 20m, CommissionStatus.Approved),
+            Payout("Ana", 30m, CommissionStatus.Paid),
+            Payout("Ana", 99m, CommissionStatus.Cancelled),
+            Payout("Ana", 7m, CommissionStatus.PaidNeedsReview)
+        ]);
+
+        var pending = Field<SummaryTile>(view, "tilePending");
+        var paid = Field<SummaryTile>(view, "tilePaid");
+        Assert.Equal("₱30.00", pending.Value);
+        Assert.Equal("2 pending", pending.Secondary);
+        Assert.Equal("₱30.00", paid.Value);
+        Assert.Equal("1 paid · 1 paid — review", paid.Secondary);
+
+        var allCard = Cards(view).Single(item => Equals(item.Tag, CommissionPresentation.AllRecipientsName));
+        Assert.Equal("₱30.00", ReadCardValue(allCard, "PaidValue"));
+        Assert.Equal("₱30.00", ReadCardValue(allCard, "PendingValue"));
+    }
+
+    private static string ReadCardValue(RecipientCardControl card, string property) =>
+        (string)card.GetType().GetProperty(property)!.GetValue(card)!;
 
     private static PayoutListItem Payout(string recipient, decimal amount, CommissionStatus status) =>
         new(Guid.NewGuid(), Guid.NewGuid(), PayoutKind.Commission, "Contact", "Parcel", recipient,

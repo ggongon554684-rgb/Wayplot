@@ -470,7 +470,7 @@ Known master/presenter conflicts, resolved by keeping the presenter's existing p
 
 ---
 
-## 14. Commissions figures and actions (M7, revised in FIX1)
+## 14. Commissions figures and actions (M7, revised in FIX2)
 
 `WayPlot.UI.CommissionPresentation` is the single headless source of truth for the derived figures
 and recipient cards. All figures come from the rows the screen already receives; no DTO or service
@@ -478,31 +478,37 @@ field was added. The exact definitions, shown as one-line tooltips on the figure
 
 | Figure | Definition | Tooltip |
 |---|---|---|
-| Pending | Count and sum of rows with `Status == Pending`. | `CommissionFigures.PendingTooltip` |
-| Current | Sum of rows with `Status == Approved` **plus** `Status == Paid`. `Cancelled` and `PaidNeedsReview` are excluded. | `CommissionFigures.CurrentTooltip` |
-| Paid | Sum of rows with `Status == Paid`. `Cancelled` is excluded. | `CommissionFigures.PaidTooltip` |
+| Pending | Count and sum of rows with `Status == Pending` **or** `Status == Approved` — everything not yet paid out. | `CommissionFigures.PendingTooltip` |
+| Paid | Count and sum of rows with `Status == Paid`. | `CommissionFigures.PaidTooltip` |
 
-`Cancelled` is excluded from **every** figure; `PaidNeedsReview` is excluded from `Current` and is
-shown only as a small warning pill count on the recipient card and in the detail card. Card captions
-map `Company` → "Company", `Referral` → "Referral", anything else → "Agent".
+`Cancelled` is excluded from **every** figure except the total row count. `PaidNeedsReview` is
+excluded from Pending and Paid and is shown as a warning count in the tile secondary text, on the
+recipient card and in the detail card. The old Current figure and tile were removed: an Approved
+payout stays on the Pending side until it is marked Paid. Card captions map `Company` → "Company",
+`Referral` → "Referral", anything else → "Agent".
 
 `PayoutListItem` has `RecipientName` and `RecipientRole` but **no stable recipient staff id**.
 Cards therefore group by `RecipientName` in first-seen order. **Known collision risk:** two different
 people with the same display name (or a referrer with the same name as an agent) merge into one card.
 The first card is always the tenant-wide `All recipients` total, selected by default; its caption is
-`Whole workspace`.
+`Whole workspace`. Recipient cards show Pending and Paid; the detail card shows the same two figures
+and the PaidNeedsReview warning count.
 
-Commissions is now the overview only: search, Commission rules and Company profile (existing
-permissions, role-denied hidden), tiles, recipient cards and a read-only payouts grid for the
-selected recipient. Approve payout and Mark Paid were removed from `CommissionsView`.
+Commissions is the overview only: search, Commission rules and Company profile (existing
+permissions, role-denied hidden), Pending/Paid tiles, recipient cards and a read-only payouts grid
+for the selected recipient. Approve payout and Mark Paid were removed from `CommissionsView`.
+
+Commissions and Review both load payouts through the same unfiltered
+`CommissionService.ListAsync()` call. Review narrows its queue to `Pending or Approved`; Commissions
+shows every returned row. A Tenant Admin therefore sees the same tenant-wide unpaid payout set on
+both screens, and an Agent still receives only their own rows. No role or permission rule changed.
 
 `AdminReviewView` is the only screen with Approve payout, Mark Paid, Confirm Closed, Return request,
 Confirm payment and Return payment. It is Tenant Admin only by the existing module gate. Selecting an
 item renders its type, contact, parcel, payout recipient, amount, status pill and created/payment date
 in `Selected item`. Action availability uses only existing presenter members such as `CanApprove`,
 `ApprovalBlockedReason`, `CanMarkPaid` and `PaidBlockedReason`; state denial stays visible and muted
-with the reason, role denial is hidden, and no role comparison was added to the view. Agents still
-receive only their own rows from `CommissionService.ListAsync`; that scope is untouched.
+with the reason, role denial is hidden, and no role comparison was added to the view.
 
 FIX1 also corrected these shared UI details:
 

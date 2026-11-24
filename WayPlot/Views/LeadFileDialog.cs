@@ -56,18 +56,21 @@ public partial class LeadFileDialog : DialogBase
         interactionHeader.Controls.Add(btnLogInteraction, 1, 0);
 
         btnMoveStage = new StyledButton { Text = "Move stage...", Primary = true };
+        btnRequestClosed = new StyledButton { Text = "Request Closed", Primary = false };
         var moveLayout = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
             AutoSize = true,
-            ColumnCount = 2,
+            ColumnCount = 3,
             RowCount = 1
         };
+        moveLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         moveLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         moveLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         moveLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         moveLayout.Controls.Add(lblMove, 0, 0);
         moveLayout.Controls.Add(btnMoveStage, 1, 0);
+        moveLayout.Controls.Add(btnRequestClosed, 2, 0);
 
         var section = new FormSection("Lead file");
         section.AddRows([
@@ -90,6 +93,8 @@ public partial class LeadFileDialog : DialogBase
         CancelButton = btnClose;
 
         btnMoveStage.Click += (_, _) => AsyncUiEvent.Run(this, MoveStageAsync, "Could not move the lead. Try again.");
+        btnRequestClosed.Click += (_, _) => AsyncUiEvent.Run(this, OpenRequestClosedDialogAsync,
+            "Could not open the Closed request. Try again.");
         btnLogInteraction.Click += (_, _) => AsyncUiEvent.Run(this, LogInteractionAsync, "Could not log the interaction. Try again.");
         btnClose.Click += (_, _) => Close();
         ApplyTheme();
@@ -115,6 +120,30 @@ public partial class LeadFileDialog : DialogBase
 
     [Browsable(false)]
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Func<Guid, Task<ServiceResult<IReadOnlyList<LeadMoveOptionDto>>>>? AllowedMovesHandler { get; set; }
+
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Func<Task<ServiceResult<IReadOnlyList<DealCandidateItem>>>>? DealCandidatesHandler { get; set; }
+
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Func<CreateDealRequest, Task<ServiceResult<DealListItem>>>? RequestClosedHandler { get; set; }
+
+    private bool _requestClosedConfigured;
+    private bool _requestClosedRoleAllowed;
+    private bool _requestClosedReadOnly;
+    private string _requestClosedUnavailableReason = "This action is unavailable for your role.";
+    private LeadMoveOptionDto? _requestClosedOption;
+
+    private bool _moveConfigured;
+    private bool _moveRoleAllowed;
+    private bool _moveReadOnly;
+    private string _moveUnavailableReason = "This action is unavailable for your role.";
+    private IReadOnlyList<LeadMoveOptionDto>? _leadMoves;
+
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public bool CanMoveStage { get; set; } = true;
 
     [Browsable(false)]
@@ -131,6 +160,171 @@ public partial class LeadFileDialog : DialogBase
         CanLogInteraction = canLogInteraction;
         MutationUnavailableReason = unavailableReason;
         UpdateActionAvailability();
+    }
+
+    /// <summary>
+    /// FIX2 L3: asks the existing allowed-moves service for the Closed option. The option itself
+    /// carries the stage rule, so this view never compares stage names. Role denial hides the
+    /// button; state denial keeps it visible and muted with the service reason.
+    /// </summary>
+    public async Task ConfigureRequestClosedButtonAsync(
+        Guid leadId, bool roleAllowed, bool readOnly, string unavailableReason)
+    {
+        _requestClosedRoleAllowed = roleAllowed;
+        _requestClosedReadOnly = readOnly;
+        _requestClosedUnavailableReason = string.IsNullOrWhiteSpace(unavailableReason)
+            ? "This action is unavailable for your role."
+            : unavailableReason;
+        _requestClosedOption = null;
+        _requestClosedConfigured = true;
+
+        if (!roleAllowed || AllowedMovesHandler is null)
+        {
+            ApplyRequestClosedAvailability();
+            return;
+        }
+
+        try
+        {
+            var moves = await AllowedMovesHandler(leadId);
+            if (IsDisposed) return;
+            if (!moves.Ok || moves.Value is null)
+            {
+                ShowStatus(moves.Message, true);
+                ApplyRequestClosedAvailability();
+                return;
+            }
+
+            _requestClosedOption = moves.Value.FirstOrDefault(item => item.OpensClosedRequest);
+            ApplyRequestClosedAvailability();
+        }
+        catch (Exception)
+        {
+            if (IsDisposed) return;
+            ShowStatus("Closed request options are unavailable.", true);
+            ApplyRequestClosedAvailability();
+        }
+    }
+
+    /// <summary>
+    /// FIX2 L4: loads the lead's allowed moves once and drives both stage actions. Move stage
+    /// offers every non-Closed option the service allows; Request Closed keeps its L3 rule.
+    /// </summary>
+    public async Task ConfigureStageActionsAsync(
+        Guid leadId, bool roleAllowed, bool readOnly, string unavailableReason)
+    {
+        var reason = string.IsNullOrWhiteSpace(unavailableReason)
+            ? "This action is unavailable for your role."
+            : unavailableReason;
+        _moveRoleAllowed = roleAllowed;
+        _moveReadOnly = readOnly;
+        _moveUnavailableReason = reason;
+        _requestClosedRoleAllowed = roleAllowed;
+        _requestClosedReadOnly = readOnly;
+        _requestClosedUnavailableReason = reason;
+        _leadMoves = null;
+        _requestClosedOption = null;
+        _moveConfigured = true;
+        _requestClosedConfigured = true;
+
+        if (!roleAllowed || AllowedMovesHandler is null)
+        {
+            ApplyStageActions();
+            return;
+        }
+
+        try
+        {
+            var moves = await AllowedMovesHandler(leadId);
+            if (IsDisposed) return;
+            if (!moves.Ok || moves.Value is null)
+            {
+                ShowStatus(moves.Message, true);
+                ApplyStageActions();
+                return;
+            }
+
+            _leadMoves = moves.Value;
+            _requestClosedOption = moves.Value.FirstOrDefault(item => item.OpensClosedRequest);
+            ApplyStageActions();
+        }
+        catch (Exception)
+        {
+            if (IsDisposed) return;
+            ShowStatus("Stage options are unavailable.", true);
+            ApplyStageActions();
+        }
+    }
+
+    /// <summary>
+    /// Headless save contract shared with CreateDealDialog: calls the presenter once, shows the
+    /// service message inline and refreshes this lead file after a successful request.
+    /// </summary>
+    public async Task<ServiceResult<DealListItem>> RequestClosedAsync(CreateDealRequest request)
+    {
+        if (RequestClosedHandler is null)
+        {
+            const string unavailable = "Closed requests are unavailable in this workspace.";
+            ShowStatus(unavailable, true);
+            return ServiceResult<DealListItem>.Fail(unavailable);
+        }
+
+        var result = await RequestClosedHandler(request);
+        if (IsDisposed) return result;
+
+        if (!result.Ok)
+        {
+            ShowStatus(result.Message, true);
+            return result;
+        }
+
+        if (LoadHandler is not null)
+        {
+            var refreshed = await LoadHandler(_file.Id);
+            if (IsDisposed) return result;
+            if (!refreshed.Ok || refreshed.Value is null)
+            {
+                ShowStatus(refreshed.Message, true);
+                return result;
+            }
+
+            _file = refreshed.Value;
+            ShowFile(_file);
+        }
+
+        ShowStatus("Closed request submitted.", false);
+        return result;
+    }
+
+    private async Task OpenRequestClosedDialogAsync()
+    {
+        if (DealCandidatesHandler is null || RequestClosedHandler is null)
+        {
+            ShowStatus("Closed requests are unavailable in this workspace.", true);
+            return;
+        }
+
+        var candidates = await DealCandidatesHandler();
+        if (IsDisposed) return;
+        if (!candidates.Ok || candidates.Value is null)
+        {
+            ShowStatus(candidates.Message, true);
+            return;
+        }
+
+        var candidate = candidates.Value.FirstOrDefault(item => item.LeadId == _file.Id);
+        if (candidate is null)
+        {
+            ShowStatus("This lead is not eligible for a Closed request.", true);
+            return;
+        }
+
+        using var dialog = new CreateDealDialog
+        {
+            Candidates = [candidate],
+            SaveHandler = RequestClosedAsync
+        };
+        dialog.ShowDialog(this);
     }
 
     private ListView NewList(IEnumerable<ColumnHeader> columns)
@@ -182,42 +376,68 @@ public partial class LeadFileDialog : DialogBase
         listInteractions.BackColor = Theme.Surface;
         listInteractions.ForeColor = Theme.Text;
         ButtonStyle.Apply(btnMoveStage, primary: true);
+        ButtonStyle.Apply(btnRequestClosed, primary: false);
         ButtonStyle.Apply(btnLogInteraction, primary: false);
         ButtonStyle.Apply(btnClose, primary: false);
     }
 
     private async Task MoveStageAsync()
     {
-        if (MoveHandler is null) return;
+        if (MoveHandler is null || IsDisposed) return;
+        var choices = LeadStagePresentation.MoveStageChoices(_file.Stages, _leadMoves);
+        if (choices.Count == 0)
+        {
+            ShowStatus(LeadStagePresentation.NoMoveReason, true);
+            return;
+        }
 
-        using var dialog = new MoveStageDialog(_file.Stages);
+        using var dialog = new MoveStageDialog(choices);
+        dialog.SelectStage(_file.Stage);
         if (dialog.ShowDialog(this) != DialogResult.OK || dialog.Result is not { } move)
             return;
 
-        var request = new MoveStageRequest(_file.Id, move.TargetStage, move.Note, move.LostReason);
+        await SubmitMoveStageAsync(new MoveStageRequest(
+            _file.Id, move.TargetStage, move.Note, move.LostReason));
+    }
+
+    /// <summary>
+    /// Headless save contract for the stage move: the service message is shown inline, a refusal
+    /// is never swallowed, and a successful move refreshes this lead file.
+    /// </summary>
+    public async Task<ServiceResult<LeadDto>> SubmitMoveStageAsync(MoveStageRequest request)
+    {
+        if (MoveHandler is null)
+        {
+            const string unavailable = "Stage moves are unavailable in this workspace.";
+            ShowStatus(unavailable, true);
+            return ServiceResult<LeadDto>.Fail(unavailable);
+        }
+
+        var wasEnabled = btnMoveStage.Enabled;
         btnMoveStage.Enabled = false;
         try
         {
             var result = await MoveHandler(request);
-            if (IsDisposed) return;
+            if (IsDisposed) return result;
             ShowStatus(result.Message, !result.Ok);
-            if (!result.Ok || LoadHandler is null) return;
+            if (!result.Ok || LoadHandler is null) return result;
 
             var refreshed = await LoadHandler(_file.Id);
-            if (IsDisposed) return;
+            if (IsDisposed) return result;
             if (!refreshed.Ok || refreshed.Value is null)
             {
                 ShowStatus(refreshed.Message, true);
-                return;
+                return result;
             }
 
             _file = refreshed.Value;
             ShowFile(_file);
             ShowStatus(result.Message, false);
+            return result;
         }
         finally
         {
-            if (!IsDisposed) btnMoveStage.Enabled = true;
+            if (!IsDisposed) btnMoveStage.Enabled = wasEnabled;
         }
     }
 
@@ -292,13 +512,57 @@ public partial class LeadFileDialog : DialogBase
 
     private void UpdateActionAvailability()
     {
+        if (_moveConfigured)
+            ApplyMoveStageAvailability();
+        else
+            ButtonStyle.ApplyAvailability(
+                [new ButtonAvailability(btnMoveStage, CanMoveStage, CanMoveStage,
+                    CanMoveStage ? null : MutationUnavailableReason, Primary: true)],
+                _actionToolTip);
         ButtonStyle.ApplyAvailability(
-            [
-                new ButtonAvailability(btnMoveStage, CanMoveStage, CanMoveStage,
-                    CanMoveStage ? null : MutationUnavailableReason, Primary: true),
-                new ButtonAvailability(btnLogInteraction, CanLogInteraction, CanLogInteraction,
-                    CanLogInteraction ? null : MutationUnavailableReason, Primary: false)
-            ],
+            [new ButtonAvailability(btnLogInteraction, CanLogInteraction, CanLogInteraction,
+                CanLogInteraction ? null : MutationUnavailableReason, Primary: false)],
+            _actionToolTip);
+        ApplyRequestClosedAvailability();
+    }
+
+    private void ApplyStageActions()
+    {
+        ApplyMoveStageAvailability();
+        ApplyRequestClosedAvailability();
+    }
+
+    private void ApplyMoveStageAvailability()
+    {
+        if (!_moveConfigured) return;
+        var state = LeadStagePresentation.MoveStageAction(
+            _moveRoleAllowed, _moveReadOnly, _file.Stages, _leadMoves);
+        var reason = state.Reason ?? _moveUnavailableReason;
+        ButtonStyle.ApplyAvailability(
+            [new ButtonAvailability(btnMoveStage, state.Visible, state.Enabled,
+                state.Enabled ? null : reason, Primary: true)],
+            _actionToolTip);
+    }
+
+    private void ApplyRequestClosedAvailability()
+    {
+        if (!_requestClosedConfigured || _requestClosedOption is null)
+        {
+            ButtonStyle.ApplyAvailability(
+                [new ButtonAvailability(btnRequestClosed, false, false, null, Primary: false)],
+                _actionToolTip);
+            return;
+        }
+
+        var view = DealActionPresentation.Apply(
+            _requestClosedRoleAllowed,
+            _requestClosedOption.Allowed,
+            _requestClosedOption.Reason ?? _requestClosedUnavailableReason,
+            _requestClosedReadOnly,
+            mutation: true,
+            ButtonKind.Secondary);
+        ButtonStyle.ApplyAvailability(
+            [new ButtonAvailability(btnRequestClosed, view.Visible, view.Enabled, view.Reason, view.Kind)],
             _actionToolTip);
     }
 

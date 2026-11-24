@@ -1514,12 +1514,21 @@ public partial class ParcelMapView : UserControl, IParcelMapView, IScreenView
             MoveHandler = _presenter.MoveStageAsync,
             LoadHandler = _presenter.GetLeadFileAsync,
             LeadSearchHandler = _presenter.SearchLeadsAsync,
-            InteractionSaveHandler = _presenter.LogInteractionAsync
+            InteractionSaveHandler = _presenter.LogInteractionAsync,
+            AllowedMovesHandler = _presenter.GetAllowedMovesAsync,
+            DealCandidatesHandler = _presenter.GetDealCandidatesAsync,
+            RequestClosedHandler = _presenter.RequestClosedAsync
         };
         dialog.ConfigureMutationActions(
             _presenter.CanMutateLeads,
             _presenter.CanMutateLeads,
             _presenter.MutationUnavailableReason);
+        await dialog.ConfigureStageActionsAsync(
+            result.Value.Id,
+            _presenter.CanMutateLeads,
+            _presenter.CurrentUser.ReadOnly,
+            _presenter.MutationUnavailableReason);
+        if (IsDisposed) return;
         dialog.ShowDialog(FindForm());
     }
 
