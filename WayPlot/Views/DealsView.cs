@@ -21,11 +21,14 @@ public partial class DealsView : UserControl, IDealsView, IScreenView
     private DealsPresenter? _presenter;
     private IReadOnlyList<DealListItem> _deals = Array.Empty<DealListItem>();
     private IReadOnlyList<PaymentListItem> _payments = Array.Empty<PaymentListItem>();
+    private Guid? _lastRenderedDealId;
+    private bool _hasRenderedDealSelection;
 
     public DealsView()
     {
         InitializeComponent();
         ApplyTheme();
+        ConfigureDealsGrid();
 
         btnRequestClosed.Click += (_, _) => AsyncUiEvent.Run(this, RequestClosedAsync, "Could not submit the Closed request. Try again.");
         btnConfirmClosed.Click += (_, _) => AsyncUiEvent.Run(this, ConfirmClosedAsync, "Could not confirm the deal. Try again.");
@@ -38,7 +41,11 @@ public partial class DealsView : UserControl, IDealsView, IScreenView
         btnConfirmPayment.Click += (_, _) => AsyncUiEvent.Run(this, ConfirmPaymentAsync, "Could not confirm the payment. Try again.");
         btnReturnPayment.Click += (_, _) => AsyncUiEvent.Run(this, ReturnPaymentAsync, "Could not return the payment. Try again.");
 
+        // SelectionChanged fires before CurrentRow is updated; CurrentCellChanged and RowEnter
+        // fire once the row is settled. All three use the same idempotent render.
         screen.Grid.SelectionChanged += (_, _) => AsyncUiEvent.Run(this, DealSelectionChangedAsync, "Could not load the deal. Try again.");
+        screen.Grid.CurrentCellChanged += (_, _) => AsyncUiEvent.Run(this, DealSelectionChangedAsync, "Could not load the deal. Try again.");
+        screen.Grid.RowEnter += (_, _) => AsyncUiEvent.Run(this, DealSelectionChangedAsync, "Could not load the deal. Try again.");
         paymentGrid.SelectionChanged += (_, _) => UpdateActionButtons();
         screen.Grid.CellPainting += DealGridCellPainting;
         paymentGrid.CellPainting += PaymentGridCellPainting;
@@ -99,6 +106,17 @@ public partial class DealsView : UserControl, IDealsView, IScreenView
         Theme.StyleGrid(screen.Grid);
         Theme.StyleGrid(paymentGrid);
         UpdateActionButtons();
+    }
+
+    /// <summary>The deals list is a read-only, full-row selector; no cell editing or row header.</summary>
+    private void ConfigureDealsGrid()
+    {
+        var grid = screen.Grid;
+        grid.AutoGenerateColumns = false;
+        grid.MultiSelect = false;
+        grid.ReadOnly = true;
+        grid.RowHeadersVisible = false;
+        grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
     }
 
     // ------------------------------------------------------------------ loading and binding
@@ -203,11 +221,16 @@ public partial class DealsView : UserControl, IDealsView, IScreenView
     private async Task DealSelectionChangedAsync()
     {
         if (IsDisposed) return;
+        var selectedId = SelectedDealId;
+        if (_hasRenderedDealSelection && _lastRenderedDealId == selectedId) return;
+        _hasRenderedDealSelection = true;
+        _lastRenderedDealId = selectedId;
+
         RenderDetail();
         UpdateActionButtons();
         ApplyExtensionSlots();
         if (_presenter is null) return;
-        if (SelectedDealId is { } dealId)
+        if (selectedId is { } dealId)
             await _presenter.LoadPaymentsAsync(dealId);
         else
             _presenter.ClearPayments("Select a deal to see its payments.");
@@ -397,9 +420,15 @@ public partial class DealsView : UserControl, IDealsView, IScreenView
             ? "—"
             : deal.ReservationFeeDue == 0 ? "Paid" : Peso(deal.ReservationFeeDue);
 
-    private static string StatusText(DealListItem deal) => deal.Status == DealStatus.Current
-        ? deal.IsConfirmed ? "Current — confirmed" : "Current — pending"
-        : EnumText.Pretty(deal.Status);
+    private static string StatusText(DealListItem deal) => IsPendingConfirmation(deal)
+        ? "Pending confirmation"
+        : deal.Status == DealStatus.Current ? "Current — confirmed" : EnumText.Pretty(deal.Status);
+
+    private static bool IsPendingConfirmation(DealListItem deal) =>
+        deal.Status == DealStatus.Current && !deal.IsConfirmed;
+
+    private static string DealStatusPillValue(DealListItem deal) =>
+        IsPendingConfirmation(deal) ? "PendingConfirmation" : deal.Status.ToString();
 
     private void UpdateTiles(IReadOnlyList<DealListItem> deals)
     {
@@ -414,18 +443,21 @@ public partial class DealsView : UserControl, IDealsView, IScreenView
         ClearDetailExtensionControls();
         if (SelectedDeal is not { } deal)
         {
+            detailSection.AddRow("Details", "Select a deal to see its details.");
             tileBalance.Value = "—";
             tileNext.Value = "—";
             return;
         }
 
         var status = new StatusPill();
-        status.SetStatus("DealStatus", deal.Status.ToString(), StatusText(deal));
+        status.SetStatus("DealStatus", DealStatusPillValue(deal), StatusText(deal));
         detailSection.AddRow("Contact", deal.ContactName);
         detailSection.AddRow("Parcel", deal.ParcelLabel);
         detailSection.AddRow("Status", status);
         detailSection.AddRow("Deal price", Peso(deal.Price));
+        detailSection.AddRow("Discount", Peso(deal.Discount));
         detailSection.AddRow("Down payment", Peso(deal.DownPayment));
+        detailSection.AddRow("Reservation fee", Peso(deal.ReservationFee));
         detailSection.AddRow("Reservation due", ReservationText(deal));
         detailSection.AddRow("Parcel status", EnumText.Pretty(deal.ParcelStatus));
         detailSection.AddRow("Closed request", deal.CloseRequested ? "Requested" : "None");
@@ -452,7 +484,7 @@ public partial class DealsView : UserControl, IDealsView, IScreenView
         e.Paint(e.CellBounds, DataGridViewPaintParts.Background | DataGridViewPaintParts.SelectionBackground);
         var bounds = new Rectangle(e.CellBounds.Left + Theme.SpaceXs, e.CellBounds.Top + 3,
             e.CellBounds.Width - Theme.SpaceXs * 2, LogicalToDeviceUnits(22));
-        StatusPill.DrawStatusPill(graphics, bounds, "DealStatus", deal.Status.ToString(),
+        StatusPill.DrawStatusPill(graphics, bounds, "DealStatus", DealStatusPillValue(deal),
             StatusText(deal), Theme.Small);
         e.Handled = true;
     }
@@ -475,7 +507,8 @@ public partial class DealsView : UserControl, IDealsView, IScreenView
     private Guid? SelectedDealId => SelectedDeal?.Id;
 
     private DealListItem? SelectedDeal =>
-        screen.Grid.CurrentRow?.Tag as DealListItem;
+        screen.Grid.CurrentRow?.Tag as DealListItem
+        ?? (screen.Grid.SelectedRows.Count > 0 ? screen.Grid.SelectedRows[0].Tag as DealListItem : null);
 
     private Guid? SelectedPaymentId => SelectedPayment?.Id;
 
@@ -510,6 +543,7 @@ public partial class DealsView : UserControl, IDealsView, IScreenView
             actions.LandownerPayouts.Enabled, actions.LandownerPayouts.DisabledReason, readOnly));
         Apply(btnDocuments, DealActionPresentation.Documents(actions.Documents.Visible,
             actions.Documents.Enabled, actions.Documents.DisabledReason, readOnly));
+        screen.RefreshFilterLayout();
     }
 
     private void Apply(Button button, DealActionView view)

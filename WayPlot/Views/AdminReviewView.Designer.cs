@@ -25,7 +25,6 @@ namespace WayPlot.Views
         private StyledButton btnApprove;
         private StyledButton btnMarkPaid;
         private ToolTip actionToolTip;
-        private WayPlot.UI.DealCardControl detailCard;
 
         protected override void Dispose(bool disposing)
         {
@@ -47,7 +46,6 @@ namespace WayPlot.Views
             colStatus = new ColumnHeader();
             detailCardHost = new WayPlot.UI.Card();
             detailHost = new Panel();
-            detailCard = new WayPlot.UI.DealCardControl();
             actionsCard = new WayPlot.UI.Card();
             actions = new FlowLayoutPanel();
             btnConfirmClosed = new StyledButton();
@@ -122,8 +120,6 @@ namespace WayPlot.Views
             detailCardHost.Title = "Selected item";
             detailCardHost.Dock = DockStyle.Fill;
             detailHost.Dock = DockStyle.Fill;
-            detailCard.Dock = DockStyle.Fill;
-            detailHost.Controls.Add(detailCard);
             detailCardHost.Content.Controls.Add(detailHost);
             body.Controls.Add(queueCard, 0, 0);
             body.Controls.Add(detailCardHost, 1, 0);

@@ -85,12 +85,24 @@ public sealed class AvatarBadge : Control
         Invalidate();
     }
 
-    private static string Initials(string name)
+    /// <summary>
+    /// Returns the first letter of each of the first two whitespace-separated words that start
+    /// with a letter. Leading and trailing punctuation is ignored, so "Admin (Tenant A)" is "AT".
+    /// A name with no letter-initial word returns "?".
+    /// </summary>
+    public static string Initials(string name)
     {
-        var parts = name.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Length == 0) return "?";
-        if (parts.Length == 1) return parts[0][..Math.Min(2, parts[0].Length)].ToUpperInvariant();
-        return (parts[0][0].ToString() + parts[1][0]).ToUpperInvariant();
+        Span<char> initials = stackalloc char[2];
+        var count = 0;
+        foreach (var word in (name ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var first = 0;
+            while (first < word.Length && !char.IsLetter(word[first])) first++;
+            if (first == word.Length) continue;
+            initials[count++] = char.ToUpperInvariant(word[first]);
+            if (count == initials.Length) break;
+        }
+        return count == 0 ? "?" : new string(initials[..count]);
     }
 
     private static int StableHash(string value)

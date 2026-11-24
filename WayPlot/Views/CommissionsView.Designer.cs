@@ -29,13 +29,10 @@ namespace WayPlot.Views
             detailTiles = new TableLayoutPanel();
             tileDetailCurrent = new WayPlot.UI.SummaryTile();
             tileDetailPending = new WayPlot.UI.SummaryTile();
-            payoutActions = new FlowLayoutPanel();
             screen = new WayPlot.UI.ListScreenLayout();
 
             btnRules = new Button();
             btnCompanyProfile = new Button();
-            btnApprove = new Button();
-            btnMarkPaid = new Button();
 
             colPayout = new DataGridViewTextBoxColumn();
             colContact = new DataGridViewTextBoxColumn();
@@ -52,7 +49,6 @@ namespace WayPlot.Views
             figuresCard.SuspendLayout();
             figuresBody.SuspendLayout();
             detailTiles.SuspendLayout();
-            payoutActions.SuspendLayout();
             SuspendLayout();
 
             // ------------------------------------------------------------------ root
@@ -118,11 +114,9 @@ namespace WayPlot.Views
             figuresBody.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             figuresBody.Controls.Add(detailSection, 0, 0);
             figuresBody.Controls.Add(detailTiles, 0, 1);
-            figuresBody.Controls.Add(payoutActions, 0, 2);
             figuresBody.Dock = DockStyle.Fill;
             figuresBody.Name = "figuresBody";
-            figuresBody.RowCount = 3;
-            figuresBody.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            figuresBody.RowCount = 2;
             figuresBody.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             figuresBody.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
@@ -151,16 +145,6 @@ namespace WayPlot.Views
             tileDetailPending.Name = "tileDetailPending";
             tileDetailPending.Value = "₱0.00";
 
-            payoutActions.AutoSize = true;
-            payoutActions.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-            payoutActions.Controls.Add(btnApprove);
-            payoutActions.Controls.Add(btnMarkPaid);
-            payoutActions.Dock = DockStyle.Top;
-            payoutActions.FlowDirection = FlowDirection.RightToLeft;
-            payoutActions.Margin = new Padding(0, WayPlot.UI.Theme.SpaceSm, 0, 0);
-            payoutActions.Name = "payoutActions";
-            payoutActions.WrapContents = true;
-
             // --------------------------------------------------------------- the list
             screen.Dock = DockStyle.Fill;
             screen.Name = "screen";
@@ -175,12 +159,6 @@ namespace WayPlot.Views
             btnCompanyProfile.Name = "btnCompanyProfile";
             btnCompanyProfile.Text = "Company profile";
             btnCompanyProfile.UseMnemonic = false;
-            btnApprove.Name = "btnApprove";
-            btnApprove.Text = "Approve";
-            btnApprove.UseMnemonic = false;
-            btnMarkPaid.Name = "btnMarkPaid";
-            btnMarkPaid.Text = "Mark Paid";
-            btnMarkPaid.UseMnemonic = false;
 
             screen.Grid.AllowUserToAddRows = false;
             screen.Grid.AllowUserToDeleteRows = false;
@@ -222,7 +200,6 @@ namespace WayPlot.Views
             figuresCard.ResumeLayout(false);
             figuresBody.ResumeLayout(false);
             detailTiles.ResumeLayout(false);
-            payoutActions.ResumeLayout(false);
             ResumeLayout(false);
         }
 
@@ -238,12 +215,9 @@ namespace WayPlot.Views
         private TableLayoutPanel detailTiles;
         private WayPlot.UI.SummaryTile tileDetailCurrent;
         private WayPlot.UI.SummaryTile tileDetailPending;
-        private FlowLayoutPanel payoutActions;
         private WayPlot.UI.ListScreenLayout screen;
         private Button btnRules;
         private Button btnCompanyProfile;
-        private Button btnApprove;
-        private Button btnMarkPaid;
         private DataGridViewTextBoxColumn colPayout;
         private DataGridViewTextBoxColumn colContact;
         private DataGridViewTextBoxColumn colParcel;

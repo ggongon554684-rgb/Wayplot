@@ -44,6 +44,8 @@ public static class StatusStyleRegistry
 
         // Exact DealStatus names: Current, Overdue, FullyPaid, Cancelled, Defaulted.
         Register("DealStatus", "Current", Green);
+        // Presentation-only state for a confirmed-pending deal; not a DealStatus enum member.
+        Register("DealStatus", "PendingConfirmation", Amber);
         Register("DealStatus", "Overdue", Red);
         Register("DealStatus", "FullyPaid", Green);
         Register("DealStatus", "Cancelled", Neutral);

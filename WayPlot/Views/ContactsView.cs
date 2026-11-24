@@ -100,6 +100,7 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
             UpdateImportAction();
             UpdateAgentFilterAvailability();
             ApplyExtensionSlots();
+            screen.RefreshFilterLayout();
         }
     }
 
@@ -415,6 +416,7 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
             new ButtonAvailability(btnImport, importVisible, canImport,
                 canImport ? null : reason, false)
         ], actionToolTip);
+        screen.RefreshFilterLayout();
     }
 
     private void ApplyExtensionSlots()
@@ -548,6 +550,7 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
         _suppressSelection = false;
 
         ApplyFinalState();
+        screen.RefreshFilterLayout();
         if (_selectedPersonId is { } selectedId)
             SelectPersonInGrid(selectedId);
     }

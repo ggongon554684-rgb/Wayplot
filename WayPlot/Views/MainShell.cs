@@ -35,6 +35,16 @@ public partial class MainShell : Form
         TextAlign = ContentAlignment.MiddleLeft
     };
     private readonly OrderedSlotPanel _topBarRight = new(FlowDirection.LeftToRight);
+    private readonly Label _displayName = new()
+    {
+        AutoSize = true,
+        Font = Theme.BodyBold,
+        ForeColor = Theme.TextPrimary,
+        UseMnemonic = false
+    };
+    private readonly ToolTip _displayNameToolTip = new();
+    private int _displayNamePreferredWidth;
+    private bool _sizingDisplayName;
     private readonly Label _readOnly = new()
     {
         Dock = DockStyle.Fill,
@@ -97,20 +107,11 @@ public partial class MainShell : Form
         avatar.Margin = new Padding(0, (barHeight - avatar.Height) / 2, LogicalToDeviceUnits(Theme.SpaceSm), 0);
         AddTopBarItem(avatar, 0);
 
-        var displayName = new Label
-        {
-            AutoSize = false,
-            Height = barHeight - LogicalToDeviceUnits(Theme.SpaceXs),
-            Font = Theme.BodyBold,
-            ForeColor = Theme.TextPrimary,
-            Text = _presenter.DisplayName,
-            TextAlign = ContentAlignment.MiddleLeft
-        };
-        displayName.Margin = new Padding(
-            LogicalToDeviceUnits(Theme.SpaceSm),
-            (barHeight - displayName.Height) / 2,
-            LogicalToDeviceUnits(Theme.SpaceMd), 0);
-        AddTopBarItem(displayName, 10);
+        _displayName.Text = _presenter.DisplayName;
+        _displayNamePreferredWidth = TextRenderer.MeasureText(_displayName.Text, _displayName.Font).Width
+            + LogicalToDeviceUnits(Theme.SpaceSm);
+        _displayNameToolTip.SetToolTip(_displayName, _displayName.Text);
+        AddTopBarItem(_displayName, 10);
 
         var role = new StatusPill { Text = _presenter.RoleName, Tone = PillTone.Neutral };
         role.Margin = new Padding(
@@ -151,6 +152,52 @@ public partial class MainShell : Form
         {
             _screenTitle.Text = _presenter.AppName;
             _overlay.SetEmpty(allHidden);
+        }
+    }
+
+    protected override void OnLayout(LayoutEventArgs e)
+    {
+        base.OnLayout(e);
+        FitDisplayName();
+    }
+
+    /// <summary>
+    /// Lets the user name size to its text. Only when the top bar cannot hold the full name does
+    /// the label switch to a fixed width with an ellipsis; the full text stays in the tooltip.
+    /// </summary>
+    private void FitDisplayName()
+    {
+        if (_sizingDisplayName || IsDisposed || string.IsNullOrEmpty(_displayName.Text)) return;
+        _sizingDisplayName = true;
+        try
+        {
+            var barHeight = LogicalToDeviceUnits(Theme.ControlHeight);
+            var otherWidth = _topBarRight.Controls.Cast<Control>()
+                .Where(control => control != _displayName && control.Visible)
+                .Sum(control => control.Width + control.Margin.Horizontal);
+            var available = _topBar.ClientSize.Width - _screenTitle.Width
+                - LogicalToDeviceUnits(Theme.SpaceMd * 2) - otherWidth;
+
+            if (available > 0 && available < _displayNamePreferredWidth)
+            {
+                _displayName.AutoEllipsis = true;
+                _displayName.AutoSize = false;
+                _displayName.Width = available;
+            }
+            else
+            {
+                _displayName.AutoSize = true;
+                _displayName.AutoEllipsis = false;
+            }
+
+            _displayName.Margin = new Padding(
+                LogicalToDeviceUnits(Theme.SpaceSm),
+                Math.Max(0, (barHeight - _displayName.Height) / 2),
+                LogicalToDeviceUnits(Theme.SpaceMd), 0);
+        }
+        finally
+        {
+            _sizingDisplayName = false;
         }
     }
 

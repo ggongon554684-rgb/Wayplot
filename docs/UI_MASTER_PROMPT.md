@@ -194,6 +194,9 @@ Current screen: one large padded card with a plain list and four top buttons. No
 - Grid fixes: show dates in a short form that is not truncated (for example "Nov 20, 2026 7:58 PM", column auto-sized), right-align money, status as pills. Replace "&" labels safely (UseMnemonic = false). Remove the in-screen title.
 3. AGENT layout: no cards of other people (agents receive only their own rows). Show their own SummaryTiles (Pending, Current) and their own list; Approve, Mark Paid and Commission rules are HIDDEN (S6); Company profile follows the existing permission (hidden if the role may not use it).
 4. States, IScreenView, no new slot keys, tests (grouping, definitions with Cancelled and PaidNeedsReview rows, selection toggle, action availability per role and state). T1 registered `commissions.filters` and `commissions.tiles`; M7 hosts both and adds S15 fake-contribution tests for them. Snapshots: admin with 4 agents plus company and 30 rows, agent with 3 rows, 0 rows, read-only; plus the real view inside the real MainShell.
+
+Approve and Mark Paid live in Review, not Commissions.
+
 STOP for GO M8.
 
 ## 9. PHASE M8: REVIEW, TEAM, DIALOGS, LOGIN, ROLE LITERALS

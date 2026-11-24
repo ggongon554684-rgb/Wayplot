@@ -37,6 +37,7 @@ public partial class LoginForm : DialogBase
 
         var navy = new Panel
         {
+            Name = "brandPanel",
             Dock = DockStyle.Left,
             Width = LogicalToDeviceUnits(170),
             BackColor = Theme.Navy,
@@ -75,7 +76,7 @@ public partial class LoginForm : DialogBase
         var section = new FormSection("Credentials");
         section.AddRows([userRow, passRow]);
 
-        var card = new Card { Dock = DockStyle.Fill };
+        var card = new Card { Name = "loginCard", Dock = DockStyle.Fill };
         var cardBody = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
@@ -90,8 +91,10 @@ public partial class LoginForm : DialogBase
         cardBody.Controls.Add(lblMessage, 0, 1);
         card.Content.Controls.Add(cardBody);
 
-        ContentPanel.Controls.Add(navy);
+        // The Fill card is added first so the Left brand panel docks first and claims its
+        // own strip; otherwise the card covers the brand panel and hides the FieldRow captions.
         ContentPanel.Controls.Add(card);
+        ContentPanel.Controls.Add(navy);
 
         btnSignIn = AddFooterButton("Sign in", true, DialogResult.None);
         btnSignIn.Click += btnSignIn_Click;

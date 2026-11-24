@@ -31,9 +31,7 @@ public partial class CommissionsView : UserControl, ICommissionsView, IScreenVie
 
         btnRules.Click += (_, _) => AsyncUiEvent.Run(this, OpenRulesAsync, "Could not open commission rules. Try again.");
         btnCompanyProfile.Click += (_, _) => AsyncUiEvent.Run(this, OpenCompanyProfileAsync, "Could not open the company profile. Try again.");
-        btnApprove.Click += (_, _) => AsyncUiEvent.Run(this, ApproveAsync, "Could not approve the payout. Try again.");
-        btnMarkPaid.Click += (_, _) => AsyncUiEvent.Run(this, MarkPaidAsync, "Could not mark the payout as paid. Try again.");
-        screen.Grid.SelectionChanged += (_, _) => UpdateActions();
+        // Approvals and payouts live in the Review screen; this page is a read-only overview.
         screen.Grid.CellPainting += StatusCellPainting;
         screen.Grid.Resize += (_, _) => FitColumns();
         screen.SearchChanged += (_, _) => BindGrid();
@@ -89,6 +87,10 @@ public partial class CommissionsView : UserControl, ICommissionsView, IScreenVie
         screen.SubtitleLabel.Font = Theme.Small;
         screen.SubtitleLabel.ForeColor = Theme.TextMuted;
         Theme.StyleGrid(screen.Grid);
+        screen.Grid.ReadOnly = true;
+        screen.Grid.RowHeadersVisible = false;
+        screen.Grid.MultiSelect = false;
+        screen.Grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
         actionToolTip.SetToolTip(tilePending, CommissionFigures.PendingTooltip);
         actionToolTip.SetToolTip(tileCurrent, CommissionFigures.CurrentTooltip);
         actionToolTip.SetToolTip(tilePaid, CommissionFigures.PaidTooltip);
@@ -299,13 +301,10 @@ public partial class CommissionsView : UserControl, ICommissionsView, IScreenVie
 
     // --------------------------------------------------------------- action availability
 
-    private PayoutListItem? SelectedPayout =>
-        screen.Grid.CurrentRow?.Tag as PayoutListItem;
-
     private void UpdateActions()
     {
         var hidden = new CommissionActionAvailability(false, false, null);
-        var actions = _presenter?.GetActionStates(SelectedPayout)
+        var actions = _presenter?.GetActionStates(null)
             ?? new CommissionActionStates(hidden, hidden, hidden);
         var readOnly = _presenter?.IsWorkspaceReadOnly ?? false;
         var companyAllowed = _presenter?.CanReadCompanyProfile == true;
@@ -315,12 +314,7 @@ public partial class CommissionsView : UserControl, ICommissionsView, IScreenVie
             actions.ManageRules.DisabledReason, readOnly));
         Apply(btnCompanyProfile, CommissionActionPresentation.CompanyProfile(
             companyAllowed, companyAllowed, null, readOnly));
-        Apply(btnApprove, CommissionActionPresentation.Approve(
-            actions.Approve.Visible, actions.Approve.Enabled,
-            actions.Approve.DisabledReason, readOnly));
-        Apply(btnMarkPaid, CommissionActionPresentation.MarkPaid(
-            actions.MarkPaid.Visible, actions.MarkPaid.Enabled,
-            actions.MarkPaid.DisabledReason, readOnly));
+        screen.RefreshFilterLayout();
     }
 
     private void Apply(System.Windows.Forms.Button button, CommissionActionView view)
@@ -530,54 +524,6 @@ public partial class CommissionsView : UserControl, ICommissionsView, IScreenVie
         catch (Exception)
         {
             if (!IsDisposed) ShowStatus("The company profile could not be opened. Try again.", true);
-        }
-    }
-
-    private async Task ApproveAsync()
-    {
-        var presenter = _presenter;
-        if (presenter is null || SelectedPayout is not { } payout) return;
-        try
-        {
-            if (MessageBox.Show(FindForm(), "Approve this payout?", "Approve payout",
-                    MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
-                return;
-            var result = await presenter.ApproveAsync(payout);
-            if (IsDisposed) return;
-            if (!result.Ok)
-            {
-                ShowStatus(result.Message, true);
-                return;
-            }
-            await presenter.LoadAsync(result.Message);
-        }
-        catch (Exception)
-        {
-            if (!IsDisposed) ShowStatus("The payout could not be approved. Reload and try again.", true);
-        }
-    }
-
-    private async Task MarkPaidAsync()
-    {
-        var presenter = _presenter;
-        if (presenter is null || SelectedPayout is not { } payout) return;
-        try
-        {
-            if (MessageBox.Show(FindForm(), "Record this payout as Paid today?", "Mark payout Paid",
-                    MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
-                return;
-            var result = await presenter.MarkPaidAsync(payout);
-            if (IsDisposed) return;
-            if (!result.Ok)
-            {
-                ShowStatus(result.Message, true);
-                return;
-            }
-            await presenter.LoadAsync(result.Message);
-        }
-        catch (Exception)
-        {
-            if (!IsDisposed) ShowStatus("The payout could not be marked Paid. Reload and try again.", true);
         }
     }
 

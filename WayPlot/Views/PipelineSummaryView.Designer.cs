@@ -19,7 +19,7 @@ namespace WayPlot.Views
             components = new System.ComponentModel.Container();
             root = new TableLayoutPanel();
             filterCard = new Card();
-            filterBody = new FlowLayoutPanel();
+            filterBody = new TableLayoutPanel();
             pnlFilters = new FlowLayoutPanel();
             lblSearch = new Label();
             txtSearch = new TextBox();
@@ -28,7 +28,6 @@ namespace WayPlot.Views
             lblAgent = new Label();
             cboAgent = new ComboBox();
             chkClosed = new CheckBox();
-            filterSpacer = new Panel();
             headerButtons = new FlowLayoutPanel();
             btnConfigureStages = new Button();
             btnRefresh = new Button();
@@ -71,29 +70,32 @@ namespace WayPlot.Views
             filterCard.AutoSize = true;
             filterCard.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             filterCard.BackColor = Theme.Surface;
-            filterCard.Content.Dock = DockStyle.Top;
+            filterCard.Content.Dock = DockStyle.Fill;
             filterCard.Dock = DockStyle.Fill;
             filterCard.Margin = new Padding(0, 0, 0, Theme.SpaceMd);
             filterCard.Title = string.Empty;
             //
-            // filterBody: one wrapping row (search/filters, flexible space, actions)
+            // filterBody: filters fill row one; the actions are right-aligned there and move to a
+            // second AutoSize row only when the row cannot hold everything.
             //
-            filterBody.AutoSize = true;
-            filterBody.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            filterBody.AutoSize = false;
             filterBody.BackColor = Theme.Surface;
-            filterBody.Controls.Add(pnlFilters);
-            filterBody.Controls.Add(filterSpacer);
-            filterBody.Controls.Add(headerButtons);
+            filterBody.ColumnCount = 2;
+            filterBody.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            filterBody.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            filterBody.Controls.Add(pnlFilters, 0, 0);
+            filterBody.Controls.Add(headerButtons, 1, 0);
             filterBody.Dock = DockStyle.Top;
-            filterBody.FlowDirection = FlowDirection.LeftToRight;
             filterBody.Margin = Padding.Empty;
-            filterBody.WrapContents = true;
+            filterBody.RowCount = 1;
+            filterBody.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            filterBody.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             filterCard.Content.Controls.Add(filterBody);
             //
             // pnlFilters
             //
-            pnlFilters.AutoSize = true;
-            pnlFilters.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            pnlFilters.AutoSize = false;
+            pnlFilters.Anchor = AnchorStyles.Top | AnchorStyles.Left;
             pnlFilters.BackColor = Theme.Surface;
             pnlFilters.Controls.Add(lblSearch);
             pnlFilters.Controls.Add(txtSearch);
@@ -154,23 +156,17 @@ namespace WayPlot.Views
             chkClosed.UseMnemonic = false;
             chkClosed.AccessibleName = "Include closed and lost leads";
             //
-            // filterSpacer: stretches to push the actions to the right; zero width allows wrap
-            //
-            filterSpacer.BackColor = Theme.Surface;
-            filterSpacer.Height = 1;
-            filterSpacer.Margin = Padding.Empty;
-            filterSpacer.Width = 0;
-            //
             // headerButtons: Configure stages first, Refresh last, left to right
             //
-            headerButtons.AutoSize = true;
-            headerButtons.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            headerButtons.AutoSize = false;
+            headerButtons.WrapContents = true;
+            headerButtons.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             headerButtons.BackColor = Theme.Surface;
             headerButtons.Controls.Add(btnConfigureStages);
             headerButtons.Controls.Add(btnRefresh);
             headerButtons.FlowDirection = FlowDirection.LeftToRight;
             headerButtons.Margin = Padding.Empty;
-            headerButtons.WrapContents = false;
+            headerButtons.WrapContents = true;
             //
             // btnConfigureStages
             //
@@ -276,7 +272,7 @@ namespace WayPlot.Views
 
         private TableLayoutPanel root;
         private Card filterCard;
-        private FlowLayoutPanel filterBody;
+        private TableLayoutPanel filterBody;
         private FlowLayoutPanel pnlFilters;
         private Label lblSearch;
         private TextBox txtSearch;
@@ -285,7 +281,6 @@ namespace WayPlot.Views
         private Label lblAgent;
         private ComboBox cboAgent;
         private CheckBox chkClosed;
-        private Panel filterSpacer;
         private FlowLayoutPanel headerButtons;
         private Button btnConfigureStages;
         private Button btnRefresh;

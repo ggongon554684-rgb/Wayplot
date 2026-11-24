@@ -29,7 +29,8 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
     private IReadOnlyList<PipelineStageGroup> _groups = Array.Empty<PipelineStageGroup>();
     private bool _onLoadFired;
     private bool _initialLoadStarted;
-    private bool _sizingFilterSpacer;
+    private bool _refreshingFilterCard;
+    private bool _filterActionsWrapped;
     private bool _sizingStageCard;
     private int _filterLoading;
 
@@ -42,12 +43,14 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
         ConfigureInputWidths();
         ConfigureStageArea();
 
-        filterBody.Layout += (_, _) =>
-        {
-            SyncFilterSpacer();
-            SyncFilterCardHeight();
-        };
-        filterBody.SizeChanged += (_, _) => SyncFilterCardHeight();
+        filterBody.Layout += (_, _) => RefreshFilterCard();
+        filterBody.SizeChanged += (_, _) => RefreshFilterCard();
+        pnlFilters.Layout += (_, _) => RefreshFilterCard();
+        headerButtons.Layout += (_, _) => RefreshFilterCard();
+        headerButtons.SizeChanged += (_, _) => RefreshFilterCard();
+        SizeChanged += (_, _) => RefreshFilterCard();
+        VisibleChanged += (_, _) => RefreshFilterCard();
+        HandleCreated += (_, _) => RefreshFilterCard();
 
         btnRefresh.Click += (_, _) => AsyncUiEvent.Run(
             this, () => RunWithBusyState(ReloadAsync), "Could not refresh the pipeline summary. Try again.");
@@ -126,69 +129,62 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
         }
     }
 
-    /// <summary>
-    /// The removed SyncFilterCardContentHeight copied a device-pixel body Height into the
-    /// DPI-autoscaled card Content (which takes logical units), doubling the scale at 125% and
-    /// inflating the filter card. AutoSize/Dock now measure the one row once. This spacer only
-    /// holds the actions on the right; zero width lets the row wrap when it cannot fit.
-    /// </summary>
-    private void SyncFilterSpacer()
-    {
-        if (_sizingFilterSpacer || filterBody.Width <= 0) return;
-
-        _sizingFilterSpacer = true;
-        try
-        {
-            var used = 0;
-            foreach (Control child in filterBody.Controls)
-            {
-                if (ReferenceEquals(child, filterSpacer)) continue;
-                used += child.Width + child.Margin.Horizontal;
-            }
-
-            var available = filterBody.ClientSize.Width - filterBody.Padding.Horizontal;
-            var width = Math.Max(0, available - used);
-            if (filterSpacer.Width != width)
-                filterSpacer.Width = width;
-        }
-        finally
-        {
-            _sizingFilterSpacer = false;
-        }
-    }
-
-    private bool _sizingFilterCard;
-
     protected override void OnLayout(LayoutEventArgs e)
     {
         base.OnLayout(e);
-        SyncFilterCardHeight();
+        RefreshFilterCard();
     }
 
     /// <summary>
-    /// The filter card Content is a docked Panel, so it keeps the first height it was measured
-    /// at. Copy the body's device-pixel height into it after each layout; both values are device
-    /// pixels, so no DPI scaling is doubled. Card padding and AutoSize supply the rest.
+    /// Keeps the two action buttons on the filter row while they fit and on a second AutoSize row
+    /// when they do not. Card height is measured from the controls on every pass, independent of
+    /// when the host gives this view its final width or handle.
     /// </summary>
-    private void SyncFilterCardHeight()
+    public void RefreshFilterCard()
     {
-        if (_sizingFilterCard || _sizingFilterSpacer || filterBody.Height <= 0) return;
-        _sizingFilterCard = true;
+        if (_refreshingFilterCard || IsDisposed) return;
+        _refreshingFilterCard = true;
         try
         {
-            var cardHeight = filterBody.Height + filterCard.Padding.Vertical;
-            if (filterCard.Content.Height != filterBody.Height)
-                filterCard.Content.Height = filterBody.Height;
+            var available = filterBody.ClientSize.Width > 0
+                ? filterBody.ClientSize.Width
+                : Math.Max(0, filterCard.ClientSize.Width - filterCard.Padding.Horizontal);
+            if (available <= 0) return;
+            var filtersWidth = FilterCardLayout.Width(pnlFilters);
+            var actionsWidth = FilterCardLayout.Width(headerButtons);
+            var wrapped = filtersWidth + actionsWidth > available;
+            if (wrapped != _filterActionsWrapped)
+            {
+                _filterActionsWrapped = wrapped;
+                FilterCardLayout.PlaceActions(filterBody, headerButtons, wrapped, 2);
+            }
+
+            pnlFilters.Width = wrapped
+                ? Math.Max(LogicalToDeviceUnits(160), available - LogicalToDeviceUnits(Theme.SpaceMd))
+                : filtersWidth;
+            headerButtons.Width = wrapped ? available : actionsWidth;
+            // The flow panels keep a default 100 px height until measured. Applying the preferred
+            // height keeps AutoSize rows from placing a wrapped action row below the card.
+            pnlFilters.PerformLayout();
+            headerButtons.PerformLayout();
+            FilterCardLayout.ApplyHeight(pnlFilters, pnlFilters.Width);
+            FilterCardLayout.ApplyHeight(headerButtons, headerButtons.Width);
+            var filtersHeight = FilterCardLayout.Height(pnlFilters, pnlFilters.Width);
+            var actionsHeight = FilterCardLayout.Height(headerButtons, headerButtons.Width);
+            var contentHeight = wrapped ? filtersHeight + actionsHeight : Math.Max(filtersHeight, actionsHeight);
+            if (Math.Abs(filterBody.Height - contentHeight) > 0.5f)
+                filterBody.Height = contentHeight;
+            filterBody.PerformLayout();
+            var cardHeight = contentHeight + filterCard.Padding.Vertical;
             root.RowStyles[0].SizeType = SizeType.Absolute;
             if (Math.Abs(root.RowStyles[0].Height - cardHeight) > 0.5f)
-            {
                 root.RowStyles[0].Height = cardHeight;
-                root.PerformLayout();
-            }
+            pnlFilters.PerformLayout();
+            headerButtons.PerformLayout();
         }
         finally
         {
-            _sizingFilterCard = false;
+            _refreshingFilterCard = false;
         }
     }
 
@@ -238,7 +234,6 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
         filterBody.BackColor = Theme.Surface;
         pnlFilters.BackColor = Theme.Surface;
         headerButtons.BackColor = Theme.Surface;
-        filterSpacer.BackColor = Theme.Surface;
         tileGrid.BackColor = Theme.Canvas;
         listOverlay.BackColor = Theme.Canvas;
         stageHost.BackColor = Theme.Canvas;
@@ -292,6 +287,7 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
         cboAgent.Visible = admin;
         if (!admin)
             _tooltip.SetToolTip(cboAgent, null);
+        RefreshFilterCard();
     }
 
     private void ApplyExtensionSlots()
@@ -346,6 +342,7 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
         }
 
         pnlFilters.PerformLayout();
+        RefreshFilterCard();
         filterCard.PerformLayout();
         root.PerformLayout();
     }
@@ -495,6 +492,7 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
             listOverlay.SetContent();
         listOverlay.ClearAction();
         ShowStatus(string.Empty, false);
+        RefreshFilterCard();
     }
 
     private void BuildTiles()

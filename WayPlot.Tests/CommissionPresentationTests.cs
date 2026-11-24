@@ -104,7 +104,7 @@ public sealed class CommissionPresentationTests
             cards.Select(card => card.Name));
 
         var all = cards[0];
-        Assert.Equal("All recipients", all.Caption);
+        Assert.Equal("Whole workspace", all.Caption);
         Assert.Equal(rows, all.Rows);
         Assert.Equal(new CommissionFigures(1, 10.50m, 55.25m, 30m, 1, 6), all.Figures);
 
@@ -148,7 +148,7 @@ public sealed class CommissionPresentationTests
 
         Assert.Single(cards);
         Assert.Equal(CommissionPresentation.AllRecipientsName, cards[0].Name);
-        Assert.Equal("All recipients", cards[0].Caption);
+        Assert.Equal("Whole workspace", cards[0].Caption);
         Assert.Empty(cards[0].Rows);
         Assert.Equal(0, cards[0].Figures.RowCount);
     }

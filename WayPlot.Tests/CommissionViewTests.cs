@@ -64,59 +64,36 @@ public sealed class CommissionViewTests
         Assert.False(Field<SummaryTile>(view, "tilePaid").Visible);
         Assert.Equal(3, Grid(view).Rows.Count);
         Assert.False(Button(view, "btnRules").Visible);
-        Assert.False(Button(view, "btnApprove").Visible);
-        Assert.False(Button(view, "btnMarkPaid").Visible);
         // Company profile follows the existing permission, which allows Agent reads.
         Assert.True(Button(view, "btnCompanyProfile").Visible);
     }
 
     [Fact]
-    public void Approve_and_mark_paid_follow_selection_and_payout_status()
+    public void Commissions_has_no_payout_mutations_and_a_read_only_grid()
     {
         using var view = new CommissionsView { Size = new Size(1366, 768) };
         view.Presenter = PresenterFor(Roles.TenantAdmin);
-        var pending = Payout("Ana", 10m, CommissionStatus.Pending);
-        var approved = Payout("Ana", 20m, CommissionStatus.Approved, canMarkPaid: true);
-        view.ShowPayouts([pending, approved]);
+        view.ShowPayouts([Payout("Ana", 10m, CommissionStatus.Pending)]);
 
-        var approve = Button(view, "btnApprove");
-        var markPaid = Button(view, "btnMarkPaid");
+        AssertNoField(view, "btnApprove");
+        AssertNoField(view, "btnMarkPaid");
+        Assert.DoesNotContain(FindControls<System.Windows.Forms.Button>(view),
+            button => button.Text is "Approve" or "Mark Paid");
 
-        // A freshly bound grid auto-selects its first row; clear it to check the no-selection rule.
-        Grid(view).CurrentCell = null;
-        Invoke(view, "UpdateActions");
-        Assert.True(approve.Visible);
-        Assert.False(approve.Enabled);
-        Assert.Contains("Select a payout first.", DisabledReason(approve));
-        Assert.False(markPaid.Enabled);
-
-        SelectRow(view, 0);
-        Assert.True(approve.Enabled);
-        Assert.False(markPaid.Enabled);
-        Assert.Contains("Only an approved payout can be marked Paid.", DisabledReason(markPaid));
-
-        SelectRow(view, 1);
-        Assert.False(approve.Enabled);
-        Assert.Contains("Only a pending payout can be approved.", DisabledReason(approve));
-        Assert.True(markPaid.Enabled);
+        var grid = Grid(view);
+        Assert.True(grid.ReadOnly);
+        Assert.False(grid.RowHeadersVisible);
+        Assert.Equal(DataGridViewSelectionMode.FullRowSelect, grid.SelectionMode);
     }
 
     [Fact]
-    public void Read_only_workspace_mutes_mutations_but_not_read_actions()
+    public void Read_only_workspace_keeps_rules_and_company_profile_read_actions_available()
     {
         using var view = new CommissionsView { Size = new Size(1366, 768) };
         view.Presenter = PresenterFor(Roles.TenantAdmin, readOnly: true);
         view.ShowPayouts([Payout("Ana", 10m, CommissionStatus.Pending)]);
-        SelectRow(view, 0);
 
-        var approve = Button(view, "btnApprove");
-        Assert.True(approve.Visible);
-        Assert.False(approve.Enabled);
-        Assert.Contains(TenantAccessPolicy.ReadOnlyWorkspaceMessage, DisabledReason(approve));
-        Assert.True(Button(view, "btnMarkPaid").Visible);
-        Assert.False(Button(view, "btnMarkPaid").Enabled);
-
-        // Commission rules and Company profile are reads here and stay available.
+        // These two are reads on this page; approvals and payouts live in Review.
         Assert.True(Button(view, "btnRules").Enabled);
         Assert.True(Button(view, "btnCompanyProfile").Enabled);
     }
@@ -131,11 +108,10 @@ public sealed class CommissionViewTests
         Assert.Equal(CommissionFigures.PaidTooltip, ToolTip(view, Field<SummaryTile>(view, "tilePaid")));
     }
 
-    private static PayoutListItem Payout(
-        string recipient, decimal amount, CommissionStatus status, bool canMarkPaid = false) =>
+    private static PayoutListItem Payout(string recipient, decimal amount, CommissionStatus status) =>
         new(Guid.NewGuid(), Guid.NewGuid(), PayoutKind.Commission, "Contact", "Parcel", recipient,
             "Agent", amount, status, new DateTime(2026, 11, 20, 19, 58, 0, DateTimeKind.Utc),
-            null, false, null, canMarkPaid, null, null);
+            null, false, null, false, null, null);
 
     private static CommissionsPresenter PresenterFor(string role, bool readOnly = false) =>
         new(new SilentView(), null!, new FakeCurrentUser(role, Tier.A, readOnly),
@@ -150,13 +126,6 @@ public sealed class CommissionViewTests
     private static System.Windows.Forms.Button Button(CommissionsView view, string name) =>
         Field<System.Windows.Forms.Button>(view, name);
 
-    private static void SelectRow(CommissionsView view, int row)
-    {
-        var grid = Grid(view);
-        grid.CurrentCell = grid.Rows[row].Cells[0];
-        Invoke(view, "UpdateActions");
-    }
-
     private static void Activate(RecipientCardControl card)
     {
         card.GetType().GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic)!
@@ -169,24 +138,8 @@ public sealed class CommissionViewTests
         return toolTip.GetToolTip(control) ?? string.Empty;
     }
 
-    /// <summary>
-    /// StyledButton keeps a disabled button's reason in a per-parent hover tracker so the tooltip
-    /// can appear even though a disabled button gets no mouse events. Read that stored reason here.
-    /// </summary>
-    private static string DisabledReason(System.Windows.Forms.Button button)
-    {
-        if (button.Parent is null) return string.Empty;
-        var table = typeof(StyledButton)
-            .GetField("DisabledToolTipTrackers", BindingFlags.Static | BindingFlags.NonPublic)!
-            .GetValue(null)!;
-        object?[] args = [button.Parent, null];
-        var found = (bool)table.GetType().GetMethod("TryGetValue")!.Invoke(table, args)!;
-        if (!found || args[1] is not { } tracker) return string.Empty;
-        var reasons = (System.Collections.IDictionary)tracker.GetType()
-            .GetField("_reasons", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .GetValue(tracker)!;
-        return reasons.Contains(button) ? reasons[button]?.ToString() ?? string.Empty : string.Empty;
-    }
+    private static void AssertNoField(object target, string field) =>
+        Assert.Null(target.GetType().GetField(field, BindingFlags.Instance | BindingFlags.NonPublic));
 
     private static IEnumerable<T> FindControls<T>(Control root) where T : Control
     {

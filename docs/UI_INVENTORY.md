@@ -470,7 +470,7 @@ Known master/presenter conflicts, resolved by keeping the presenter's existing p
 
 ---
 
-## 14. Commissions figures and actions (M7)
+## 14. Commissions figures and actions (M7, revised in FIX1)
 
 `WayPlot.UI.CommissionPresentation` is the single headless source of truth for the derived figures
 and recipient cards. All figures come from the rows the screen already receives; no DTO or service
@@ -489,15 +489,39 @@ map `Company` → "Company", `Referral` → "Referral", anything else → "Agent
 `PayoutListItem` has `RecipientName` and `RecipientRole` but **no stable recipient staff id**.
 Cards therefore group by `RecipientName` in first-seen order. **Known collision risk:** two different
 people with the same display name (or a referrer with the same name as an agent) merge into one card.
-The first card is always the tenant-wide "(All recipients)" total, selected by default.
+The first card is always the tenant-wide `All recipients` total, selected by default; its caption is
+`Whole workspace`.
 
-Role and action visibility come only from `CommissionsPresenter.GetActionStates` and the existing
-`CanReadCompanyProfile` / `CanEditCompanyProfile` members — the view adds no role comparison.
-Role-denied actions are hidden; state-denied actions stay visible and muted with the presenter's
-reason; `CommissionActionPresentation` mutes mutations in a read-only workspace with
-`TenantAccessPolicy.ReadOnlyWorkspaceMessage` without changing any permission rule. Agents receive
-only their own rows from `CommissionService.ListAsync`; M7 hides recipient cards and admin actions
-for them and keeps that service scope untouched.
+Commissions is now the overview only: search, Commission rules and Company profile (existing
+permissions, role-denied hidden), tiles, recipient cards and a read-only payouts grid for the
+selected recipient. Approve payout and Mark Paid were removed from `CommissionsView`.
+
+`AdminReviewView` is the only screen with Approve payout, Mark Paid, Confirm Closed, Return request,
+Confirm payment and Return payment. It is Tenant Admin only by the existing module gate. Selecting an
+item renders its type, contact, parcel, payout recipient, amount, status pill and created/payment date
+in `Selected item`. Action availability uses only existing presenter members such as `CanApprove`,
+`ApprovalBlockedReason`, `CanMarkPaid` and `PaidBlockedReason`; state denial stays visible and muted
+with the reason, role denial is hidden, and no role comparison was added to the view. Agents still
+receive only their own rows from `CommissionService.ListAsync`; that scope is untouched.
+
+FIX1 also corrected these shared UI details:
+
+- Filter cards in `ListScreenLayout` and `PipelineSummaryView` measure their `TableLayoutPanel`
+  rows and action heights on every layout pass. Actions stay right-aligned on row one and wrap to a
+  second AutoSize row only when the row cannot hold them; the card height is always the content
+  height. Recomputation runs on `SizeChanged`, `VisibleChanged`, `HandleCreated` and after the
+  relevant `Show*` / presenter hooks, so opening the Contacts detail pane cannot clip the buttons.
+- `DealsView` binds a read-only, full-row grid with no row headers. Selection renders the detail
+  card (including discount, reservation and payments history) and shows
+  "Select a deal to see its details." with no selection. Grid and detail statuses use
+  `StatusPill.SetStatus("DealStatus", ...)` at 22 logical px; a deal waiting for admin confirmation
+  uses the presentation-only amber value `PendingConfirmation` instead of a new enum member.
+- Review's list gives the item column the remaining width and sizes the Status column to its text;
+  group headers remain. The lead list uses `BorderStyle.None` and no placeholder row.
+- `AvatarBadge.Initials` takes the first letter of each of up to two whitespace-separated words
+  that start with a letter. The top bar name sizes to its text and switches to ellipsis plus tooltip
+  only when the bar cannot fit it. Login captions are restored with `FieldRow` and a clear gap from
+  the navy brand panel.
 
 ---
 

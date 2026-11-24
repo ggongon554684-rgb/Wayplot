@@ -641,6 +641,7 @@ partial class ParcelMapView
         btnAttachLead.AutoSize = true;
         btnAttachLead.Name = "btnAttachLead";
         btnAttachLead.Text = "Attach lead";
+        listLeads.BorderStyle = BorderStyle.None;
         listLeads.Columns.AddRange(new[] { colContact, colStage });
         listLeads.Dock = DockStyle.Top;
         listLeads.FullRowSelect = true;

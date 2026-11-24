@@ -74,7 +74,8 @@ public partial class ParcelMapView : UserControl, IParcelMapView, IScreenView
 
         transientStatusTimer.Tick += (_, _) => ClearTransientStatus();
         listLeads.Resize += (_, _) => FitLeadColumns();
-        listLeads.DrawItem += DrawLeadRow;
+        // All painting happens in DrawSubItem. A DrawItem background fill is raised spuriously
+        // by the native list view on hover and wipes out the already painted row text.
         listLeads.DrawSubItem += DrawLeadSubItem;
         listLeads.ItemActivate += (_, _) => AsyncUiEvent.Run(this, OpenLeadFileAsync, "Could not open the lead. Try again.");
         btnAttachLead.Click += (_, _) => AttachLead();
@@ -254,13 +255,6 @@ public partial class ParcelMapView : UserControl, IParcelMapView, IScreenView
         var headerHeight = LogicalToDeviceUnits(ParcelMapPresentation.LeadHeaderLogicalHeight);
         listLeads.Visible = leadCount > 0;
         listLeads.Height = ParcelMapPresentation.LeadsViewportHeight(leadCount, rowHeight, headerHeight);
-    }
-
-    private static void DrawLeadRow(object? sender, DrawListViewItemEventArgs e)
-    {
-        var selected = e.Item?.Selected == true;
-        using var brush = new SolidBrush(selected ? Theme.PrimaryTint : Theme.Surface);
-        e.Graphics.FillRectangle(brush, e.Bounds);
     }
 
     private void DrawLeadSubItem(object? sender, DrawListViewSubItemEventArgs e)

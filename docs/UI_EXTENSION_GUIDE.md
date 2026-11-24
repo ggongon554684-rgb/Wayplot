@@ -160,6 +160,11 @@ constants in `SlotKeys`.
 | `commissions.filters` | `CommissionsView` filter row | hosted in M7 (registered in T1) |
 | `commissions.tiles` | `CommissionsView` summary tiles | hosted in M7 (registered in T1) |
 
+FIX1: Commissions is the overview only. Approve payout and Mark Paid were removed from that screen
+and exist only in `AdminReviewView`, alongside Confirm Closed, Return request, Confirm payment and
+Return payment. No Review slot keys were added; the six actions stay in the review actions card and
+are driven by the selected item's type and status.
+
 Tier B and Tier C plug in here: a later run registers only plain contributions in
 `AppScreenExtensions.RegisterExtensions()` for any of the hosted keys above. It must not edit Tier A
 screen layout code, register a DTO, or add a disabled placeholder. An unhosted key is available for

@@ -31,7 +31,7 @@ public sealed record CommissionRecipient(
 /// </summary>
 public static class CommissionPresentation
 {
-    public const string AllRecipientsName = "(All recipients)";
+    public const string AllRecipientsName = "All recipients";
 
     /// <summary>
     /// Sums the statuses used by the commission cards. Cancelled rows are excluded from every
@@ -87,7 +87,7 @@ public static class CommissionPresentation
     {
         var cards = new List<CommissionRecipient>
         {
-            new(AllRecipientsName, "All recipients", rows, Figures(rows))
+            new(AllRecipientsName, "Whole workspace", rows, Figures(rows))
         };
 
         var groups = new Dictionary<string, List<PayoutListItem>>(StringComparer.Ordinal);

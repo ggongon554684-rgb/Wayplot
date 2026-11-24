@@ -26,13 +26,12 @@ public sealed class ListScreenLayout : UserControl
         Title = string.Empty,
         Name = "listFilterCard"
     };
-    private readonly FlowLayoutPanel _filterRow = new()
+    private readonly TableLayoutPanel _filterRow = new()
     {
         Dock = DockStyle.Top,
-        AutoSize = true,
-        AutoSizeMode = AutoSizeMode.GrowAndShrink,
-        FlowDirection = FlowDirection.LeftToRight,
-        WrapContents = true,
+        AutoSize = false,
+        ColumnCount = 3,
+        RowCount = 1,
         Margin = Padding.Empty,
         Name = "listFilterRow",
         BackColor = Theme.Surface
@@ -54,14 +53,6 @@ public sealed class ListScreenLayout : UserControl
         WrapContents = true,
         Margin = Padding.Empty,
         Name = "listFilters",
-        BackColor = Theme.Surface
-    };
-    private readonly Panel _filterSpacer = new()
-    {
-        Width = 0,
-        Height = 1,
-        Margin = Padding.Empty,
-        Name = "listFilterSpacer",
         BackColor = Theme.Surface
     };
     private readonly FlowLayoutPanel _actions = new()
@@ -104,7 +95,8 @@ public sealed class ListScreenLayout : UserControl
     };
 
     private bool _suppressSearchChanged;
-    private bool _sizingFilterSpacer;
+    private bool _refreshingFilterLayout;
+    private bool _filterActionsWrapped;
     private string? _emptyActionText;
     private Action? _emptyAction;
 
@@ -118,29 +110,39 @@ public sealed class ListScreenLayout : UserControl
         _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _root.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
-        // The card measures its single AutoSize row; no device-pixel height is copied into it.
-        _filterCard.AutoSize = true;
-        _filterCard.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-        // A docked, non-AutoSize Panel keeps its first measured height even after the row is
-        // rewritten to one line, which inflated the card to the old three-row height. Copy the
-        // row's device-pixel height into the device-pixel Content height (both are the same unit,
-        // so there is no DPI double scaling); the Card's padding is added by its AutoSize.
-        _filterCard.Content.Dock = DockStyle.Top;
-        _filterRow.Controls.Add(_search);
-        _filterRow.Controls.Add(_filters);
-        _filterRow.Controls.Add(_filterSpacer);
-        _filterRow.Controls.Add(_actions);
+        // A TableLayoutPanel measures both rows itself. The card never copies a height from an
+        // earlier layout pass, so the actions cannot be left below the card after a re-wrap.
+        _filterCard.Content.Dock = DockStyle.Fill;
+        _filterRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 0f));
+        _filterRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        _filterRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        _filterRow.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _filterRow.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _filterRow.Controls.Add(_search, 0, 0);
+        _filterRow.Controls.Add(_filters, 1, 0);
+        _filterRow.Controls.Add(_actions, 2, 0);
         _filterCard.Content.Controls.Add(_filterRow);
-        _filterRow.Layout += (_, _) =>
-        {
-            SyncFilterSpacer();
-            SyncFilterCardHeight();
-        };
-        _filterRow.SizeChanged += (_, _) => SyncFilterCardHeight();
-        _filterCard.Layout += (_, _) => SyncFilterCardHeight();
 
+        // The table decides which row the slots occupy; RefreshFilterLayout gives each slot a
+        // width that fits, and both slots wrap their children instead of overflowing the card.
+        _search.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+        _filters.AutoSize = false;
+        _filters.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+        _actions.AutoSize = false;
+        _actions.WrapContents = true;
+        _actions.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        foreach (var control in new Control[] { _filterRow, _filters, _actions })
+        {
+            control.Layout += (_, _) => RefreshFilterLayout();
+            control.SizeChanged += (_, _) => RefreshFilterLayout();
+        }
+        _filterCard.Layout += (_, _) => RefreshFilterLayout();
+
+        var searchWidth = LogicalToDeviceUnits(180);
         _search.MinimumSize = new Size(LogicalToDeviceUnits(160), LogicalToDeviceUnits(Theme.ControlHeight));
-        _search.Width = LogicalToDeviceUnits(180);
+        _search.Width = searchWidth;
+        _search.Margin = new Padding(0, 0, LogicalToDeviceUnits(Theme.SpaceSm), 0);
+        _filterRow.ColumnStyles[0].Width = searchWidth + _search.Margin.Right;
 
         // The row-count caption is the first line of the LIST card, never part of the filter card.
         _listBody.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
@@ -157,7 +159,10 @@ public sealed class ListScreenLayout : UserControl
         _root.Controls.Add(_filterCard, 0, 0);
         _root.Controls.Add(_overlay, 0, 1);
         Controls.Add(_root);
-        _root.Layout += (_, _) => SyncFilterCardHeight();
+        _root.Layout += (_, _) => RefreshFilterLayout();
+        SizeChanged += (_, _) => RefreshFilterLayout();
+        VisibleChanged += (_, _) => RefreshFilterLayout();
+        HandleCreated += (_, _) => RefreshFilterLayout();
 
         _search.Enter += (_, _) =>
         {
@@ -189,70 +194,73 @@ public sealed class ListScreenLayout : UserControl
         };
     }
 
-    /// <summary>
-    /// The removed SyncFilterCardContentHeight copied a device-pixel body Height into the
-    /// DPI-autoscaled card Content (which takes logical units), doubling the scale at 125% and
-    /// inflating the card. AutoSize/Dock now measure the one row once. This spacer only holds
-    /// the actions on the right; zero width lets the row wrap when it genuinely cannot fit.
-    /// </summary>
-    private void SyncFilterSpacer()
-    {
-        if (_sizingFilterSpacer || _filterRow.Width <= 0) return;
-
-        _sizingFilterSpacer = true;
-        try
-        {
-            var used = 0;
-            foreach (Control child in _filterRow.Controls)
-            {
-                if (ReferenceEquals(child, _filterSpacer)) continue;
-                used += child.Width + child.Margin.Horizontal;
-            }
-
-            var available = _filterRow.ClientSize.Width - _filterRow.Padding.Horizontal;
-            var width = Math.Max(0, available - used);
-            if (_filterSpacer.Width != width)
-                _filterSpacer.Width = width;
-        }
-        finally
-        {
-            _sizingFilterSpacer = false;
-        }
-    }
-
-    private bool _sizingFilterCard;
-
     protected override void OnLayout(LayoutEventArgs e)
     {
         base.OnLayout(e);
-        // The row can re-wrap after its own Layout events have run (for example when the detail
-        // pane opens and the list narrows), so take the final measurement here as well.
-        SyncFilterCardHeight();
+        RefreshFilterLayout();
     }
 
-    private void SyncFilterCardHeight()
+    /// <summary>
+    /// Keeps the action slot on the search row while it fits and on a second AutoSize row when it
+    /// does not. The card height is recomputed from the controls every time, so opening the
+    /// Contacts detail pane (which narrows this control) cannot leave buttons below the card.
+    /// </summary>
+    public void RefreshFilterLayout()
     {
-        if (_sizingFilterCard || _sizingFilterSpacer || _filterRow.Height <= 0) return;
-        _sizingFilterCard = true;
+        if (_refreshingFilterLayout || IsDisposed) return;
+        _refreshingFilterLayout = true;
         try
         {
-            var cardHeight = _filterRow.Height + _filterCard.Padding.Vertical;
-            if (_filterCard.Height != cardHeight)
-                _filterCard.Height = cardHeight;
-            if (_filterCard.Content.Height != _filterRow.Height)
-                _filterCard.Content.Height = _filterRow.Height;
-            // The root row is the authority for a TableLayoutPanel child's height. Keep it in
-            // step with the wrapped row instead of relying on the card's cached preferred size.
+            var available = _filterRow.ClientSize.Width > 0
+                ? _filterRow.ClientSize.Width
+                : Math.Max(0, _filterCard.ClientSize.Width - _filterCard.Padding.Horizontal);
+            if (available <= 0) return;
+            var searchWidth = FilterCardLayout.Width(_search);
+            var filtersWidth = FilterCardLayout.Width(_filters);
+            var actionsWidth = FilterCardLayout.Width(_actions);
+            var wrapped = searchWidth + filtersWidth + actionsWidth > available;
+            if (wrapped != _filterActionsWrapped)
+            {
+                _filterActionsWrapped = wrapped;
+                FilterCardLayout.PlaceActions(_filterRow, _actions, wrapped, 3);
+            }
+
+            // Give each slot only the room it can use; the slots wrap their own children, so a
+            // crowded action bar still stays inside the card instead of overflowing it.
+            _filters.Width = wrapped
+                ? Math.Max(LogicalToDeviceUnits(160), available - searchWidth - LogicalToDeviceUnits(Theme.SpaceSm))
+                : filtersWidth;
+            _actions.Width = wrapped ? available : actionsWidth;
+            // Flow panels position their children from their current client size. Lay them out at
+            // the new width before asking how tall the wrapped content is.
+            _filters.PerformLayout();
+            _actions.PerformLayout();
+            FilterCardLayout.ApplyHeight(_search, searchWidth);
+            FilterCardLayout.ApplyHeight(_filters, _filters.Width);
+            FilterCardLayout.ApplyHeight(_actions, _actions.Width);
+            var searchHeight = FilterCardLayout.Height(_search, searchWidth);
+            var filtersHeight = FilterCardLayout.Height(_filters, _filters.Width);
+            var actionsHeight = FilterCardLayout.Height(_actions, _actions.Width);
+            var contentHeight = wrapped
+                ? Math.Max(searchHeight, filtersHeight) + actionsHeight
+                : Math.Max(Math.Max(searchHeight, filtersHeight), actionsHeight);
+            if (Math.Abs(_filterRow.Height - contentHeight) > 0.5f)
+                _filterRow.Height = contentHeight;
+            _filterRow.PerformLayout();
+            var cardHeight = contentHeight + _filterCard.Padding.Vertical;
             _root.RowStyles[0].SizeType = SizeType.Absolute;
             if (Math.Abs(_root.RowStyles[0].Height - cardHeight) > 0.5f)
-            {
                 _root.RowStyles[0].Height = cardHeight;
-                _root.PerformLayout();
-            }
+            if (Math.Abs(_filterCard.Height - cardHeight) > 0.5f)
+                _filterCard.Height = cardHeight;
+            // FlowLayoutPanel positions children from its current client size; headless hosts do
+            // not always raise that pass after a cell width change.
+            _filters.PerformLayout();
+            _actions.PerformLayout();
         }
         finally
         {
-            _sizingFilterCard = false;
+            _refreshingFilterLayout = false;
         }
     }
 
