@@ -51,6 +51,8 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
         SizeChanged += (_, _) => RefreshFilterCard();
         VisibleChanged += (_, _) => RefreshFilterCard();
         HandleCreated += (_, _) => RefreshFilterCard();
+        FilterCardLayout.WatchVisibleChanges(pnlFilters, RefreshFilterCard);
+        FilterCardLayout.WatchVisibleChanges(headerButtons, RefreshFilterCard);
 
         btnRefresh.Click += (_, _) => AsyncUiEvent.Run(
             this, () => RunWithBusyState(ReloadAsync), "Could not refresh the pipeline summary. Try again.");
@@ -146,6 +148,7 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
         _refreshingFilterCard = true;
         try
         {
+            var dpi = DeviceDpi > 0 ? DeviceDpi : 96;
             var available = filterBody.ClientSize.Width > 0
                 ? filterBody.ClientSize.Width
                 : Math.Max(0, filterCard.ClientSize.Width - filterCard.Padding.Horizontal);
@@ -160,25 +163,36 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
             }
 
             pnlFilters.Width = wrapped
-                ? Math.Max(LogicalToDeviceUnits(160), available - LogicalToDeviceUnits(Theme.SpaceMd))
+                ? Math.Max(FilterCardLayout.Scale(160, dpi),
+                    available - FilterCardLayout.Scale(Theme.SpaceMd, dpi))
                 : filtersWidth;
             headerButtons.Width = wrapped ? available : actionsWidth;
-            // The flow panels keep a default 100 px height until measured. Applying the preferred
-            // height keeps AutoSize rows from placing a wrapped action row below the card.
+
+            // Every visible filter child gets its full logical height at the current DPI. The
+            // flow panels then measure their wrapped rows from the positions those children take.
+            foreach (Control child in pnlFilters.Controls)
+                FilterCardLayout.ApplyLogicalHeight(child, dpi);
+            foreach (Control child in headerButtons.Controls)
+                FilterCardLayout.ApplyLogicalHeight(child, dpi);
             pnlFilters.PerformLayout();
             headerButtons.PerformLayout();
-            FilterCardLayout.ApplyHeight(pnlFilters, pnlFilters.Width);
-            FilterCardLayout.ApplyHeight(headerButtons, headerButtons.Width);
-            var filtersHeight = FilterCardLayout.Height(pnlFilters, pnlFilters.Width);
-            var actionsHeight = FilterCardLayout.Height(headerButtons, headerButtons.Width);
-            var contentHeight = wrapped ? filtersHeight + actionsHeight : Math.Max(filtersHeight, actionsHeight);
-            if (Math.Abs(filterBody.Height - contentHeight) > 0.5f)
-                filterBody.Height = contentHeight;
+            FilterCardLayout.ApplyFlowHeight(pnlFilters);
+            FilterCardLayout.ApplyFlowHeight(headerButtons);
+
+            var filtersHeight = FilterCardLayout.FlowHeight(pnlFilters);
+            var actionsHeight = FilterCardLayout.FlowHeight(headerButtons);
+            var contentDevice = wrapped ? filtersHeight + actionsHeight : Math.Max(filtersHeight, actionsHeight);
+            var paddingLogical = FilterCardLayout.ToLogical(filterCard.Padding.Top, dpi);
+            var measured = FilterCardLayout.Measure(
+                FilterCardLayout.ToLogical(contentDevice, dpi), paddingLogical, dpi);
+            if (Math.Abs(filterBody.Height - measured.ContentHeight) > 0.5f)
+                filterBody.Height = measured.ContentHeight;
             filterBody.PerformLayout();
-            var cardHeight = contentHeight + filterCard.Padding.Vertical;
             root.RowStyles[0].SizeType = SizeType.Absolute;
-            if (Math.Abs(root.RowStyles[0].Height - cardHeight) > 0.5f)
-                root.RowStyles[0].Height = cardHeight;
+            if (Math.Abs(root.RowStyles[0].Height - measured.CardHeight) > 0.5f)
+                root.RowStyles[0].Height = measured.CardHeight;
+            if (Math.Abs(filterCard.Height - measured.CardHeight) > 0.5f)
+                filterCard.Height = measured.CardHeight;
             pnlFilters.PerformLayout();
             headerButtons.PerformLayout();
         }
@@ -254,14 +268,20 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
 
     private void ConfigureInputWidths()
     {
-        var inputHeight = LogicalToDeviceUnits(Theme.ControlHeight);
-        txtSearch.Width = LogicalToDeviceUnits(160);
-        txtSearch.Height = inputHeight;
-        cboParcel.Width = LogicalToDeviceUnits(140);
-        cboParcel.Height = inputHeight;
-        cboAgent.Width = LogicalToDeviceUnits(130);
-        cboAgent.Height = inputHeight;
-        chkClosed.Height = inputHeight;
+        var dpi = DeviceDpi > 0 ? DeviceDpi : 96;
+        txtSearch.Width = FilterCardLayout.Scale(160, dpi);
+        cboParcel.Width = FilterCardLayout.Scale(140, dpi);
+        cboAgent.Width = FilterCardLayout.Scale(130, dpi);
+        foreach (var label in new[] { lblSearch, lblParcel, lblAgent })
+        {
+            label.AutoSize = false;
+            label.TextAlign = ContentAlignment.MiddleLeft;
+        }
+        chkClosed.AutoSize = false;
+        chkClosed.TextAlign = ContentAlignment.MiddleLeft;
+        foreach (var control in new Control[]
+                 { txtSearch, cboParcel, cboAgent, chkClosed, lblSearch, lblParcel, lblAgent })
+            FilterCardLayout.ApplyLogicalHeight(control, dpi);
     }
 
     private void ConfigureStageArea()

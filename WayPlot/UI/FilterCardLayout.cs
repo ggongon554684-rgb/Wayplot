@@ -1,13 +1,52 @@
 namespace WayPlot.UI;
 
+/// <summary>The height inputs and device-pixel results for one filter card layout pass.</summary>
+public readonly record struct FilterCardMeasurements(
+    int ContentLogicalHeight,
+    int TopPadding,
+    int BottomPadding,
+    int ContentHeight,
+    int CardHeight);
+
 /// <summary>
-/// Shared, timing-independent measurement for filter cards. The actions stay on the first row
-/// while their natural width fits beside the other controls; otherwise they move to a second
-/// AutoSize row. Heights come from the controls' preferred sizes, never from a height copied
-/// during an earlier layout pass.
+/// Shared, timing-independent measurement for filter cards. Every conversion from logical pixels
+/// is a pure function of an explicit DPI, so the same rules can be proved at 96, 120 and 144 DPI
+/// without a display. Heights come from the visible controls and their padding; there is no fixed
+/// cap and no height copied from an earlier layout pass.
 /// </summary>
-internal static class FilterCardLayout
+public static class FilterCardLayout
 {
+    private const int BaselineDpi = 96;
+
+    /// <summary>Converts one logical pixel value to device pixels at the supplied DPI.</summary>
+    public static int Scale(int logical, int dpi)
+    {
+        var effective = dpi > 0 ? dpi : BaselineDpi;
+        return (int)Math.Round(logical * (double)effective / BaselineDpi, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>Converts a device-pixel measurement back to logical pixels at the supplied DPI.</summary>
+    public static int ToLogical(int device, int dpi)
+    {
+        var effective = dpi > 0 ? dpi : BaselineDpi;
+        return (int)Math.Round(device * (double)BaselineDpi / effective, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
+    /// Content-driven card height: the tallest visible child (or the sum of wrapped rows) plus
+    /// equal top and bottom padding of at least 12 logical px. No maximum is applied.
+    /// </summary>
+    public static FilterCardMeasurements Measure(int contentLogicalHeight, int paddingLogical, int dpi)
+    {
+        var effective = dpi > 0 ? dpi : BaselineDpi;
+        var padding = Math.Max(Theme.SpaceMd, paddingLogical);
+        var top = Scale(padding, effective);
+        var bottom = top;
+        var content = Scale(Math.Max(0, contentLogicalHeight), effective);
+        return new FilterCardMeasurements(
+            Math.Max(0, contentLogicalHeight), top, bottom, content, content + top + bottom);
+    }
+
     /// <summary>The natural width of a visible control, including its margin.</summary>
     public static int Width(Control control)
     {
@@ -25,21 +64,57 @@ internal static class FilterCardLayout
         return natural + control.Margin.Horizontal;
     }
 
-    /// <summary>The height a visible control needs at a given width, including its margin.</summary>
-    public static int Height(Control control, int width) =>
-        control.Visible ? control.GetPreferredSize(new Size(width, 0)).Height + control.Margin.Vertical : 0;
-
-    /// <summary>
-    /// Applies the measured height to the control itself. AutoSize TableLayoutPanel rows measure
-    /// their children's Height, so leaving a flow panel at its default 100 px pushes a wrapped
-    /// action row below the filter card.
-    /// </summary>
-    public static void ApplyHeight(Control control, int width)
+    /// <summary>Gives a filter input, label or button its DPI-scaled logical height.</summary>
+    public static void ApplyLogicalHeight(Control control, int dpi, int logicalHeight = Theme.ControlHeight)
     {
         if (!control.Visible) return;
-        var height = control.GetPreferredSize(new Size(width, 0)).Height;
+        var height = Scale(logicalHeight, dpi);
         if (Math.Abs(control.Height - height) > 0.5f)
             control.Height = height;
+    }
+
+    /// <summary>
+    /// Measures a wrapping flow panel from the positions its own children occupy after layout,
+    /// rather than from a cached height or GetPreferredSize. This is what lets an action row wrap
+    /// without being clipped.
+    /// </summary>
+    public static int FlowHeight(FlowLayoutPanel flow)
+    {
+        if (!flow.Visible) return 0;
+        flow.PerformLayout();
+        var contentBottom = flow.Padding.Top;
+        foreach (Control child in flow.Controls)
+        {
+            if (!child.Visible) continue;
+            contentBottom = Math.Max(contentBottom, child.Bottom + child.Margin.Bottom);
+        }
+        return contentBottom + flow.Padding.Bottom;
+    }
+
+    /// <summary>Applies the measured wrapped height to a flow panel.</summary>
+    public static void ApplyFlowHeight(FlowLayoutPanel flow)
+    {
+        if (!flow.Visible) return;
+        var height = FlowHeight(flow);
+        if (Math.Abs(flow.Height - height) > 0.5f)
+            flow.Height = height;
+    }
+
+    /// <summary>
+    /// Recomputes the card whenever the visible set changes: role gating, extension slots and
+    /// controls added or removed by a host screen all raise a refresh.
+    /// </summary>
+    public static void WatchVisibleChanges(Control container, Action refresh)
+    {
+        container.ControlAdded += (_, e) =>
+        {
+            if (e.Control is { } added)
+                added.VisibleChanged += (_, _) => refresh();
+            refresh();
+        };
+        container.ControlRemoved += (_, _) => refresh();
+        foreach (Control child in container.Controls)
+            child.VisibleChanged += (_, _) => refresh();
     }
 
     /// <summary>Places the action slot on row one or on its own full-width second row.</summary>

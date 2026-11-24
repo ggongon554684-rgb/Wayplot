@@ -104,7 +104,8 @@ public sealed class ListScreenLayout : UserControl
     {
         Dock = DockStyle.Fill;
         BackColor = Theme.Background;
-        var pad = LogicalToDeviceUnits(Theme.SpaceLg);
+        var dpi = DeviceDpi > 0 ? DeviceDpi : 96;
+        var pad = FilterCardLayout.Scale(Theme.SpaceLg, dpi);
 
         _root.Padding = new Padding(pad);
         _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -137,11 +138,15 @@ public sealed class ListScreenLayout : UserControl
             control.SizeChanged += (_, _) => RefreshFilterLayout();
         }
         _filterCard.Layout += (_, _) => RefreshFilterLayout();
+        FilterCardLayout.WatchVisibleChanges(_filters, RefreshFilterLayout);
+        FilterCardLayout.WatchVisibleChanges(_actions, RefreshFilterLayout);
+        _search.VisibleChanged += (_, _) => RefreshFilterLayout();
 
-        var searchWidth = LogicalToDeviceUnits(180);
-        _search.MinimumSize = new Size(LogicalToDeviceUnits(160), LogicalToDeviceUnits(Theme.ControlHeight));
+        var searchWidth = FilterCardLayout.Scale(180, dpi);
+        _search.MinimumSize = new Size(
+            FilterCardLayout.Scale(160, dpi), FilterCardLayout.Scale(Theme.ControlHeight, dpi));
         _search.Width = searchWidth;
-        _search.Margin = new Padding(0, 0, LogicalToDeviceUnits(Theme.SpaceSm), 0);
+        _search.Margin = new Padding(0, 0, FilterCardLayout.Scale(Theme.SpaceSm, dpi), 0);
         _filterRow.ColumnStyles[0].Width = searchWidth + _search.Margin.Right;
 
         // The row-count caption is the first line of the LIST card, never part of the filter card.
@@ -211,6 +216,7 @@ public sealed class ListScreenLayout : UserControl
         _refreshingFilterLayout = true;
         try
         {
+            var dpi = DeviceDpi > 0 ? DeviceDpi : 96;
             var available = _filterRow.ClientSize.Width > 0
                 ? _filterRow.ClientSize.Width
                 : Math.Max(0, _filterCard.ClientSize.Width - _filterCard.Padding.Horizontal);
@@ -228,31 +234,40 @@ public sealed class ListScreenLayout : UserControl
             // Give each slot only the room it can use; the slots wrap their own children, so a
             // crowded action bar still stays inside the card instead of overflowing it.
             _filters.Width = wrapped
-                ? Math.Max(LogicalToDeviceUnits(160), available - searchWidth - LogicalToDeviceUnits(Theme.SpaceSm))
+                ? Math.Max(FilterCardLayout.Scale(160, dpi),
+                    available - searchWidth - FilterCardLayout.Scale(Theme.SpaceSm, dpi))
                 : filtersWidth;
             _actions.Width = wrapped ? available : actionsWidth;
-            // Flow panels position their children from their current client size. Lay them out at
-            // the new width before asking how tall the wrapped content is.
+
+            // Every visible filter child gets its full logical height at the current DPI. The
+            // flow panels then measure their wrapped rows from the positions those children take.
+            FilterCardLayout.ApplyLogicalHeight(_search, dpi);
+            foreach (Control child in _filters.Controls)
+                FilterCardLayout.ApplyLogicalHeight(child, dpi);
+            foreach (Control child in _actions.Controls)
+                FilterCardLayout.ApplyLogicalHeight(child, dpi);
             _filters.PerformLayout();
             _actions.PerformLayout();
-            FilterCardLayout.ApplyHeight(_search, searchWidth);
-            FilterCardLayout.ApplyHeight(_filters, _filters.Width);
-            FilterCardLayout.ApplyHeight(_actions, _actions.Width);
-            var searchHeight = FilterCardLayout.Height(_search, searchWidth);
-            var filtersHeight = FilterCardLayout.Height(_filters, _filters.Width);
-            var actionsHeight = FilterCardLayout.Height(_actions, _actions.Width);
-            var contentHeight = wrapped
+            FilterCardLayout.ApplyFlowHeight(_filters);
+            FilterCardLayout.ApplyFlowHeight(_actions);
+
+            var searchHeight = _search.Visible ? _search.Height : 0;
+            var filtersHeight = FilterCardLayout.FlowHeight(_filters);
+            var actionsHeight = FilterCardLayout.FlowHeight(_actions);
+            var contentDevice = wrapped
                 ? Math.Max(searchHeight, filtersHeight) + actionsHeight
                 : Math.Max(Math.Max(searchHeight, filtersHeight), actionsHeight);
-            if (Math.Abs(_filterRow.Height - contentHeight) > 0.5f)
-                _filterRow.Height = contentHeight;
+            var paddingLogical = FilterCardLayout.ToLogical(_filterCard.Padding.Top, dpi);
+            var measured = FilterCardLayout.Measure(
+                FilterCardLayout.ToLogical(contentDevice, dpi), paddingLogical, dpi);
+            if (Math.Abs(_filterRow.Height - measured.ContentHeight) > 0.5f)
+                _filterRow.Height = measured.ContentHeight;
             _filterRow.PerformLayout();
-            var cardHeight = contentHeight + _filterCard.Padding.Vertical;
             _root.RowStyles[0].SizeType = SizeType.Absolute;
-            if (Math.Abs(_root.RowStyles[0].Height - cardHeight) > 0.5f)
-                _root.RowStyles[0].Height = cardHeight;
-            if (Math.Abs(_filterCard.Height - cardHeight) > 0.5f)
-                _filterCard.Height = cardHeight;
+            if (Math.Abs(_root.RowStyles[0].Height - measured.CardHeight) > 0.5f)
+                _root.RowStyles[0].Height = measured.CardHeight;
+            if (Math.Abs(_filterCard.Height - measured.CardHeight) > 0.5f)
+                _filterCard.Height = measured.CardHeight;
             // FlowLayoutPanel positions children from its current client size; headless hosts do
             // not always raise that pass after a cell width change.
             _filters.PerformLayout();

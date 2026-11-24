@@ -78,7 +78,9 @@ S14. DESIGN CONFORMANCE NUMBERS. Every visual harness must call `Application.Set
 - nav text left offset >= 24; active nav pill inset >= 8 from both sidebar edges;
 - a border pixel exists at x = width - 10 on the bottom row of the top bar;
 - top-bar cluster vertical centre is within 2 px of the page title centre;
-- a one-row filter card is <= 72 tall and contains no heading label;
+- a one-row filter card has no fixed cap and contains no heading label; its height is at least the
+  tallest visible child plus two vertical padding values of at least 12 logical px each, and the
+  children are vertically centred;
 - summary tiles share one Top and are <= 96 tall when the width is >= 720;
 - stage-card columns equal `max(1, min(4, floor((availableWidth + gap) / (320 + gap))))`;
 - pills are 22 tall with no border and use the P1.6 tinted pair;

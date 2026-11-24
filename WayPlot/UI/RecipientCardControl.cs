@@ -21,6 +21,8 @@ public sealed class RecipientCardControl : RoundedPanel
     private readonly Label _counts = NewLabel(Theme.Small, Theme.TextMuted);
     private readonly StatusPill _warning = new();
     private bool _selected;
+    private bool _hovered;
+    private bool _focused;
 
     public RecipientCardControl()
     {
@@ -32,6 +34,8 @@ public sealed class RecipientCardControl : RoundedPanel
         Padding = new Padding(LogicalToDeviceUnits(Theme.SpaceMd));
         BackColor = Theme.Surface;
         BorderColor = Theme.Border;
+        MouseEnter += (_, _) => { _hovered = true; ApplySurface(); };
+        MouseLeave += (_, _) => { _hovered = false; ApplySurface(); };
         Radius = LogicalToDeviceUnits(Theme.CardRadius);
         MinimumSize = new Size(LogicalToDeviceUnits(280), 0);
 
@@ -45,7 +49,7 @@ public sealed class RecipientCardControl : RoundedPanel
             Dock = DockStyle.Fill,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            BackColor = Theme.Surface,
+            BackColor = Color.Transparent,
             ColumnCount = 2,
             RowCount = 8,
             Margin = Padding.Empty
@@ -141,7 +145,7 @@ public sealed class RecipientCardControl : RoundedPanel
 
     private int _warningCount;
 
-    /// <summary>Selected cards use a navy two-pixel outline and a PrimaryTint fill.</summary>
+    /// <summary>Selected cards keep the white surface and gain a two-pixel Primary outline.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Visible)]
     public bool Selected
     {
@@ -150,8 +154,7 @@ public sealed class RecipientCardControl : RoundedPanel
         {
             if (_selected == value) return;
             _selected = value;
-            BackColor = value ? Theme.PrimaryTint : Theme.Surface;
-            BorderColor = value ? Theme.Navy : Theme.Border;
+            ApplySurface();
             Invalidate();
         }
     }
@@ -176,23 +179,52 @@ public sealed class RecipientCardControl : RoundedPanel
         }
     }
 
+    protected override void OnEnter(EventArgs e)
+    {
+        base.OnEnter(e);
+        _focused = true;
+        ApplySurface();
+        Invalidate();
+    }
+
+    protected override void OnLeave(EventArgs e)
+    {
+        base.OnLeave(e);
+        _focused = false;
+        ApplySurface();
+        Invalidate();
+    }
+
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
-        if (!_selected || Width <= 2 || Height <= 2) return;
+        if ((!_selected && !_focused) || Width <= 2 || Height <= 2) return;
         using var path = Theme.RoundedPath(
             new Rectangle(1, 1, Width - 3, Height - 3), Math.Max(1, Radius - 1));
-        using var pen = new Pen(Theme.Navy, LogicalToDeviceUnits(2));
+        using var pen = new Pen(Theme.Primary, LogicalToDeviceUnits(2));
         e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
         e.Graphics.DrawPath(pen, path);
+    }
+
+    /// <summary>
+    /// Hover tints the whole card; every child is transparent or uses the exact card fill, so no
+    /// inner rectangle can keep a different colour. Selection/focus is shown only by the outline.
+    /// </summary>
+    private void ApplySurface()
+    {
+        var fill = _selected || !_hovered ? Theme.Surface : Theme.PrimaryTint;
+        if (BackColor != fill) BackColor = fill;
+        BorderColor = _selected || _focused ? Theme.Primary : Theme.Border;
     }
 
     private static Label NewLabel(Font font, Color color) => new()
     {
         AutoSize = true,
+        BackColor = Color.Transparent,
         Font = font,
         ForeColor = color,
         Margin = new Padding(0, 0, 0, 4),
+        TextAlign = ContentAlignment.MiddleLeft,
         UseMnemonic = false
     };
 
