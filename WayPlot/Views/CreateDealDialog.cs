@@ -7,24 +7,76 @@ using WayPlot.UI;
 
 namespace WayPlot.Views;
 
-public partial class CreateDealDialog : Form
+public partial class CreateDealDialog : DialogBase
 {
     private IReadOnlyList<DealCandidateItem> _candidates = [];
+    private readonly FieldRow _leadRow;
+    private readonly FieldRow _priceRow;
+    private readonly FieldRow _installmentRow;
+    private readonly FieldRow _dueDayRow;
 
     public CreateDealDialog()
     {
-        InitializeComponent();
-        ApplyTheme();
+        Heading = "Request Closed";
+        Text = "Request Closed";
 
-        nudPrice.Maximum = 9999999999999999.99m;
-        nudDiscount.Maximum = 9999999999999999.99m;
-        nudReservationFee.Maximum = 9999999999999999.99m;
-        nudDownPayment.Maximum = 9999999999999999.99m;
+        cboLead = new ComboBox
+        {
+            Dock = DockStyle.Fill,
+            DropDownStyle = ComboBoxStyle.DropDownList
+        };
+        cboPaymentPlan = new ComboBox
+        {
+            Dock = DockStyle.Fill,
+            DropDownStyle = ComboBoxStyle.DropDownList
+        };
+        nudPrice = NewMoneyInput();
+        nudDiscount = NewMoneyInput();
+        nudReservationFee = NewMoneyInput();
+        nudDownPayment = NewMoneyInput();
+        nudInstallmentCount = new NumericUpDown
+        {
+            Dock = DockStyle.Fill,
+            Minimum = 1M,
+            Maximum = 120M,
+            Value = 12M
+        };
+        nudDueDay = new NumericUpDown
+        {
+            Dock = DockStyle.Fill,
+            Minimum = 1M,
+            Maximum = 31M,
+            Value = 1M
+        };
+
+        _leadRow = new FieldRow(cboLead) { LabelText = "Eligible lead", Required = true };
+        _priceRow = new FieldRow(nudPrice) { LabelText = "Final deal price", Required = true };
+        _installmentRow = new FieldRow(nudInstallmentCount) { LabelText = "Number of installments", Required = true };
+        _dueDayRow = new FieldRow(nudDueDay) { LabelText = "Monthly due day", Required = true };
+
+        var section = new FormSection("Deal details");
+        section.AddRows([
+            _leadRow,
+            new FieldRow(nudDiscount) { LabelText = "Discount" },
+            new FieldRow(nudReservationFee) { LabelText = "Reservation fee" },
+            new FieldRow(nudDownPayment) { LabelText = "Down payment amount" },
+            new FieldRow(cboPaymentPlan) { LabelText = "Payment plan", Required = true },
+            _installmentRow,
+            _dueDayRow
+        ]);
+        AddSection(section);
+
+        btnCancel = AddFooterButton("Cancel", false, DialogResult.Cancel);
+        btnSave = AddFooterButton("Request Closed", true, DialogResult.None);
+        AcceptButton = btnSave;
+        CancelButton = btnCancel;
+
         cboLead.SelectedIndexChanged += (_, _) => SelectCandidate();
         cboPaymentPlan.SelectedIndexChanged += (_, _) => UpdatePlanFields();
         cboPaymentPlan.Items.AddRange(["Full payment", "Installment plan"]);
         cboPaymentPlan.SelectedIndex = 0;
         btnSave.Click += (_, _) => AsyncUiEvent.Run(this, SaveAsync, "Could not save the deal. Try again.");
+        FitToContent();
     }
 
     [Browsable(false)]
@@ -36,9 +88,9 @@ public partial class CreateDealDialog : Form
             _candidates = value;
             cboLead.Items.Clear();
             foreach (var candidate in _candidates)
-                cboLead.Items.Add($"{candidate.ContactName} — {candidate.ParcelLabel}");
+                cboLead.Items.Add($"{candidate.ContactName} Ã¢â‚¬â€ {candidate.ParcelLabel}");
             cboLead.SelectedIndex = _candidates.Count == 0 ? -1 : 0;
-            lblLead.Text = _candidates.Count == 0
+            _leadRow.LabelText = _candidates.Count == 0
                 ? "Eligible lead"
                 : $"{_candidates[0].ClosingStageName} lead";
         }
@@ -52,40 +104,13 @@ public partial class CreateDealDialog : Form
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public ServiceResult<DealListItem>? Result { get; private set; }
 
-    private void ApplyTheme()
+    private static NumericUpDown NewMoneyInput() => new()
     {
-        BackColor = Theme.Page;
-        Font = Theme.Body;
-        lblTitle.Font = Theme.Heading;
-        lblTitle.ForeColor = Theme.Navy;
-        lblLead.Font = Theme.Small;
-        lblLead.ForeColor = Theme.Muted;
-        lblPrice.Font = Theme.Small;
-        lblPrice.ForeColor = Theme.Muted;
-        lblDiscount.Font = Theme.Small;
-        lblDiscount.ForeColor = Theme.Muted;
-        lblReservation.Font = Theme.Small;
-        lblReservation.ForeColor = Theme.Muted;
-        lblDownPayment.Font = Theme.Small;
-        lblDownPayment.ForeColor = Theme.Muted;
-        lblPaymentPlan.Font = Theme.Small;
-        lblPaymentPlan.ForeColor = Theme.Muted;
-        lblInstallmentCount.Font = Theme.Small;
-        lblInstallmentCount.ForeColor = Theme.Muted;
-        lblDueDay.Font = Theme.Small;
-        lblDueDay.ForeColor = Theme.Muted;
-        lblError.ForeColor = Theme.ErrorText;
-        cboLead.Font = Theme.Body;
-        cboPaymentPlan.Font = Theme.Body;
-        nudPrice.Font = Theme.Body;
-        nudDiscount.Font = Theme.Body;
-        nudReservationFee.Font = Theme.Body;
-        nudDownPayment.Font = Theme.Body;
-        nudInstallmentCount.Font = Theme.Body;
-        nudDueDay.Font = Theme.Body;
-        ButtonStyle.Apply(btnSave, primary: true);
-        ButtonStyle.Apply(btnCancel, primary: false);
-    }
+        Dock = DockStyle.Fill,
+        DecimalPlaces = 2,
+        Maximum = 9999999999999999.99m,
+        ThousandsSeparator = true
+    };
 
     private void SelectCandidate()
     {
@@ -102,8 +127,8 @@ public partial class CreateDealDialog : Form
     private void UpdatePlanFields()
     {
         var installment = cboPaymentPlan.SelectedIndex == 1;
-        lblInstallmentCount.Visible = nudInstallmentCount.Visible = installment;
-        lblDueDay.Visible = nudDueDay.Visible = installment;
+        _installmentRow.Visible = nudInstallmentCount.Visible = installment;
+        _dueDayRow.Visible = nudDueDay.Visible = installment;
     }
 
     private async Task SaveAsync()
@@ -111,7 +136,8 @@ public partial class CreateDealDialog : Form
         if (SaveHandler is null || cboLead.SelectedIndex < 0 || cboLead.SelectedIndex >= _candidates.Count)
             return;
 
-        lblError.Visible = false;
+        _leadRow.ClearError();
+        _priceRow.ClearError();
         btnSave.Enabled = false;
         try
         {
@@ -128,8 +154,7 @@ public partial class CreateDealDialog : Form
             if (IsDisposed) return;
             if (!result.Ok)
             {
-                lblError.Text = result.Message;
-                lblError.Visible = true;
+                _leadRow.SetError(result.Message);
                 return;
             }
 

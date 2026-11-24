@@ -5,33 +5,55 @@ using WayPlot.UI;
 
 namespace WayPlot.Views;
 
-public partial class OwnerDialog : Form
+public partial class OwnerDialog : DialogBase
 {
     private readonly OwnerDto? _editingOwner;
+    private readonly FieldRow _nameRow;
 
     public OwnerDialog(OwnerDto? owner = null)
     {
-        InitializeComponent();
         _editingOwner = owner;
+        Heading = owner is null ? "New owner" : "Edit owner";
+        Text = owner is null ? "Owner" : "Edit owner";
+
+        txtName = new TextBox { Dock = DockStyle.Fill };
+        txtPhone = new TextBox { Dock = DockStyle.Fill };
+        txtEmail = new TextBox { Dock = DockStyle.Fill };
+        chkListingAgreement = new CheckBox
+        {
+            AutoSize = true,
+            Text = "Listing agreement on file",
+            UseMnemonic = false
+        };
+
+        _nameRow = new FieldRow(txtName) { LabelText = "Name", Required = true };
+        var section = new FormSection("Owner details");
+        section.AddRows([
+            _nameRow,
+            new FieldRow(txtPhone) { LabelText = "Phone" },
+            new FieldRow(txtEmail) { LabelText = "Email" },
+            new FieldRow(chkListingAgreement)
+        ]);
+        AddSection(section);
+
+        var cancel = AddFooterButton("Cancel", false, DialogResult.None);
+        // DialogResult.None: SaveOwnerAsync sets OK itself only after the service answers.
+        btnSave = AddFooterButton(owner is null ? "Save owner" : "Save changes", true, DialogResult.None);
+        AcceptButton = btnSave;
+        CancelButton = cancel;
+        cancel.Click += (_, _) => Close();
+
         if (owner is not null)
         {
-            Text = "Edit owner";
-            lblTitle.Text = "Edit owner";
-            btnSave.Text = "Save changes";
             txtName.Text = owner.Name;
             txtPhone.Text = owner.Phone;
             txtEmail.Text = owner.Email ?? string.Empty;
             chkListingAgreement.Checked = owner.ListingAgreementOnFile;
         }
-        BackColor = Theme.Page;
-        Font = Theme.Body;
-        lblTitle.Font = Theme.Heading;
-        lblTitle.ForeColor = Theme.Navy;
-        lblError.ForeColor = Color.Firebrick;
-        ButtonStyle.Apply(btnSave, primary: true);
-        ButtonStyle.Apply(btnCancel, primary: false);
+
         btnSave.Click += (_, _) => AsyncUiEvent.Run(this, SaveOwnerAsync, "Could not save the owner. Try again.");
-        btnCancel.Click += (_, _) => Close();
+        cancel.Click += (_, _) => Close();
+        FitToContent();
     }
 
     [Browsable(false)]
@@ -51,7 +73,7 @@ public partial class OwnerDialog : Form
         var name = txtName.Text.Trim();
         if (name.Length == 0)
         {
-            lblError.Text = "Enter the owner's name.";
+            _nameRow.SetError("Enter the owner's name.");
             return;
         }
 
@@ -66,7 +88,7 @@ public partial class OwnerDialog : Form
                 chkListingAgreement.Checked));
             if (!result.Ok)
             {
-                lblError.Text = result.Message;
+                _nameRow.SetError(result.Message);
                 return;
             }
 

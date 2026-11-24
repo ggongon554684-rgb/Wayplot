@@ -7,7 +7,7 @@ using WayPlot.UI;
 
 namespace WayPlot.Views;
 
-public partial class DocumentsDialog : Form
+public partial class DocumentsDialog : DialogBase
 {
     private readonly ToolTip _toolTip = new();
     private IReadOnlyList<DocumentListItem> _documents = [];
@@ -20,8 +20,62 @@ public partial class DocumentsDialog : Form
 
     public DocumentsDialog()
     {
-        InitializeComponent();
-        ApplyTheme();
+        components = new Container();
+        Heading = "Documents";
+        Text = "Documents";
+
+        cboType = new ComboBox
+        {
+            Dock = DockStyle.Fill,
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            FormattingEnabled = true,
+            Font = Theme.Body
+        };
+        listDocuments = new ListView
+        {
+            Dock = DockStyle.Fill,
+            FullRowSelect = true,
+            HideSelection = false,
+            MultiSelect = false,
+            UseCompatibleStateImageBehavior = false,
+            View = View.Details,
+            Font = Theme.Body,
+            BackColor = Theme.Surface,
+            ForeColor = Theme.Text
+        };
+        colType = new ColumnHeader { Text = "Type" };
+        colFileName = new ColumnHeader { Text = "File name" };
+        colSize = new ColumnHeader { Text = "Size" };
+        colUploader = new ColumnHeader { Text = "Uploaded by" };
+        colUploaded = new ColumnHeader { Text = "Uploaded" };
+        listDocuments.Columns.AddRange([colType, colFileName, colSize, colUploader, colUploaded]);
+
+        lblStatus = new Label
+        {
+            AutoSize = true,
+            Text = "Loading documents...",
+            UseMnemonic = false,
+            ForeColor = Theme.Muted
+        };
+
+        var section = new FormSection("Attached documents");
+        section.AddRow(new FieldRow(cboType) { LabelText = "Document type" });
+        var listRow = new FieldRow(listDocuments)
+        {
+            LabelText = "Documents",
+            AutoSize = false,
+            MinimumSize = new Size(0, LogicalToDeviceUnits(260))
+        };
+        section.AddRow(listRow);
+        section.RowStyles[section.RowCount - 1] = new RowStyle(SizeType.Percent, 100F);
+        section.AddRow(new FieldRow(lblStatus));
+        AddSection(section);
+
+        btnAdd = AddFooterButton("Add...", true, DialogResult.None);
+        btnOpen = AddFooterButton("Open", false, DialogResult.None);
+        btnSaveAs = AddFooterButton("Save as...", false, DialogResult.None);
+        btnRemove = AddFooterButton("Remove", false, DialogResult.None);
+        btnClose = AddFooterButton("Close", false, DialogResult.None);
 
         cboType.SelectedIndexChanged += (_, _) => UpdateActions();
         cboType.Format += (_, args) =>
@@ -36,6 +90,8 @@ public partial class DocumentsDialog : Form
         btnSaveAs.Click += (_, _) => AsyncUiEvent.Run(this, SaveAsAsync, "Could not save document. Try again.");
         btnRemove.Click += (_, _) => AsyncUiEvent.Run(this, RemoveAsync, "Could not remove document. Try again.");
         btnClose.Click += (_, _) => Close();
+        UpdateActions();
+        FitToContent();
     }
 
     [Browsable(false)]
@@ -109,22 +165,6 @@ public partial class DocumentsDialog : Form
         }
     }
 
-    private void ApplyTheme()
-    {
-        BackColor = Theme.Page;
-        lblTitle.Font = Theme.Heading;
-        lblTitle.ForeColor = Theme.Navy;
-        lblStatus.ForeColor = Theme.Muted;
-        listDocuments.BackColor = Theme.Surface;
-        listDocuments.ForeColor = Theme.Text;
-        ButtonStyle.Apply(btnAdd, primary: true);
-        ButtonStyle.Apply(btnOpen, primary: false);
-        ButtonStyle.Apply(btnSaveAs, primary: false);
-        ButtonStyle.Apply(btnRemove, primary: false);
-        ButtonStyle.Apply(btnClose, primary: false);
-        UpdateActions();
-    }
-
     private void RenderDocuments()
     {
         listDocuments.BeginUpdate();
@@ -156,7 +196,7 @@ public partial class DocumentsDialog : Form
         cboType.Items.AddRange(types.Cast<object>().ToArray());
         cboType.SelectedIndex = types.Length == 0 ? -1 : 0;
         cboType.EndUpdate();
-        lblTitle.Text = _target == DocumentTargetKind.Deal ? "Deal documents" : "Parcel documents";
+        Heading = _target == DocumentTargetKind.Deal ? "Deal documents" : "Parcel documents";
         UpdateActions();
     }
 

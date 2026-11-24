@@ -120,7 +120,7 @@ Confirmed folders: `WayPlot/Presenters`, `WayPlot/UI`, `WayPlot/Views`, plus gen
 - `WayPlot/Views/TeamAdminView.cs` / `.Designer.cs`
 - `WayPlot/Views/TerminateDealDialog.cs` / `.Designer.cs`
 
-Existing shared UI pieces: `Theme.cs`, `StatusChip.cs`, `RoundedPanel.cs`, `StatTile.cs`, `PillTabBar.cs`, `ButtonStyle` in `FormHelpers.cs`. There is **no** `StateOverlay`, `DialogBase`, `StyledButton`, or `Card` control yet (search returned no matches).
+Existing shared UI pieces: `Theme.cs`, `RoundedPanel.cs`, `ButtonStyle` in `FormHelpers.cs`, plus the bento controls `StateOverlay`, `DialogBase`, `StyledButton`, `Card`, `FormSection`, `FieldRow`, `SummaryTile`, `DetailSection` and `BentoGrid` under `WayPlot/UI`. As of M8 every concrete dialog derives from `DialogBase`; the `.Designer.cs` files hold fields only and each constructor builds `FieldRow`s inside `FormSection`s with themed footer buttons.
 
 ---
 
@@ -240,7 +240,15 @@ Phase 2 removed the Tier B/C placeholders: the disabled `intelligence` tab and t
 
 Dialogs created with `new XxxDialog(...)`: AddLeadDialog, ChangePriceDialog, ConfirmClosedDialog, ContactDialog, DocumentsDialog, LeadFileDialog, MoveStageDialog, OwnerDialog, ParcelDialog, PhotoViewerDialog, PipelineStagesDialog, ReassignDialog, SwitchLotDialog, TerminateDealDialog. Others are resolved through DI/factories (`ContactImportDialog`, `CommissionRulesDialog`, `CompanyProfileDialog`, `CreateDealDialog`, `LandownerPayoutsDialog`, `LogInteractionDialog`, `RecordLandownerPayoutDialog`, `RecordPaymentDialog`, `ReturnPaymentDialog`, `AttachLeadDialog`).
 
-No `DialogBase` pattern exists; dialog sizing/clipping at >100% DPI remains a Phase 3F concern. Highest-risk absolute layouts: `LoginForm`, `ContactImportDialog`, `LogInteractionDialog`, `AttachLeadDialog`.
+### M8 result (all dialogs found were converted)
+
+The `ShowDialog` / `DialogResult` / `: Form` search found these Form-derived classes: `LoginForm`, `MainShell`, `AddLeadDialog`, `AttachLeadDialog`, `ChangePriceDialog`, `CommissionRulesDialog`, `CompanyProfileDialog`, `ConfirmClosedDialog`, `ContactDialog`, `ContactImportDialog`, `CreateDealDialog`, `DocumentsDialog`, `LandownerPayoutsDialog`, `LeadFileDialog`, `LogInteractionDialog`, `OwnerDialog`, `ParcelDialog`, `MoveStageDialog`, `PhotoViewerDialog`, `PipelineStagesDialog`, `RecordLandownerPayoutDialog`, `ReassignDialog`, `RecordPaymentDialog`, `ReturnPaymentDialog`, `SwitchLotDialog`, `TerminateDealDialog`, plus the shared `ConfirmationDialog` and `ReasonDialog` (already on `DialogBase`).
+
+- Converted in M8: **LoginForm and all 24 concrete `Views/*Dialog` classes** listed above. `MainShell` is the application shell and stays a `Form`; `ConfirmationDialog` and `ReasonDialog` were already on `DialogBase`.
+- Each converted dialog now derives from `DialogBase`, uses `FormSection` + `FieldRow` (required `*` mark, inline `SetError` in `Theme.Negative`), themed Primary/Secondary buttons in `DialogBase.FooterPanel`, `AutoScroll` content, and `FitToContent()` with a 90%-of-working-area cap. No absolute `Location`/`Size` remains on layout-relevant controls.
+- LoginForm keeps its behavior and uses the same tokens: a navy brand panel (`Theme.Navy` + `Theme.OnDark`) beside a white card of `FieldRow`s.
+- S17 structural smoke tests in `WayPlot.Tests/StructuralSmokeTests.cs` cover all seven `AppModules` screens and every concrete dialog (construction, attached root, Dpi 96x96, no collapsed 150x150 leaf, no child outside bounds after 1100x700 layout).
+- `WayPlot/Presenters/StaffRolePolicy.cs` is the single staff-role string policy; presenters delegate to it and views contain no `Roles.` comparison except the accepted legacy `PipelineView.cs`.
 
 ---
 

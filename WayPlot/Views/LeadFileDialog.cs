@@ -6,7 +6,7 @@ using WayPlot.UI;
 
 namespace WayPlot.Views;
 
-public partial class LeadFileDialog : Form
+public partial class LeadFileDialog : DialogBase
 {
     private LeadFileDto _file;
     private readonly ToolTip _actionToolTip = new();
@@ -14,13 +14,87 @@ public partial class LeadFileDialog : Form
     public LeadFileDialog(LeadFileDto file)
     {
         _file = file;
-        InitializeComponent();
-        ApplyTheme();
+        Heading = "Lead file";
+        Text = "Lead file";
+
+        lblContactName = new Label { AutoSize = true, Text = "Contact", UseMnemonic = false };
+        lblContactInfo = new Label { AutoSize = true, Text = "Phone Ã‚Â· Email", UseMnemonic = false };
+        lblParcel = new Label { AutoSize = true, Text = "Parcel", UseMnemonic = false };
+        lblStage = new Label { AutoSize = true, Text = "Stage", UseMnemonic = false };
+        lblOffer = new Label { AutoSize = true, Text = "Offer", UseMnemonic = false };
+        lblHistory = new Label { AutoSize = true, Text = "Stage history (oldest first)", UseMnemonic = false };
+        lblInteractions = new Label { AutoSize = true, Text = "Interactions (newest first)", UseMnemonic = false };
+        lblMove = new Label { AutoSize = true, Text = "Stage", UseMnemonic = false };
+        lblStatus = new Label { AutoSize = true, Text = string.Empty, UseMnemonic = false };
+
+        colHistoryStage = new ColumnHeader { Text = "Stage", Width = 200 };
+        colHistoryDate = new ColumnHeader { Text = "Changed", Width = 180 };
+        colHistoryNote = new ColumnHeader { Text = "Note", Width = 390 };
+        listHistory = NewList([colHistoryStage, colHistoryDate, colHistoryNote]);
+
+        colInteractionType = new ColumnHeader { Text = "Type", Width = 130 };
+        colInteractionChannel = new ColumnHeader { Text = "Channel", Width = 140 };
+        colInteractionDate = new ColumnHeader { Text = "Occurred", Width = 180 };
+        colInteractionNote = new ColumnHeader { Text = "Note", Width = 360 };
+        listInteractions = NewList([
+            colInteractionType, colInteractionChannel, colInteractionDate, colInteractionNote
+        ]);
+
+
+        btnLogInteraction = new StyledButton { Text = "Log interaction", Primary = false };
+        var interactionHeader = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            ColumnCount = 2,
+            RowCount = 1
+        };
+        interactionHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        interactionHeader.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        interactionHeader.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        interactionHeader.Controls.Add(lblInteractions, 0, 0);
+        interactionHeader.Controls.Add(btnLogInteraction, 1, 0);
+
+        btnMoveStage = new StyledButton { Text = "Move stage...", Primary = true };
+        var moveLayout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            ColumnCount = 2,
+            RowCount = 1
+        };
+        moveLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        moveLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        moveLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        moveLayout.Controls.Add(lblMove, 0, 0);
+        moveLayout.Controls.Add(btnMoveStage, 1, 0);
+
+        var section = new FormSection("Lead file");
+        section.AddRows([
+            new FieldRow(lblContactName) { LabelText = "Contact name" },
+            new FieldRow(lblContactInfo) { LabelText = "Contact details" },
+            new FieldRow(lblParcel) { LabelText = "Parcel" },
+            new FieldRow(lblStage) { LabelText = "Pipeline stage" },
+            new FieldRow(lblOffer) { LabelText = "Offer" },
+            new FieldRow(lblHistory),
+            new FieldRow(interactionHeader)
+        ]);
+        AddFillingListRow(section, listHistory, "Stage history");
+        AddFillingListRow(section, listInteractions, "Interactions");
+        section.AddRow(new FieldRow(moveLayout));
+        section.AddRow(new FieldRow(lblStatus));
+        AddSection(section);
+
+        btnClose = AddFooterButton("Close", false, DialogResult.Cancel);
+        AcceptButton = btnMoveStage;
+        CancelButton = btnClose;
 
         btnMoveStage.Click += (_, _) => AsyncUiEvent.Run(this, MoveStageAsync, "Could not move the lead. Try again.");
         btnLogInteraction.Click += (_, _) => AsyncUiEvent.Run(this, LogInteractionAsync, "Could not log the interaction. Try again.");
         btnClose.Click += (_, _) => Close();
+        ApplyTheme();
         ShowFile(_file);
+        FitToContent();
     }
 
     [Browsable(false)]
@@ -59,10 +133,36 @@ public partial class LeadFileDialog : Form
         UpdateActionAvailability();
     }
 
+    private ListView NewList(IEnumerable<ColumnHeader> columns)
+    {
+        var list = new ListView
+        {
+            Dock = DockStyle.Fill,
+            BorderStyle = BorderStyle.FixedSingle,
+            FullRowSelect = true,
+            HideSelection = false,
+            MultiSelect = false,
+            UseCompatibleStateImageBehavior = false,
+            View = View.Details
+        };
+        list.Columns.AddRange(columns.ToArray());
+        return list;
+    }
+
+    private void AddFillingListRow(FormSection section, ListView list, string label)
+    {
+        var row = new FieldRow(list)
+        {
+            LabelText = label,
+            AutoSize = false,
+            MinimumSize = new Size(0, LogicalToDeviceUnits(180))
+        };
+        section.AddRow(row);
+        section.RowStyles[section.RowCount - 1] = new RowStyle(SizeType.Percent, 100F);
+    }
+
     private void ApplyTheme()
     {
-        BackColor = Theme.Page;
-        Font = Theme.Body;
         lblContactName.Font = Theme.Heading;
         lblContactName.ForeColor = Theme.Navy;
         lblContactInfo.ForeColor = Theme.Muted;
@@ -132,7 +232,7 @@ public partial class LeadFileDialog : Form
         using var dialog = new LogInteractionDialog
         {
             InitialLeadId = _file.Id,
-            InitialLeadText = $"{_file.ContactName} — {_file.ParcelLabel}",
+            InitialLeadText = $"{_file.ContactName} Ã¢â‚¬â€ {_file.ParcelLabel}",
             LeadLocked = true,
             LeadSearchHandler = LeadSearchHandler,
             SaveHandler = InteractionSaveHandler
@@ -157,19 +257,19 @@ public partial class LeadFileDialog : Form
     {
         if (IsDisposed) return;
         lblContactName.Text = file.ContactName;
-        lblContactInfo.Text = $"Phone: {Dash(file.ContactPhone)} · Email: {Dash(file.ContactEmail)}";
+        lblContactInfo.Text = $"Phone: {Dash(file.ContactPhone)} Ã‚Â· Email: {Dash(file.ContactEmail)}";
         lblParcel.Text = "Parcel: " + file.ParcelLabel;
         lblStage.Text = "Stage: " + file.StageName;
         lblOffer.Text = file.OfferAmount is { } offer
-            ? "Offer: ₱" + offer.ToString("N0", CultureInfo.CurrentCulture)
-            : "Offer: —";
+            ? "Offer: Ã¢â€šÂ±" + offer.ToString("N0", CultureInfo.CurrentCulture)
+            : "Offer: Ã¢â‚¬â€";
 
         listHistory.BeginUpdate();
         listHistory.Items.Clear();
         foreach (var row in file.History)
         {
             var from = row.FromStage is not null ? row.FromStageName : "Start";
-            var item = new ListViewItem($"{from} → {row.ToStageName}");
+            var item = new ListViewItem($"{from} Ã¢â€ â€™ {row.ToStageName}");
             item.SubItems.Add(row.ChangedAtUtc.ToLocalTime().ToString("g", CultureInfo.CurrentCulture));
             item.SubItems.Add(Dash(row.Note));
             listHistory.Items.Add(item);
@@ -209,5 +309,5 @@ public partial class LeadFileDialog : Form
         lblStatus.ForeColor = isError ? Theme.ErrorText : Theme.Muted;
     }
 
-    private static string Dash(string? text) => string.IsNullOrWhiteSpace(text) ? "—" : text;
+    private static string Dash(string? text) => string.IsNullOrWhiteSpace(text) ? "Ã¢â‚¬â€" : text;
 }

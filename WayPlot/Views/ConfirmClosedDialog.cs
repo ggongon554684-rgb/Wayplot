@@ -4,31 +4,40 @@ using WayPlot.UI;
 
 namespace WayPlot.Views;
 
-public partial class ConfirmClosedDialog : Form
+public partial class ConfirmClosedDialog : DialogBase
 {
     private static readonly ParcelStatus[] ClosingStatuses = [ParcelStatus.Sold, ParcelStatus.Leased];
 
     public ConfirmClosedDialog()
     {
-        InitializeComponent();
-        BackColor = Theme.Page;
-        Font = Theme.Body;
-        lblTitle.Font = Theme.Heading;
-        lblTitle.ForeColor = Theme.Navy;
-        lblStatus.Font = Theme.Small;
-        lblStatus.ForeColor = Theme.Muted;
-        cboStatus.Font = Theme.Body;
+        Heading = "Confirm Closed";
+        Text = "Confirm Closed";
+
+        cboStatus = new ComboBox
+        {
+            Dock = DockStyle.Fill,
+            DropDownStyle = ComboBoxStyle.DropDownList
+        };
         foreach (var status in ClosingStatuses)
             cboStatus.Items.Add(EnumText.Pretty(status));
         cboStatus.SelectedIndex = 0;
-        ButtonStyle.Apply(btnConfirm, primary: true);
-        ButtonStyle.Apply(btnCancel, primary: false);
+
+        var section = new FormSection("Parcel status");
+        section.AddRow(new FieldRow(cboStatus) { LabelText = "Set the parcel status to", Required = true });
+        AddSection(section);
+
+        btnCancel = AddFooterButton("Cancel", false, DialogResult.Cancel);
+        // The handler sets OK only when a status is chosen, so the button itself stays None.
+        btnConfirm = AddFooterButton("Confirm", true, DialogResult.None);
+        AcceptButton = btnConfirm;
+        CancelButton = btnCancel;
         btnConfirm.Click += (_, _) =>
         {
             if (cboStatus.SelectedIndex < 0) return;
             SelectedStatus = ClosingStatuses[cboStatus.SelectedIndex];
             DialogResult = DialogResult.OK;
         };
+        FitToContent();
     }
 
     [Browsable(false)]

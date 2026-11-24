@@ -1,20 +1,64 @@
 using System.ComponentModel;
-using WayPlot.domain.Common;
 using WayPlot.domain.Contracts;
 using WayPlot.UI;
 
 namespace WayPlot.Views;
 
-public partial class AddLeadDialog : Form
+/// <summary>
+/// Add-lead dialog on DialogBase. The agent filter is supplied by the caller from its presenter
+/// permission member, so the view contains no role-name literal (S7/M8).
+/// </summary>
+public partial class AddLeadDialog : DialogBase
 {
     public AddLeadDialog()
     {
-        InitializeComponent();
-        ApplyTheme();
+        Heading = "Add lead";
+        Text = "Add lead";
+
+        picker = new ParcelPickerControl
+        {
+            Dock = DockStyle.Fill,
+            MinimumSize = new Size(0, LogicalToDeviceUnits(220))
+        };
+        cboAgent = new ComboBox
+        {
+            Dock = DockStyle.Fill,
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            DisplayMember = "DisplayName",
+            Visible = false
+        };
+        txtNote = new TextBox
+        {
+            Dock = DockStyle.Fill,
+            Multiline = true,
+            ScrollBars = ScrollBars.Vertical,
+            MinimumSize = new Size(0, LogicalToDeviceUnits(72))
+        };
+
+        var parcelRow = new FieldRow(picker) { LabelText = "Available parcel", Required = true };
+        agentRow = new FieldRow(cboAgent) { LabelText = "Assign to agent", Visible = false };
+        var noteRow = new FieldRow(txtNote) { LabelText = "Note (optional)" };
+
+        var section = new FormSection("Lead details");
+        section.AddRows([parcelRow, agentRow, noteRow]);
+        AddSection(section);
+
+        btnCancel = AddFooterButton("Cancel", false, DialogResult.Cancel);
+        btnSave = AddFooterButton("Add lead", true, DialogResult.OK);
+        AcceptButton = btnSave;
+        CancelButton = btnCancel;
+
         picker.SelectedChanged += (_, _) => UpdateSave();
         cboAgent.SelectedIndexChanged += (_, _) => UpdateSave();
         btnSave.Click += (_, _) => DialogResult = DialogResult.OK;
+        FitToContent();
+        UpdateSave();
     }
+
+    /// <summary>Decides which listed staff may receive the lead; supplied by the caller's presenter.</summary>
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Func<StaffListItem, bool>? AgentFilter { get; set; }
 
     [Browsable(false)]
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -34,9 +78,7 @@ public partial class AddLeadDialog : Form
     {
         set
         {
-            lblAgent.Visible = value;
-            cboAgent.Visible = value;
-            layout.PerformLayout();
+            agentRow.Visible = value;
             UpdateSave();
         }
     }
@@ -46,26 +88,15 @@ public partial class AddLeadDialog : Form
     public void SetAgents(IEnumerable<StaffListItem> staff)
     {
         cboAgent.Items.Clear();
-        foreach (var member in staff.Where(item => item.Role == Roles.Agent && item.IsActive))
+        var filter = AgentFilter ?? (item => item.IsActive);
+        foreach (var member in staff.Where(filter))
             cboAgent.Items.Add(member);
         if (cboAgent.Items.Count > 0) cboAgent.SelectedIndex = 0;
     }
 
-    private void ApplyTheme()
-    {
-        BackColor = Theme.Page;
-        Font = Theme.Body;
-        lblAgent.ForeColor = lblNote.ForeColor = lblParcel.ForeColor = Theme.Muted;
-        txtNote.Font = Theme.Body;
-        cboAgent.Font = Theme.Body;
-        ButtonStyle.Apply(btnSave, true);
-        ButtonStyle.Apply(btnCancel, false);
-        UpdateSave();
-    }
-
     private void UpdateSave()
     {
-        var agentReady = !lblAgent.Visible || cboAgent.SelectedItem is StaffListItem;
+        var agentReady = !agentRow.Visible || cboAgent.SelectedItem is StaffListItem;
         btnSave.Enabled = picker.SelectedParcel is not null && agentReady;
     }
 }

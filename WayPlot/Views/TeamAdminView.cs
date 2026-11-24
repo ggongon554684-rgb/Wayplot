@@ -60,9 +60,7 @@ public partial class TeamAdminView : UserControl
 
     private void ApplyTheme()
     {
-        BackColor = Theme.Page;
-        lblTitle.Font = Theme.Heading;
-        lblTitle.ForeColor = Theme.Navy;
+        BackColor = Theme.Canvas;
         lblStatus.Font = Theme.Small;
         lblStatus.ForeColor = Theme.Muted;
         foreach (var label in new[] { lblRecordType, lblRecord, lblTarget, lblSource, lblDestination, lblBranch })
@@ -187,19 +185,15 @@ public partial class TeamAdminView : UserControl
             : selectedBranch is null ? "No existing branches are available."
             : member.BranchId == selectedBranch.Id ? "This staff member is already assigned to that branch."
             : null;
-        var activeAdmins = _data?.Staff.Count(item => item.IsActive && item.Role == Roles.TenantAdmin) ?? 0;
-        var deactivateReason = member is null ? "Select a staff member first."
-            : member.Id == _presenter?.CurrentStaffId ? "You cannot deactivate your own account."
-            : member.Role == Roles.TenantAdmin && activeAdmins <= 1
-                ? "The last active Tenant Admin cannot be deactivated."
-                : null;
+        var deactivate = _presenter?.CanDeactivate(member)
+            ?? RuleResult.Fail("The Team screen is not ready. Try again.");
+        // State-based unavailability stays visible and muted with a reason (S6/N2).
         ButtonStyle.ApplyAvailability(
         [
-            new(btnDeactivate, member?.IsActive == true, member?.IsActive == true && deactivateReason is null,
-                deactivateReason, false),
-            new(btnReactivate, member is not null && !member.IsActive,
-                member is not null && !member.IsActive,
-                member is null ? "Select a staff member first." : null, false),
+            new(btnDeactivate, true, deactivate.Ok, deactivate.Ok ? null : deactivate.Message, false),
+            new(btnReactivate, true, member is not null && !member.IsActive,
+                member is null ? "Select a staff member first."
+                : member.IsActive ? "This staff account is already active." : null, false),
             new(btnChangeBranch, hasBranching,
                 hasBranching && branchUnavailable is null,
                 branchUnavailable, false)

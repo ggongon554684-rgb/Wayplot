@@ -7,22 +7,56 @@ using WayPlot.UI;
 
 namespace WayPlot.Views;
 
-public partial class RecordPaymentDialog : Form
+public partial class RecordPaymentDialog : DialogBase
 {
     private static readonly PaymentMethod[] Methods = Enum.GetValues<PaymentMethod>();
+    private readonly FieldRow _errorRow;
     private DealListItem? _deal;
     private decimal? _prefillAmount;
 
     public RecordPaymentDialog()
     {
-        InitializeComponent();
-        ApplyTheme();
+        Heading = "Record payment";
+        Text = "Record payment";
 
-        nudAmount.Maximum = 9999999999999999.99m;
+        lblDeal = new Label { AutoSize = true, Font = Theme.BodyBold, ForeColor = Theme.TextPrimary };
+        lblBalance = new Label { AutoSize = true, Font = Theme.Small, ForeColor = Theme.TextMuted };
+        dtpPaidAt = new DateTimePicker { Dock = DockStyle.Fill, Format = DateTimePickerFormat.Short };
+        txtReceipt = new TextBox { Dock = DockStyle.Fill, MaxLength = 50 };
+        nudAmount = new NumericUpDown
+        {
+            Dock = DockStyle.Fill,
+            DecimalPlaces = 2,
+            Minimum = 0M,
+            Maximum = 9999999999999999.99m,
+            ThousandsSeparator = true
+        };
+        cboMethod = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
+        _errorRow = new FieldRow(new Label { AutoSize = true }) { LabelText = "Message" };
+
         foreach (var method in Methods)
             cboMethod.Items.Add(EnumText.Pretty(method));
         cboMethod.SelectedIndex = 0;
+
+        var section = new FormSection("Payment details");
+        section.AddRows([
+            new FieldRow(lblDeal) { LabelText = "Selected deal" },
+            new FieldRow(lblBalance),
+            new FieldRow(dtpPaidAt) { LabelText = "Payment date", Required = true },
+            new FieldRow(txtReceipt) { LabelText = "Receipt number" },
+            new FieldRow(nudAmount) { LabelText = "Amount (partial payments allowed)", Required = true },
+            new FieldRow(cboMethod) { LabelText = "Payment method", Required = true },
+            _errorRow
+        ]);
+        AddSection(section);
+
+        btnCancel = AddFooterButton("Cancel", false, DialogResult.Cancel);
+        // SaveAsync sets OK only after a successful save, so the button itself stays None.
+        btnSave = AddFooterButton("Record payment", true, DialogResult.None);
+        AcceptButton = btnSave;
+        CancelButton = btnCancel;
         btnSave.Click += (_, _) => AsyncUiEvent.Run(this, SaveAsync, "Could not save the payment. Try again.");
+        FitToContent();
     }
 
     [Browsable(false)]
@@ -34,8 +68,8 @@ public partial class RecordPaymentDialog : Form
             _deal = value;
             if (value is null) return;
 
-            lblDeal.Text = $"{value.ContactName} — {value.ParcelLabel}";
-            lblBalance.Text = $"Remaining balance: ₱{value.RemainingBalance.ToString("N2", CultureInfo.InvariantCulture)}";
+            lblDeal.Text = $"{value.ContactName} Ã¢â‚¬â€ {value.ParcelLabel}";
+            lblBalance.Text = $"Remaining balance: Ã¢â€šÂ±{value.RemainingBalance.ToString("N2", CultureInfo.InvariantCulture)}";
             nudAmount.Value = Math.Min(value.RemainingBalance, nudAmount.Maximum);
         }
     }
@@ -61,39 +95,12 @@ public partial class RecordPaymentDialog : Form
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public ServiceResult<PaymentListItem>? Result { get; private set; }
 
-    private void ApplyTheme()
-    {
-        BackColor = Theme.Page;
-        Font = Theme.Body;
-        lblTitle.Font = Theme.Heading;
-        lblTitle.ForeColor = Theme.Navy;
-        lblDeal.Font = Theme.BodyBold;
-        lblDeal.ForeColor = Theme.Text;
-        lblBalance.Font = Theme.Small;
-        lblBalance.ForeColor = Theme.Muted;
-        lblDate.Font = Theme.Small;
-        lblDate.ForeColor = Theme.Muted;
-        lblReceipt.Font = Theme.Small;
-        lblReceipt.ForeColor = Theme.Muted;
-        lblAmount.Font = Theme.Small;
-        lblAmount.ForeColor = Theme.Muted;
-        lblMethod.Font = Theme.Small;
-        lblMethod.ForeColor = Theme.Muted;
-        lblError.ForeColor = Theme.ErrorText;
-        nudAmount.Font = Theme.Body;
-        dtpPaidAt.Font = Theme.Body;
-        txtReceipt.Font = Theme.Body;
-        cboMethod.Font = Theme.Body;
-        ButtonStyle.Apply(btnSave, primary: true);
-        ButtonStyle.Apply(btnCancel, primary: false);
-    }
-
     private async Task SaveAsync()
     {
         if (_deal is null || SaveHandler is null || cboMethod.SelectedIndex < 0 || cboMethod.SelectedIndex >= Methods.Length)
             return;
 
-        lblError.Visible = false;
+        _errorRow.ClearError();
         btnSave.Enabled = false;
         try
         {
@@ -102,8 +109,7 @@ public partial class RecordPaymentDialog : Form
             if (IsDisposed) return;
             if (!result.Ok)
             {
-                lblError.Text = result.Message;
-                lblError.Visible = true;
+                _errorRow.SetError(result.Message);
                 return;
             }
 

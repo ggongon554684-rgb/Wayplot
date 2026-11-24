@@ -5,7 +5,7 @@ using WayPlot.UI;
 
 namespace WayPlot.Views;
 
-public partial class ParcelDialog : Form
+public partial class ParcelDialog : DialogBase
 {
     private readonly ParcelDto? _parcel;
     private readonly List<OwnerDto> _owners;
@@ -13,6 +13,10 @@ public partial class ParcelDialog : Form
     private readonly string? _geoJson;
     private readonly double? _latitude;
     private readonly double? _longitude;
+    private readonly FieldRow _labelRow;
+    private readonly FieldRow _areaRow;
+    private readonly FieldRow _ownerRow;
+    private readonly FieldRow _agentRow;
 
     public ParcelDialog(
         IReadOnlyList<OwnerDto> owners,
@@ -29,16 +33,84 @@ public partial class ParcelDialog : Form
         _geoJson = geoJson;
         _latitude = latitude;
         _longitude = longitude;
+        Heading = parcel is null ? "New parcel" : "Edit parcel details";
+        Text = "Parcel";
 
-        InitializeComponent();
-        ApplyTheme();
+        txtLabel = new TextBox { Dock = DockStyle.Fill, MaxLength = 60 };
+        txtDescription = new TextBox
+        {
+            Dock = DockStyle.Fill,
+            Multiline = true,
+            MinimumSize = new Size(0, LogicalToDeviceUnits(54))
+        };
+        numPrice = NewMoneyInput();
+        numReservationFee = NewMoneyInput();
+        numArea = new NumericUpDown
+        {
+            Dock = DockStyle.Fill,
+            DecimalPlaces = 2,
+            Increment = 1,
+            Maximum = decimal.MaxValue
+        };
+        txtZoning = new TextBox { Dock = DockStyle.Fill };
+        txtUtilities = new TextBox { Dock = DockStyle.Fill };
+        txtRoadAccess = new TextBox { Dock = DockStyle.Fill };
+        txtTaxDeclaration = new TextBox { Dock = DockStyle.Fill };
+        txtTitleNo = new TextBox { Dock = DockStyle.Fill };
+
+        cboOwner = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
+        btnNewOwner = new StyledButton { Text = "New owner", Primary = false };
+        var ownerInput = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            ColumnCount = 2,
+            RowCount = 1
+        };
+        ownerInput.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        ownerInput.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        ownerInput.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        ownerInput.Controls.Add(cboOwner, 0, 0);
+        ownerInput.Controls.Add(btnNewOwner, 1, 0);
+
+        cboAgent = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
+
+        _labelRow = new FieldRow(txtLabel) { LabelText = "Label", Required = true };
+        _areaRow = new FieldRow(numArea) { LabelText = "Area (sqm)", Required = true };
+        _ownerRow = new FieldRow(ownerInput) { LabelText = "Owner", Required = true };
+        _agentRow = new FieldRow(cboAgent) { LabelText = "Assigned agent" };
+
+        var section = new FormSection("Parcel details");
+        section.AddRows([
+            _labelRow,
+            new FieldRow(txtDescription) { LabelText = "Description" },
+            new FieldRow(numPrice) { LabelText = "Price" },
+            new FieldRow(numReservationFee) { LabelText = "Reservation fee" },
+            _areaRow,
+            new FieldRow(txtZoning) { LabelText = "Zoning" },
+            new FieldRow(txtUtilities) { LabelText = "Utilities" },
+            new FieldRow(txtRoadAccess) { LabelText = "Road access" },
+            new FieldRow(txtTaxDeclaration) { LabelText = "Tax declaration no." },
+            new FieldRow(txtTitleNo) { LabelText = "Title no." },
+            _ownerRow,
+            _agentRow
+        ]);
+        AddSection(section);
+
+        var cancel = AddFooterButton("Cancel", false, DialogResult.None);
+        btnSave = AddFooterButton("Save parcel", true, DialogResult.None);
+        AcceptButton = btnSave;
+        CancelButton = cancel;
+        cancel.Click += (_, _) => Close();
+
         ConfigureOwnerPicker();
         ConfigureAgentPicker(agents);
         PopulateFields(areaSqm);
 
         btnSave.Click += (_, _) => SaveParcel();
-        btnCancel.Click += (_, _) => Close();
+        cancel.Click += (_, _) => Close();
         btnNewOwner.Click += (_, _) => AsyncUiEvent.Run(this, CreateOwnerAsync, "Could not create the owner. Try again.");
+        FitToContent();
     }
 
     [Browsable(false)]
@@ -48,17 +120,13 @@ public partial class ParcelDialog : Form
     public CreateParcelRequest? CreateRequest { get; private set; }
     public UpdateParcelRequest? UpdateRequest { get; private set; }
 
-    private void ApplyTheme()
+    private static NumericUpDown NewMoneyInput() => new()
     {
-        BackColor = Theme.Page;
-        Font = Theme.Body;
-        lblTitle.Font = Theme.Heading;
-        lblTitle.ForeColor = Theme.Navy;
-        lblError.ForeColor = Color.Firebrick;
-        ButtonStyle.Apply(btnSave, primary: true);
-        ButtonStyle.Apply(btnCancel, primary: false);
-        ButtonStyle.Apply(btnNewOwner, primary: false);
-    }
+        Dock = DockStyle.Fill,
+        DecimalPlaces = 2,
+        Increment = 1000,
+        Maximum = decimal.MaxValue
+    };
 
     private void ConfigureOwnerPicker()
     {
@@ -72,8 +140,7 @@ public partial class ParcelDialog : Form
     private void ConfigureAgentPicker(IReadOnlyList<ParcelAgentOption>? agents)
     {
         var showAgentPicker = _parcel is null && agents is not null;
-        lblAgent.Visible = showAgentPicker;
-        cboAgent.Visible = showAgentPicker;
+        _agentRow.Visible = showAgentPicker;
         if (!showAgentPicker)
             return;
 
@@ -85,7 +152,6 @@ public partial class ParcelDialog : Form
 
     private void PopulateFields(decimal? areaSqm)
     {
-        lblTitle.Text = _parcel is null ? "New parcel" : "Edit parcel details";
         txtLabel.Text = _parcel?.Label ?? string.Empty;
         txtDescription.Text = _parcel?.Description ?? string.Empty;
         txtZoning.Text = _parcel?.Zoning ?? string.Empty;
@@ -102,28 +168,36 @@ public partial class ParcelDialog : Form
         numReservationFee.Enabled = _parcel is null;
     }
 
+    private void ClearErrors()
+    {
+        _labelRow.ClearError();
+        _areaRow.ClearError();
+        _ownerRow.ClearError();
+    }
+
     private void SaveParcel()
     {
+        ClearErrors();
         if (cboOwner.SelectedItem is not OwnerDto owner)
         {
-            lblError.Text = "Choose an owner or create a new owner.";
+            _ownerRow.SetError("Choose an owner or create a new owner.");
             return;
         }
 
         var label = txtLabel.Text.Trim();
         if (label.Length == 0)
         {
-            lblError.Text = "Enter a parcel label.";
+            _labelRow.SetError("Enter a parcel label.");
             return;
         }
         if (label.Length > 60)
         {
-            lblError.Text = "The label must be 60 characters or fewer.";
+            _labelRow.SetError("The label must be 60 characters or fewer.");
             return;
         }
         if (numArea.Value <= 0)
         {
-            lblError.Text = "The area must be more than zero square meters.";
+            _areaRow.SetError("The area must be more than zero square meters.");
             return;
         }
 
@@ -178,7 +252,7 @@ public partial class ParcelDialog : Form
             return;
         if (CreateOwnerHandler is null)
         {
-            lblError.Text = "Owner creation is unavailable.";
+            _ownerRow.SetError("Owner creation is unavailable.");
             return;
         }
 
@@ -190,7 +264,7 @@ public partial class ParcelDialog : Form
                 return;
             if (!result.Ok || result.Value is null)
             {
-                lblError.Text = result.Message;
+                _ownerRow.SetError(result.Message);
                 return;
             }
 
@@ -201,12 +275,12 @@ public partial class ParcelDialog : Form
             cboOwner.DisplayMember = nameof(OwnerDto.Name);
             cboOwner.ValueMember = nameof(OwnerDto.Id);
             cboOwner.SelectedValue = selectedId;
-            lblError.Text = string.Empty;
+            _ownerRow.ClearError();
         }
         catch (Exception ex)
         {
             if (!IsDisposed)
-                lblError.Text = $"The owner could not be saved. {ex.Message}";
+                _ownerRow.SetError($"The owner could not be saved. {ex.Message}");
         }
         finally
         {

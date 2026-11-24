@@ -8,8 +8,11 @@ using Microsoft.Extensions.Logging;
 
 namespace WayPlot;
 
-/// <summary>Sign-in screen. The layout is in LoginForm.Designer.cs; this file only holds behavior.</summary>
-public partial class LoginForm : Form
+/// <summary>
+/// Sign-in screen on DialogBase: a navy brand panel beside a white card of FieldRows. Behavior is
+/// unchanged; only the presentation moved to the shared tokens (M8).
+/// </summary>
+public partial class LoginForm : DialogBase
 {
     private readonly AuthClient _auth;
     private readonly SessionStarter _sessionStarter;
@@ -21,8 +24,6 @@ public partial class LoginForm : Form
     public LoginForm(AuthClient auth, SessionStarter sessionStarter, TenantSeeder seeder,
         Func<LoginResult, MainShell> shellFactory, DealService dealService, ILogger<LoginForm> logger)
     {
-        InitializeComponent();
-
         _auth = auth;
         _sessionStarter = sessionStarter;
         _seeder = seeder;
@@ -30,24 +31,81 @@ public partial class LoginForm : Form
         _dealService = dealService;
         _logger = logger;
 
+        Text = "WayPlot CRM";
+        Heading = "Sign in";
+        StartPosition = FormStartPosition.CenterScreen;
+
+        var navy = new Panel
+        {
+            Dock = DockStyle.Left,
+            Width = LogicalToDeviceUnits(170),
+            BackColor = Theme.Navy,
+            Padding = new Padding(LogicalToDeviceUnits(Theme.SpaceLg))
+        };
+        lblTitle = new Label
+        {
+            Dock = DockStyle.Fill,
+            Text = "WayPlot CRM",
+            Font = Theme.Title,
+            ForeColor = Theme.OnDark,
+            TextAlign = ContentAlignment.MiddleLeft,
+            UseMnemonic = false
+        };
+        navy.Controls.Add(lblTitle);
+
+        txtUser = new TextBox { Dock = DockStyle.Fill, PlaceholderText = "Username", Font = Theme.Body };
+        txtPass = new TextBox
+        {
+            Dock = DockStyle.Fill,
+            PlaceholderText = "Password",
+            UseSystemPasswordChar = true,
+            Font = Theme.Body
+        };
+        lblMessage = new Label
+        {
+            AutoSize = true,
+            MaximumSize = new Size(LogicalToDeviceUnits(320), 0),
+            ForeColor = Theme.TextMuted,
+            Font = Theme.Small,
+            UseMnemonic = false
+        };
+
+        var userRow = new FieldRow(txtUser) { LabelText = "Username", Required = true };
+        var passRow = new FieldRow(txtPass) { LabelText = "Password", Required = true };
+        var section = new FormSection("Credentials");
+        section.AddRows([userRow, passRow]);
+
+        var card = new Card { Dock = DockStyle.Fill };
+        var cardBody = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 2,
+            BackColor = Theme.Surface
+        };
+        cardBody.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        cardBody.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        cardBody.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        cardBody.Controls.Add(section, 0, 0);
+        cardBody.Controls.Add(lblMessage, 0, 1);
+        card.Content.Controls.Add(cardBody);
+
+        ContentPanel.Controls.Add(navy);
+        ContentPanel.Controls.Add(card);
+
+        btnSignIn = AddFooterButton("Sign in", true, DialogResult.None);
+        btnSignIn.Click += btnSignIn_Click;
+        AcceptButton = btnSignIn;
+        FitToContent();
         ApplyTheme();
     }
 
     /// <summary>Colors and fonts come from the shared Theme class, so they change in one place.</summary>
     private void ApplyTheme()
     {
-        BackColor = Theme.Page;
-        lblTitle.Font = Theme.Heading;
-        lblTitle.ForeColor = Theme.Navy;
-        lblMessage.ForeColor = Theme.Muted;
-
-        btnSignIn.FlatStyle = FlatStyle.Flat;
-        btnSignIn.FlatAppearance.BorderColor = Theme.Navy;
-        btnSignIn.BackColor = Theme.Navy;
-        btnSignIn.ForeColor = Color.White;
-        btnSignIn.Font = Theme.BodyBold;
-        btnSignIn.Cursor = Cursors.Hand;
-        btnSignIn.Height = Math.Max(btnSignIn.Height, Theme.ButtonHeight);
+        lblTitle.Font = Theme.Title;
+        lblTitle.ForeColor = Theme.OnDark;
+        lblMessage.ForeColor = Theme.TextMuted;
     }
 
     private async void btnSignIn_Click(object? sender, EventArgs e)
@@ -62,7 +120,6 @@ public partial class LoginForm : Form
                 return;
             }
 
-            // Point the app at this user's tenant database and make sure the user has a Staff row there.
             var started = await _sessionStarter.StartAsync(login);
             if (!started.Ok)
             {
@@ -70,7 +127,6 @@ public partial class LoginForm : Form
                 return;
             }
 
-            // Demo data: runs only when the tenant has no parcels yet, and writes through the services.
             lblMessage.Text = "Preparing your workspace...";
             var seeded = await _seeder.SeedAsync(login.TenantName);
             if (!seeded.Ok)

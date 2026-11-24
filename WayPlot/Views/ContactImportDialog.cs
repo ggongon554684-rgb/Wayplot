@@ -6,7 +6,7 @@ using WayPlot.UI;
 
 namespace WayPlot.Views;
 
-public partial class ContactImportDialog : Form
+public partial class ContactImportDialog : DialogBase
 {
     private IReadOnlyList<ImportCsvColumn>? _columns;
     private ContactImportPreview? _preview;
@@ -18,8 +18,103 @@ public partial class ContactImportDialog : Form
 
     public ContactImportDialog()
     {
-        InitializeComponent();
-        ApplyTheme();
+        components = new Container();
+        actionToolTip = new ToolTip(components);
+        Heading = "Import contacts from CSV";
+        Text = "Import contacts";
+
+        lblHelp = new Label
+        {
+            AutoSize = true,
+            MaximumSize = new Size(LogicalToDeviceUnits(620), 0),
+            Text = "Review the preview before importing. Consent is enabled only for a clear “yes”; blank source uses Import.",
+            UseMnemonic = false
+        };
+        txtFilePath = new TextBox { Dock = DockStyle.Fill, ReadOnly = true };
+        btnBrowse = new StyledButton { Text = "Choose CSV...", Primary = false };
+
+        var fileInput = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            ColumnCount = 2,
+            RowCount = 1
+        };
+        fileInput.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        fileInput.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        fileInput.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        fileInput.Controls.Add(txtFilePath, 0, 0);
+        fileInput.Controls.Add(btnBrowse, 1, 0);
+
+        cboName = NewCombo();
+        cboPhone = NewCombo();
+        cboEmail = NewCombo();
+        cboSource = NewCombo();
+        cboConsent = NewCombo();
+        cboParcel = NewCombo();
+        cboAgent = NewCombo();
+
+        lblSummary = new Label
+        {
+            AutoSize = true,
+            Text = "Choose a CSV file to begin.",
+            UseMnemonic = false
+        };
+
+        colRow = new ColumnHeader { Text = "Row" };
+        colStatus = new ColumnHeader { Text = "Status" };
+        colName = new ColumnHeader { Text = "Name" };
+        colPhone = new ColumnHeader { Text = "Phone" };
+        colEmail = new ColumnHeader { Text = "Email" };
+        colParcel = new ColumnHeader { Text = "Parcel" };
+        colLead = new ColumnHeader { Text = "Lead" };
+        colReason = new ColumnHeader { Text = "Reason" };
+        colWarning = new ColumnHeader { Text = "Warning" };
+        listRows = new ListView
+        {
+            Dock = DockStyle.Fill,
+            BorderStyle = BorderStyle.None,
+            FullRowSelect = true,
+            MultiSelect = false,
+            UseCompatibleStateImageBehavior = false,
+            View = View.Details,
+            Font = Theme.Body,
+            BackColor = Theme.Surface,
+            ForeColor = Theme.Text
+        };
+        listRows.Columns.AddRange([
+            colRow, colStatus, colName, colPhone, colEmail, colParcel, colLead, colReason, colWarning
+        ]);
+
+        var section = new FormSection("CSV import");
+        section.AddRow(new FieldRow(lblHelp));
+        section.AddRow(new FieldRow(fileInput) { LabelText = "CSV file" });
+        section.AddRows([
+            new FieldRow(cboName) { LabelText = "Name" },
+            new FieldRow(cboPhone) { LabelText = "Phone" },
+            new FieldRow(cboEmail) { LabelText = "Email" },
+            new FieldRow(cboSource) { LabelText = "Source" },
+            new FieldRow(cboConsent) { LabelText = "Consent" },
+            new FieldRow(cboParcel) { LabelText = "Parcel" },
+            new FieldRow(cboAgent) { LabelText = "Agent username" },
+            new FieldRow(lblSummary) { LabelText = "Status" }
+        ]);
+        var previewRow = new FieldRow(listRows)
+        {
+            LabelText = "Preview rows",
+            AutoSize = false,
+            MinimumSize = new Size(0, LogicalToDeviceUnits(260))
+        };
+        section.AddRow(previewRow);
+        section.RowStyles[section.RowCount - 1] = new RowStyle(SizeType.Percent, 100F);
+        AddSection(section);
+
+        // These actions drive their own state (busy/finished), so the buttons must not close the form.
+        btnPreview = AddFooterButton("Preview", false, DialogResult.None);
+        btnConfirm = AddFooterButton("Import valid rows", true, DialogResult.None);
+        btnDownloadRejected = AddFooterButton("Download rejected", false, DialogResult.None);
+        btnClose = AddFooterButton("Close", false, DialogResult.None);
+        CancelButton = btnClose;
 
         btnBrowse.Click += (_, _) => ChooseCsv();
         btnPreview.Click += (_, _) => AsyncUiEvent.Run(this, PreviewAsync, "Could not preview the import. Try again.");
@@ -39,9 +134,9 @@ public partial class ContactImportDialog : Form
             if (_summary is not null)
                 DialogResult = DialogResult.OK;
         };
-        CancelButton = btnClose;
         UpdateActionAvailability();
         FitColumns();
+        FitToContent();
     }
 
     [Browsable(false)]
@@ -72,27 +167,12 @@ public partial class ContactImportDialog : Form
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public ContactImportSummary? Result { get; private set; }
 
-    private void ApplyTheme()
+    private static ComboBox NewCombo() => new()
     {
-        BackColor = Theme.Page;
-        ForeColor = Theme.Text;
-        lblTitle.Font = Theme.Heading;
-        lblTitle.ForeColor = Theme.Navy;
-        lblHelp.Font = Theme.Body;
-        lblHelp.ForeColor = Theme.Muted;
-        lblSummary.Font = Theme.Body;
-        lblSummary.ForeColor = Theme.Muted;
-        txtFilePath.Font = Theme.Body;
-        groupMapping.Font = Theme.BodyBold;
-        foreach (var control in MappingCombos())
-            control.Font = Theme.Body;
-        foreach (var label in new[] { lblName, lblPhone, lblEmail, lblSource, lblConsent, lblParcel, lblAgent })
-            label.Font = Theme.Body;
-        listRows.Font = Theme.Body;
-        listRows.BackColor = Theme.Surface;
-        listRows.ForeColor = Theme.Text;
-        UpdateActionAvailability();
-    }
+        Dock = DockStyle.Fill,
+        DropDownStyle = ComboBoxStyle.DropDownList,
+        Font = Theme.Body
+    };
 
     private void ChooseCsv()
     {
@@ -368,9 +448,9 @@ public partial class ContactImportDialog : Form
             var item = new ListViewItem(row.RowNumber.ToString());
             item.SubItems.Add(EnumText.Pretty(row.Status));
             item.SubItems.Add(row.Name);
-            item.SubItems.Add(row.Phone ?? "—");
-            item.SubItems.Add(row.Email ?? "—");
-            item.SubItems.Add(row.Parcel ?? "—");
+            item.SubItems.Add(row.Phone ?? "Ã¢â‚¬â€");
+            item.SubItems.Add(row.Email ?? "Ã¢â‚¬â€");
+            item.SubItems.Add(row.Parcel ?? "Ã¢â‚¬â€");
             item.SubItems.Add(row.LeadCreated ? "Created" : row.WillCreateLead ? "Will create" : "No");
             item.SubItems.Add(row.Reason ?? string.Empty);
             item.SubItems.Add(row.Warning ?? string.Empty);

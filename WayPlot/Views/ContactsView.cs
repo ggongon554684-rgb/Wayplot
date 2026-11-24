@@ -1544,6 +1544,7 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
                 return;
             }
             dialog.ShowAgentPicker = true;
+            dialog.AgentFilter = member => _presenter.IsAssignableAgent(member) && member.IsActive;
             dialog.SetAgents(staff.Value);
         }
         if (dialog.ShowDialog(FindForm()) != DialogResult.OK || dialog.SelectedParcel is not { } parcel)

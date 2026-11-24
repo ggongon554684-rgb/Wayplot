@@ -44,7 +44,7 @@ public sealed class PipelineSummaryPresenter(
     public ITenantFeatures? Features => features;
 
     /// <summary>Only active Agents can be chosen in the agent filter.</summary>
-    public static bool IsAgentFilterableRole(string role) => role == Roles.Agent;
+    public static bool IsAgentFilterableRole(string role) => StaffRolePolicy.IsAssignableAgentRole(role);
     public bool IsAgentFilterable(StaffListItem staff) => IsAgentFilterableRole(staff.Role);
 
     public async Task LoadAsync(PipelineFilter filter)

@@ -6,7 +6,7 @@ using WayPlot.UI;
 
 namespace WayPlot.Views;
 
-public partial class CommissionRulesDialog : Form
+public partial class CommissionRulesDialog : DialogBase
 {
     private static readonly CommissionCalculationType[] CalculationTypes =
         Enum.GetValues<CommissionCalculationType>();
@@ -14,12 +14,133 @@ public partial class CommissionRulesDialog : Form
         Enum.GetValues<CommissionPayableTiming>();
     private IReadOnlyList<CommissionOverrideTarget> _targets = Array.Empty<CommissionOverrideTarget>();
     private int _expectedVersion;
+    private readonly FieldRow _commissionTypeRow;
+    private readonly FieldRow _branchManagerRow;
 
     public CommissionRulesDialog()
     {
-        InitializeComponent();
+        Heading = "Commission and referral rules";
+        Text = "Commission rules";
+
+        cboCommissionType = NewCombo();
+        cboReferralType = NewCombo();
+        cboPayableTiming = NewCombo();
+
+        nudCommissionAmount = NewMoneyInput();
         nudCommissionAmount.Maximum = 9999999999999999.99m;
+        nudReferralAmount = NewMoneyInput();
         nudReferralAmount.Maximum = 9999999999999999.99m;
+        nudAgentShare = NewPercentInput();
+        nudCompanyShare = NewPercentInput();
+        nudBranchManagerShare = NewPercentInput();
+
+        lblCurrentVersion = new Label
+        {
+            AutoSize = true,
+            Text = "No rules saved yet (version 0).",
+            UseMnemonic = false
+        };
+        lblShareHelp = new Label
+        {
+            AutoSize = true,
+            Text = "Recipient shares must total exactly 100%.",
+            UseMnemonic = false
+        };
+
+        colAgentTarget = new DataGridViewComboBoxColumn
+        {
+            HeaderText = "Active Agent",
+            Name = "AgentTarget",
+            SortMode = DataGridViewColumnSortMode.Automatic
+        };
+        colAgentType = new DataGridViewComboBoxColumn
+        {
+            HeaderText = "Calculation",
+            Name = "Type",
+            SortMode = DataGridViewColumnSortMode.Automatic
+        };
+        colAgentAmount = new DataGridViewTextBoxColumn
+        {
+            HeaderText = "Rate or amount",
+            Name = "Amount",
+            SortMode = DataGridViewColumnSortMode.Automatic
+        };
+        dgvAgentOverrides = NewGrid([colAgentTarget, colAgentType, colAgentAmount]);
+
+        colParcelTarget = new DataGridViewComboBoxColumn
+        {
+            HeaderText = "Parcel",
+            Name = "ParcelTarget",
+            SortMode = DataGridViewColumnSortMode.Automatic
+        };
+        colParcelType = new DataGridViewComboBoxColumn
+        {
+            HeaderText = "Calculation",
+            Name = "Type",
+            SortMode = DataGridViewColumnSortMode.Automatic
+        };
+        colParcelAmount = new DataGridViewTextBoxColumn
+        {
+            HeaderText = "Rate or amount",
+            Name = "Amount",
+            SortMode = DataGridViewColumnSortMode.Automatic
+        };
+        dgvParcelOverrides = NewGrid([colParcelTarget, colParcelType, colParcelAmount]);
+
+        listHistory = new ListBox
+        {
+            Dock = DockStyle.Fill,
+            Font = Theme.Small,
+            BackColor = Theme.Surface,
+            ForeColor = Theme.Text
+        };
+
+        var instructions = new Label
+        {
+            AutoSize = true,
+            Text = "Set the total commission and the recipient shares. Each save is retained in the rule history.",
+            UseMnemonic = false
+        };
+        var overridesHelp = new Label
+        {
+            AutoSize = true,
+            Text = "Commission amount overrides (Agent takes precedence over parcel)",
+            UseMnemonic = false
+        };
+
+        _commissionTypeRow = new FieldRow(cboCommissionType)
+        {
+            LabelText = "Commission calculation",
+            Required = true
+        };
+        _branchManagerRow = new FieldRow(nudBranchManagerShare) { LabelText = "Branch Manager %" };
+
+        var section = new FormSection("Rules");
+        section.AddRows([
+            new FieldRow(instructions),
+            new FieldRow(lblCurrentVersion) { LabelText = "Saved rules" },
+            _commissionTypeRow,
+            new FieldRow(nudCommissionAmount) { LabelText = "Total commission rate or amount", Required = true },
+            new FieldRow(lblShareHelp) { LabelText = "Recipient shares" },
+            new FieldRow(nudAgentShare) { LabelText = "Agent %", Required = true },
+            new FieldRow(nudCompanyShare) { LabelText = "Company %", Required = true },
+            _branchManagerRow,
+            new FieldRow(cboReferralType) { LabelText = "Referral bonus calculation", Required = true },
+            new FieldRow(nudReferralAmount) { LabelText = "Referral rate or amount", Required = true },
+            new FieldRow(cboPayableTiming) { LabelText = "When payouts become payable", Required = true },
+            new FieldRow(overridesHelp)
+        ]);
+        AddFillingGridRow(section, dgvAgentOverrides, "Per-Agent overrides");
+        AddFillingGridRow(section, dgvParcelOverrides, "Per-parcel overrides");
+        AddFillingListRow(section, listHistory, "Rule change history");
+        AddSection(section);
+
+        var cancel = AddFooterButton("Cancel", false, DialogResult.Cancel);
+        // DialogResult.None: SaveAsync sets OK itself only after the service answers.
+        btnSave = AddFooterButton("Save rules", true, DialogResult.None);
+        AcceptButton = btnSave;
+        CancelButton = cancel;
+
         foreach (var type in CalculationTypes)
         {
             cboCommissionType.Items.Add(EnumText.Pretty(type));
@@ -28,8 +149,8 @@ public partial class CommissionRulesDialog : Form
         foreach (var timing in PayableTimings)
             cboPayableTiming.Items.Add(EnumText.Pretty(timing));
 
-        ApplyTheme();
         btnSave.Click += (_, _) => AsyncUiEvent.Run(this, SaveAsync, "Could not save commission rules. Try again.");
+        FitToContent();
     }
 
     [Browsable(false)]
@@ -83,8 +204,7 @@ public partial class CommissionRulesDialog : Form
     {
         set
         {
-            lblBranchManagerShare.Visible = value;
-            nudBranchManagerShare.Visible = value;
+            _branchManagerRow.Visible = value;
             lblShareHelp.Text = value
                 ? "Agent, company, and Branch Manager shares must total exactly 100%."
                 : "Agent and Company shares must total exactly 100%.";
@@ -99,29 +219,67 @@ public partial class CommissionRulesDialog : Form
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public ServiceResult<CommissionRulesSnapshot>? Result { get; private set; }
 
-    private void ApplyTheme()
+    private static ComboBox NewCombo() => new()
     {
-        BackColor = Theme.Page;
-        Font = Theme.Body;
-        lblTitle.Font = Theme.Heading;
-        lblTitle.ForeColor = Theme.Navy;
-        foreach (var label in new[]
-                 {
-                     lblInstructions, lblCommissionType, lblCommissionAmount, lblShareHelp,
-                     lblAgentShare, lblCompanyShare, lblBranchManagerShare, lblReferralType,
-                     lblReferralAmount, lblPayableTiming, lblHistory, lblCurrentVersion,
-                     lblOverrides, lblAgentOverrides, lblParcelOverrides
-                 })
+        Dock = DockStyle.Fill,
+        DropDownStyle = ComboBoxStyle.DropDownList
+    };
+
+    private static NumericUpDown NewMoneyInput() => new()
+    {
+        Dock = DockStyle.Fill,
+        DecimalPlaces = 2,
+        Minimum = 0,
+        ThousandsSeparator = true
+    };
+
+    private static NumericUpDown NewPercentInput() => new()
+    {
+        Dock = DockStyle.Fill,
+        DecimalPlaces = 2,
+        Maximum = 100
+    };
+
+    private DataGridView NewGrid(IEnumerable<DataGridViewColumn> columns)
+    {
+        var grid = new DataGridView
         {
-            label.Font = Theme.Small;
-            label.ForeColor = Theme.Muted;
-        }
-        lblError.ForeColor = Theme.ErrorText;
-        listHistory.Font = Theme.Small;
-        listHistory.BackColor = Theme.Surface;
-        listHistory.ForeColor = Theme.Text;
-        ButtonStyle.Apply(btnSave, primary: true);
-        ButtonStyle.Apply(btnCancel, primary: false);
+            Dock = DockStyle.Fill,
+            AllowUserToAddRows = true,
+            AllowUserToDeleteRows = true,
+            AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
+            EditMode = DataGridViewEditMode.EditOnEnter,
+            RowHeadersVisible = false,
+            SelectionMode = DataGridViewSelectionMode.CellSelect,
+            MinimumSize = new Size(0, LogicalToDeviceUnits(110))
+        };
+        grid.Columns.AddRange(columns.ToArray());
+        Theme.StyleGrid(grid);
+        return grid;
+    }
+
+    private void AddFillingGridRow(FormSection section, DataGridView grid, string label)
+    {
+        var row = new FieldRow(grid)
+        {
+            LabelText = label,
+            AutoSize = false,
+            MinimumSize = new Size(0, LogicalToDeviceUnits(140))
+        };
+        section.AddRow(row);
+        section.RowStyles[section.RowCount - 1] = new RowStyle(SizeType.Percent, 100F);
+    }
+
+    private void AddFillingListRow(FormSection section, ListBox list, string label)
+    {
+        var row = new FieldRow(list)
+        {
+            LabelText = label,
+            AutoSize = false,
+            MinimumSize = new Size(0, LogicalToDeviceUnits(160))
+        };
+        section.AddRow(row);
+        section.RowStyles[section.RowCount - 1] = new RowStyle(SizeType.Percent, 100F);
     }
 
     private async Task SaveAsync()
@@ -134,7 +292,7 @@ public partial class CommissionRulesDialog : Form
             return;
         }
 
-        lblError.Visible = false;
+        _commissionTypeRow.ClearError();
         btnSave.Enabled = false;
         try
         {
@@ -145,7 +303,7 @@ public partial class CommissionRulesDialog : Form
                 nudCommissionAmount.Value,
                 nudAgentShare.Value,
                 nudCompanyShare.Value,
-                nudBranchManagerShare.Visible ? nudBranchManagerShare.Value : 0,
+                _branchManagerRow.Visible ? nudBranchManagerShare.Value : 0,
                 CalculationTypes[cboReferralType.SelectedIndex],
                 nudReferralAmount.Value,
                 PayableTimings[cboPayableTiming.SelectedIndex],
@@ -172,11 +330,7 @@ public partial class CommissionRulesDialog : Form
         }
     }
 
-    private void ShowError(string message)
-    {
-        lblError.Text = message;
-        lblError.Visible = true;
-    }
+    private void ShowError(string message) => _commissionTypeRow.SetError(message);
 
     private static decimal Clamp(NumericUpDown control, decimal value) =>
         Math.Clamp(value, control.Minimum, control.Maximum);
@@ -186,12 +340,12 @@ public partial class CommissionRulesDialog : Form
         var type = EnumText.Pretty(version.CommissionType);
         var amount = version.CommissionType == CommissionCalculationType.Percent
             ? $"{version.CommissionAmount.ToString("N2", CultureInfo.InvariantCulture)}%"
-            : $"₱{version.CommissionAmount.ToString("N2", CultureInfo.InvariantCulture)}";
+            : $"Ã¢â€šÂ±{version.CommissionAmount.ToString("N2", CultureInfo.InvariantCulture)}";
         var referralType = EnumText.Pretty(version.ReferralType);
         var referralAmount = version.ReferralType == CommissionCalculationType.Percent
             ? $"{version.ReferralAmount.ToString("N2", CultureInfo.InvariantCulture)}%"
-            : $"₱{version.ReferralAmount.ToString("N2", CultureInfo.InvariantCulture)}";
-        return $"v{version.Version} — {version.ChangedAtUtc.ToLocalTime():g} — {version.ChangedBy} — " +
+            : $"Ã¢â€šÂ±{version.ReferralAmount.ToString("N2", CultureInfo.InvariantCulture)}";
+        return $"v{version.Version} Ã¢â‚¬â€ {version.ChangedAtUtc.ToLocalTime():g} Ã¢â‚¬â€ {version.ChangedBy} Ã¢â‚¬â€ " +
             $"{type} {amount}; shares A/C/BM {version.AgentSharePercent:N2}/{version.CompanySharePercent:N2}/{version.BranchManagerSharePercent:N2}; " +
             $"referral {referralType} {referralAmount}; {EnumText.Pretty(version.PayableTiming)}";
     }

@@ -51,7 +51,7 @@ public sealed class ContactsPresenter(
     public ITenantFeatures Features => features;
 
     /// <summary>Only active Agents can receive imported or filtered contacts.</summary>
-    public static bool IsAssignableAgentRole(string role) => role == Roles.Agent;
+    public static bool IsAssignableAgentRole(string role) => StaffRolePolicy.IsAssignableAgentRole(role);
     public bool IsAssignableAgent(StaffListItem staff) => IsAssignableAgentRole(staff.Role);
 
     private IReadOnlySet<PersonKind> _kinds = new HashSet<PersonKind>();

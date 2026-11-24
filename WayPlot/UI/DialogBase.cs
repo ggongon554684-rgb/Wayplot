@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Drawing;
 
 namespace WayPlot.UI;
 
@@ -18,6 +19,8 @@ public abstract class DialogBase : Form
 
     protected DialogBase()
     {
+        AutoScaleMode = AutoScaleMode.Dpi;
+        AutoScaleDimensions = new SizeF(96F, 96F);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         StartPosition = FormStartPosition.CenterParent;
         ShowInTaskbar = false;
@@ -48,7 +51,8 @@ public abstract class DialogBase : Form
             Dock = DockStyle.Fill,
             BackColor = Theme.Surface,
             Padding = new Padding(padding),
-            Margin = new Padding(0, LogicalToDeviceUnits(Theme.SpaceSm), 0, 0)
+            Margin = new Padding(0, LogicalToDeviceUnits(Theme.SpaceSm), 0, 0),
+            AutoScroll = true
         };
         FooterPanel = new FlowLayoutPanel
         {
@@ -86,5 +90,59 @@ public abstract class DialogBase : Form
         var button = new StyledButton { Text = text, Primary = primary, DialogResult = result };
         FooterPanel.Controls.Add(button);
         return button;
+    }
+
+    private TableLayoutPanel? _contentStack;
+
+    /// <summary>Adds a content section to a vertical stack inside the scrolling content host.</summary>
+    protected void AddSection(FormSection section)
+    {
+        ArgumentNullException.ThrowIfNull(section);
+        if (_contentStack is null)
+        {
+            _contentStack = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 1,
+                RowCount = 0,
+                AutoSize = true,
+                BackColor = Theme.Surface,
+                Margin = Padding.Empty
+            };
+            _contentStack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            ContentPanel.Controls.Add(_contentStack);
+        }
+        section.Dock = DockStyle.Fill;
+        _contentStack.RowCount++;
+        _contentStack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _contentStack.Controls.Add(section, 0, _contentStack.RowCount - 1);
+    }
+
+    /// <summary>
+    /// Sizes the form to its content, capped at 90% of the working area so a long dialog scrolls
+    /// instead of overflowing the screen. Uses only current-screen bounds; no DPI reporting (S16).
+    /// </summary>
+    protected void FitToContent()
+    {
+        ContentPanel.PerformLayout();
+        var padding = LogicalToDeviceUnits(Theme.SpaceLg);
+        var preferred = ContentPanel.GetPreferredSize(new Size(ContentPanel.ClientSize.Width, 0));
+        Rectangle working;
+        try
+        {
+            working = Screen.FromHandle(Handle).WorkingArea;
+        }
+        catch (Exception)
+        {
+            working = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1024, 768);
+        }
+        var maxWidth = Math.Max(LogicalToDeviceUnits(520), (int)(working.Width * 0.9));
+        var maxHeight = Math.Max(LogicalToDeviceUnits(320), (int)(working.Height * 0.9));
+        var width = Math.Clamp(preferred.Width + padding * 2, LogicalToDeviceUnits(520), maxWidth);
+        var height = Math.Clamp(
+            preferred.Height + FooterPanel.Height + padding * 4,
+            LogicalToDeviceUnits(320),
+            maxHeight);
+        ClientSize = new Size(width, height);
     }
 }

@@ -10,78 +10,146 @@ public sealed record TerminateDealDialogResult(
     DealMoneyOutcome MoneyOutcome,
     decimal? RefundedAmount);
 
-public partial class TerminateDealDialog : Form
+public partial class TerminateDealDialog : DialogBase
 {
     private readonly DealTerminationSummary _summary;
+    private readonly FieldRow _payoutsRow;
+    private readonly FieldRow _outcomeRow;
+    private readonly FieldRow _refundRow;
+    private readonly FieldRow _reasonRow;
 
     public TerminateDealDialog(bool defaulted, DealTerminationSummary summary)
     {
-        InitializeComponent();
         _summary = summary;
-        Text = defaulted ? "Default deal" : "Cancel deal";
-        lblTitle.Text = defaulted ? "Default deal" : "Cancel deal";
-        btnSave.Text = defaulted ? "Default deal" : "Cancel deal";
-        lblPaidTotal.Text = $"Confirmed payments: {Peso(summary.ConfirmedPaymentsTotal)}";
-        lblLandownerPayouts.Visible = summary.LandownerPayoutsPaid > 0;
-        if (lblLandownerPayouts.Visible)
+        var title = defaulted ? "Default deal" : "Cancel deal";
+        Heading = title;
+
+        lblPaidTotal = new Label
+        {
+            AutoSize = true,
+            Font = Theme.BodyBold,
+            ForeColor = Theme.TextPrimary,
+            Text = $"Confirmed payments: {Peso(summary.ConfirmedPaymentsTotal)}",
+            UseMnemonic = false
+        };
+        lblLandownerPayouts = new Label
+        {
+            AutoSize = true,
+            Font = Theme.Small,
+            ForeColor = Theme.Warning,
+            Text = string.Empty,
+            UseMnemonic = false,
+            Visible = false
+        };
+        if (summary.LandownerPayoutsPaid > 0)
             lblLandownerPayouts.Text = $"Warning: landowner payouts already paid: {Peso(summary.LandownerPayoutsPaid)}.";
-        lblEffects.Text =
-            $"The parcel returns to Available. {summary.UnpaidPayoutCount} unpaid commission(s) or referral bonus(es) will be cancelled. " +
-            $"{summary.PaidPayoutCount} paid commission(s) or referral bonus(es) will be flagged for review.";
-        nudRefundAmount.Maximum = summary.ConfirmedPaymentsTotal;
+        lblLandownerPayouts.Visible = summary.LandownerPayoutsPaid > 0;
+        lblEffects = new Label
+        {
+            AutoSize = true,
+            Font = Theme.Small,
+            ForeColor = Theme.TextMuted,
+            MaximumSize = new Size(LogicalToDeviceUnits(480), 0),
+            Text =
+                $"The parcel returns to Available. {summary.UnpaidPayoutCount} unpaid commission(s) or referral bonus(es) will be cancelled. " +
+                $"{summary.PaidPayoutCount} paid commission(s) or referral bonus(es) will be flagged for review.",
+            UseMnemonic = false
+        };
+
+        outcomeLayout = new FlowLayoutPanel
+        {
+            AutoSize = true,
+            Dock = DockStyle.Fill,
+            FlowDirection = FlowDirection.TopDown,
+            WrapContents = false
+        };
+        rdoRefunded = new RadioButton { AutoSize = true, Font = Theme.Body, Text = "Refunded in full" };
+        rdoPartlyRefunded = new RadioButton { AutoSize = true, Font = Theme.Body, Text = "Partly refunded" };
+        rdoKept = new RadioButton { AutoSize = true, Font = Theme.Body, Text = "Kept" };
+        outcomeLayout.Controls.Add(rdoRefunded);
+        outcomeLayout.Controls.Add(rdoPartlyRefunded);
+        outcomeLayout.Controls.Add(rdoKept);
+        outcomeGroup = new GroupBox
+        {
+            AutoSize = true,
+            Dock = DockStyle.Fill,
+            Font = Theme.Body,
+            ForeColor = Theme.TextPrimary,
+            MinimumSize = new Size(0, LogicalToDeviceUnits(Theme.ControlHeight * 3 + Theme.SpaceLg)),
+            Padding = new Padding(LogicalToDeviceUnits(Theme.SpaceMd)),
+            Text = "Money already paid"
+        };
+        outcomeGroup.Controls.Add(outcomeLayout);
+
+        nudRefundAmount = new NumericUpDown
+        {
+            Dock = DockStyle.Fill,
+            DecimalPlaces = 2,
+            Maximum = summary.ConfirmedPaymentsTotal,
+            ThousandsSeparator = true,
+            Font = Theme.Body,
+            Enabled = false
+        };
+        txtReason = new TextBox
+        {
+            Dock = DockStyle.Fill,
+            Font = Theme.Body,
+            MaxLength = 500,
+            Multiline = true,
+            ScrollBars = ScrollBars.Vertical,
+            MinimumSize = new Size(0, LogicalToDeviceUnits(88))
+        };
+
+        _payoutsRow = new FieldRow(lblLandownerPayouts) { LabelText = string.Empty };
+        _payoutsRow.Visible = lblLandownerPayouts.Visible;
+        _outcomeRow = new FieldRow(outcomeGroup) { LabelText = string.Empty };
+        _refundRow = new FieldRow(nudRefundAmount) { LabelText = "Refund amount", Enabled = false };
+        _reasonRow = new FieldRow(txtReason) { LabelText = "Reason (required, maximum 500 characters)", Required = true };
+
+        var section = new FormSection("Deal termination");
+        section.AddRows([
+            new FieldRow(lblPaidTotal) { LabelText = string.Empty },
+            _payoutsRow,
+            _outcomeRow,
+            _refundRow,
+            _reasonRow,
+            new FieldRow(lblEffects) { LabelText = string.Empty }
+        ]);
+        AddSection(section);
+
+        btnCancel = AddFooterButton("Cancel", false, DialogResult.Cancel);
+        btnSave = AddFooterButton(title, true, DialogResult.None);
+        AcceptButton = btnSave;
+        CancelButton = btnCancel;
+
         rdoRefunded.CheckedChanged += (_, _) => UpdateRefundAmount();
         rdoPartlyRefunded.CheckedChanged += (_, _) => UpdateRefundAmount();
         rdoKept.CheckedChanged += (_, _) => UpdateRefundAmount();
         btnSave.Click += (_, _) => Save();
-        ApplyTheme();
+        FitToContent();
     }
 
     public TerminateDealDialogResult? Result { get; private set; }
 
-    private void ApplyTheme()
-    {
-        BackColor = Theme.Page;
-        Font = Theme.Body;
-        lblTitle.Font = Theme.Heading;
-        lblTitle.ForeColor = Theme.Navy;
-        lblPaidTotal.Font = Theme.BodyBold;
-        lblPaidTotal.ForeColor = Theme.Text;
-        lblLandownerPayouts.ForeColor = Theme.Warning;
-        lblReason.Font = Theme.Small;
-        lblReason.ForeColor = Theme.Muted;
-        lblRefundAmount.Font = Theme.Small;
-        lblRefundAmount.ForeColor = Theme.Muted;
-        lblEffects.Font = Theme.Small;
-        lblEffects.ForeColor = Theme.Muted;
-        lblError.ForeColor = Theme.ErrorText;
-        txtReason.Font = Theme.Body;
-        nudRefundAmount.Font = Theme.Body;
-        rdoRefunded.Font = Theme.Body;
-        rdoPartlyRefunded.Font = Theme.Body;
-        rdoKept.Font = Theme.Body;
-        ButtonStyle.Apply(btnSave, primary: true);
-        ButtonStyle.Apply(btnCancel, primary: false);
-    }
-
     private void UpdateRefundAmount()
     {
         var partial = rdoPartlyRefunded.Checked;
-        lblRefundAmount.Enabled = partial;
+        _refundRow.Enabled = partial;
         nudRefundAmount.Enabled = partial;
     }
 
     private void Save()
     {
-        lblError.Visible = false;
+        ClearErrors();
         var reason = txtReason.Text.Trim();
         if (reason.Length == 0)
         {
-            ShowError("Enter a reason.");
+            ShowError(_reasonRow, "Enter a reason.");
             return;
         }
         if (reason.Length > 500)
         {
-            ShowError("The reason cannot exceed 500 characters.");
+            ShowError(_reasonRow, "The reason cannot exceed 500 characters.");
             return;
         }
 
@@ -94,7 +162,7 @@ public partial class TerminateDealDialog : Form
             outcome = DealMoneyOutcome.Kept;
         else
         {
-            ShowError("Choose what should happen to money already paid.");
+            ShowError(_outcomeRow, "Choose what should happen to money already paid.");
             return;
         }
 
@@ -103,7 +171,7 @@ public partial class TerminateDealDialog : Form
         {
             if (nudRefundAmount.Value <= 0 || nudRefundAmount.Value >= _summary.ConfirmedPaymentsTotal)
             {
-                ShowError("A partial refund must be greater than zero and less than the confirmed payments total.");
+                ShowError(_refundRow, "A partial refund must be greater than zero and less than the confirmed payments total.");
                 return;
             }
             refundAmount = nudRefundAmount.Value;
@@ -113,10 +181,17 @@ public partial class TerminateDealDialog : Form
         DialogResult = DialogResult.OK;
     }
 
-    private void ShowError(string message)
+    private void ClearErrors()
     {
-        lblError.Text = message;
-        lblError.Visible = true;
+        _reasonRow.ClearError();
+        _outcomeRow.ClearError();
+        _refundRow.ClearError();
+    }
+
+    private void ShowError(FieldRow row, string message)
+    {
+        ClearErrors();
+        row.SetError(message);
     }
 
     private static string Peso(decimal amount) =>

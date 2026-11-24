@@ -9,9 +9,10 @@ using WayPlot.UI;
 
 namespace WayPlot.Views;
 
-/// <summary>The New contact dialog. Layout is in ContactDialog.Designer.cs. It checks nothing itself:
+/// <summary>The New contact dialog. Fields are FieldRows in a FormSection with inline validation,
+/// and the actions are themed footer buttons (S5/M8). It checks nothing itself:
 /// every rule (name, phone format, consent, duplicates) lives in ContactService, and its message is shown here.</summary>
-public partial class ContactDialog : Form
+public partial class ContactDialog : DialogBase
 {
     private static readonly LeadSource[] Sources = Enum.GetValues<LeadSource>()
         .Where(source => source != LeadSource.Import)
@@ -19,11 +20,76 @@ public partial class ContactDialog : Form
     private static readonly ContactType[] Types = [ContactType.Customer, ContactType.Landowner];
     private ContactReferralOptions _referralOptions = new([], []);
     private readonly ContactListItem? _editingContact;
+    private readonly FieldRow _nameRow;
+    private readonly FieldRow _sourceRow;
+    private readonly FieldRow _typeRow;
+    private readonly FieldRow _referrerTypeRow;
+    private readonly FieldRow _referrerChoiceRow;
+    private readonly FieldRow _referrerNameRow;
+    private readonly FieldRow _referrerPhoneRow;
+    private readonly FieldRow _noteRow;
 
     public ContactDialog(ContactListItem? contact = null)
     {
-        InitializeComponent();
         _editingContact = contact;
+        Heading = contact is null ? "New contact" : "Edit contact";
+        Text = contact is null ? "New contact" : "Edit contact";
+
+        txtName = NewText(150);
+        txtPhone = NewText();
+        txtEmail = NewText(200);
+        cboSource = NewCombo();
+        cboType = NewCombo();
+        cboReferrerType = NewCombo();
+        cboReferrerChoice = NewCombo();
+        txtReferrerName = NewText(150);
+        txtReferrerPhone = NewText();
+        txtNote = new TextBox
+        {
+            Dock = DockStyle.Fill,
+            Multiline = true,
+            ScrollBars = ScrollBars.Vertical,
+            MinimumSize = new Size(0, LogicalToDeviceUnits(72))
+        };
+        chkSms = new CheckBox
+        {
+            AutoSize = true,
+            Text = "OK to send SMS (needs a mobile number)",
+            UseMnemonic = false
+        };
+        chkEmail = new CheckBox
+        {
+            AutoSize = true,
+            Text = "OK to send email (needs an email address)",
+            UseMnemonic = false
+        };
+
+        _nameRow = new FieldRow(txtName) { LabelText = "Full name", Required = true };
+        var phoneRow = new FieldRow(txtPhone) { LabelText = "Mobile number (example: 0917 123 4567)" };
+        var emailRow = new FieldRow(txtEmail) { LabelText = "Email" };
+        _sourceRow = new FieldRow(cboSource) { LabelText = "How they found you" };
+        _typeRow = new FieldRow(cboType) { LabelText = "Contact type" };
+        _referrerTypeRow = new FieldRow(cboReferrerType) { LabelText = "Referred by (optional)" };
+        _referrerChoiceRow = new FieldRow(cboReferrerChoice) { LabelText = "Choose referrer" };
+        _referrerNameRow = new FieldRow(txtReferrerName) { LabelText = "Outside referrer's name" };
+        _referrerPhoneRow = new FieldRow(txtReferrerPhone) { LabelText = "Outside referrer's mobile number" };
+        var smsRow = new FieldRow(chkSms);
+        var emailConsentRow = new FieldRow(chkEmail);
+        _noteRow = new FieldRow(txtNote) { LabelText = "Note (kept only if this person already exists)" };
+
+        var section = new FormSection("Contact details");
+        section.AddRows([
+            _nameRow, phoneRow, emailRow, _sourceRow, _typeRow,
+            _referrerTypeRow, _referrerChoiceRow, _referrerNameRow, _referrerPhoneRow,
+            smsRow, emailConsentRow, _noteRow
+        ]);
+        AddSection(section);
+
+        var cancel = AddFooterButton("Cancel", false, DialogResult.Cancel);
+        // DialogResult.None is deliberate: SaveAsync sets OK itself only after the service answers.
+        btnSave = AddFooterButton(contact is null ? "Save contact" : "Save changes", true, DialogResult.None);
+        AcceptButton = btnSave;
+        CancelButton = cancel;
 
         foreach (var source in Sources) cboSource.Items.Add(EnumText.Pretty(source));
         foreach (var type in Types) cboType.Items.Add(EnumText.Pretty(type));
@@ -32,32 +98,28 @@ public partial class ContactDialog : Form
         cboReferrerType.Items.AddRange(["None", "Existing contact", "Staff member", "Other person"]);
         cboReferrerType.SelectedIndex = 0;
 
-        ApplyTheme();
         cboReferrerType.SelectedIndexChanged += (_, _) => UpdateReferrerControls();
         btnSave.Click += (_, _) => AsyncUiEvent.Run(this, SaveAsync, "Could not save the contact. Try again.");
+        cancel.Click += (_, _) => Close();
 
         if (contact is not null)
         {
-            Text = "Edit contact";
-            btnSave.Text = "Save changes";
             txtName.Text = contact.FullName;
             txtPhone.Text = contact.Phone ?? string.Empty;
             txtEmail.Text = contact.Email ?? string.Empty;
             chkSms.Checked = contact.ConsentSms;
             chkEmail.Checked = contact.ConsentEmail;
-            pairLayout.Visible = false;
-            lblReferrerType.Visible = false;
-            cboReferrerType.Visible = false;
-            lblReferrerChoice.Visible = false;
-            cboReferrerChoice.Visible = false;
-            lblReferrerName.Visible = false;
-            txtReferrerName.Visible = false;
-            lblReferrerPhone.Visible = false;
-            txtReferrerPhone.Visible = false;
-            lblNote.Visible = false;
-            txtNote.Visible = false;
-            layout.PerformLayout();
+            _sourceRow.Visible = false;
+            _typeRow.Visible = false;
+            _referrerTypeRow.Visible = false;
+            _referrerChoiceRow.Visible = false;
+            _referrerNameRow.Visible = false;
+            _referrerPhoneRow.Visible = false;
+            _noteRow.Visible = false;
+            ContentPanel.PerformLayout();
         }
+
+        FitToContent();
     }
 
     /// <summary>Set by the screen that opens the dialog. The Designer never saves it.</summary>
@@ -89,27 +151,17 @@ public partial class ContactDialog : Form
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public ServiceResult<ContactListItem>? UpdatedContact { get; private set; }
 
-    private void ApplyTheme()
+    private static TextBox NewText(int maxLength = 0) => new()
     {
-        BackColor = Theme.Page;
-        Font = Theme.Body;
-        foreach (var label in new[]
-                 {
-                     lblName, lblPhone, lblEmail, lblSource, lblType, lblReferrerType,
-                     lblReferrerChoice, lblReferrerName, lblReferrerPhone, lblNote
-                 })
-        {
-            label.ForeColor = Theme.Muted;
-            label.Font = Theme.Small;
-        }
-        lblError.ForeColor = Theme.ErrorText;
-        chkSms.ForeColor = Theme.Text;
-        chkEmail.ForeColor = Theme.Text;
-        cboReferrerType.Font = Theme.Body;
-        cboReferrerChoice.Font = Theme.Body;
-        ButtonStyle.Apply(btnSave, primary: true);
-        ButtonStyle.Apply(btnCancel, primary: false);
-    }
+        Dock = DockStyle.Fill,
+        MaxLength = maxLength
+    };
+
+    private static ComboBox NewCombo() => new()
+    {
+        Dock = DockStyle.Fill,
+        DropDownStyle = ComboBoxStyle.DropDownList
+    };
 
     private void UpdateReferrerControls()
     {
@@ -125,13 +177,10 @@ public partial class ContactDialog : Form
 
         var useChoice = type is 1 or 2;
         var useOther = type == 3;
-        lblReferrerChoice.Visible = useChoice;
-        cboReferrerChoice.Visible = useChoice;
-        lblReferrerName.Visible = useOther;
-        txtReferrerName.Visible = useOther;
-        lblReferrerPhone.Visible = useOther;
-        txtReferrerPhone.Visible = useOther;
-        layout.PerformLayout();
+        _referrerChoiceRow.Visible = useChoice;
+        _referrerNameRow.Visible = useOther;
+        _referrerPhoneRow.Visible = useOther;
+        ContentPanel.PerformLayout();
     }
 
     private async Task SaveAsync()
@@ -140,7 +189,7 @@ public partial class ContactDialog : Form
             || _editingContact is not null && UpdateHandler is null)
             return;
 
-        lblError.Visible = false;
+        _nameRow.ClearError();
         btnSave.Enabled = false;
         try
         {
@@ -155,8 +204,7 @@ public partial class ContactDialog : Form
                     chkEmail.Checked));
                 if (!updateResult.Ok)
                 {
-                    lblError.Text = updateResult.Message;
-                    lblError.Visible = true;
+                    _nameRow.SetError(updateResult.Message);
                     return;
                 }
 
@@ -196,8 +244,7 @@ public partial class ContactDialog : Form
             var result = await SaveHandler!(request);
             if (!result.Ok)
             {
-                lblError.Text = result.Message;
-                lblError.Visible = true;
+                _nameRow.SetError(result.Message);
                 return;
             }
 

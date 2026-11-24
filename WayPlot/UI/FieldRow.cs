@@ -26,6 +26,7 @@ public sealed class FieldRow : TableLayoutPanel
     private Control _input;
     private string _labelText = string.Empty;
     private bool _required;
+    private bool _errorVisible;
 
     public FieldRow(Control? input = null)
     {
@@ -94,10 +95,10 @@ public sealed class FieldRow : TableLayoutPanel
     }
 
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    public bool HasError => _error.Visible;
+    public bool HasError => _errorVisible;
 
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    public string ErrorText => _error.Visible ? _error.Text : string.Empty;
+    public string ErrorText => _errorVisible ? _error.Text : string.Empty;
 
     /// <summary>Required/empty state of the input, using the shared pure rule.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -107,12 +108,14 @@ public sealed class FieldRow : TableLayoutPanel
     public void SetError(string message)
     {
         _error.Text = message ?? string.Empty;
-        _error.Visible = !string.IsNullOrWhiteSpace(_error.Text);
+        _errorVisible = !string.IsNullOrWhiteSpace(_error.Text);
+        _error.Visible = _errorVisible;
     }
 
     public void ClearError()
     {
         _error.Text = string.Empty;
+        _errorVisible = false;
         _error.Visible = false;
     }
 

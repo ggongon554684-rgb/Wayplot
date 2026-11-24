@@ -61,9 +61,7 @@ public partial class AdminReviewView : UserControl
 
     private void ApplyTheme()
     {
-        BackColor = Theme.Page;
-        lblTitle.Font = Theme.Heading;
-        lblTitle.ForeColor = Theme.Navy;
+        BackColor = Theme.Canvas;
         lblStatus.Font = Theme.Small;
         lblStatus.ForeColor = Theme.Muted;
         listQueue.Font = Theme.Body;

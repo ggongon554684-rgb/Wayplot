@@ -12,11 +12,13 @@ STATUS (update this block when a phase is accepted)
 - M5 done (Parcel information pane)
 - P1 done (visual polish: real-DPI harnesses, design-conformance numbers, snapshot suite)
 - T1 done (tier readiness: every hosted slot has a fake-contribution test; new slots hosted)
-- M0 to M7 done; P1 and T1 done.
+- M0 to M8 done; P1 and T1 done.
 - M6 done (Deals and payments bento, shared deal actions, three hosted deal slots)
 - M7 done (Commissions bento, derived figure definitions, recipient cards for the admin, both
   commission slots hosted; agent sees only its own rows)
-- NEXT: M8. Then M9 in order. One phase at a time: finish, report, STOP, wait for "GO Mn".
+- M8 done (Review and Team bento screens, every dialog and LoginForm on DialogBase/FormSection/
+  FieldRow, shared StaffRolePolicy with no view role literals, S17 structural smoke tests)
+- NEXT: M9. One phase at a time: finish, report, STOP, wait for "GO Mn".
 - Visual review deferred (S16): no new PNGs, DrawToBitmap renders, S14 numeric harness runs,
   real-DPI or simulated-DPI reports, multi-size matrices or outside-repo harness runs from M7 on.
   The user will choose a final review pass. Existing harnesses and tests are retained.
@@ -91,6 +93,8 @@ S15. HOSTED EXTENSION SLOTS. Every hosted extension slot needs a harness or head
 Call `ScreenExtensions.Reset()` after each test. No Tier B/C contribution is ever added to `AppScreenExtensions` or any DI container. A slot that is registered but not yet hosted must be reported as untestable for rendering, with the reason.
 
 S16. VISUAL VERIFICATION IS DEFERRED until a final review pass chosen by the user. From M7 on, do NOT produce PNG snapshots, DrawToBitmap renders, S14 numeric harness runs, real-DPI or simulated-DPI reports, multi-size matrices (1366x768, 1920x1080, 1100x700) or outside-repo harness runs. Keep only: the full build (0 warnings), the full test suite, headless xUnit tests for every separable rule (including the fast fill/overlap and S15 slot-host tests that already run inside xUnit), and docs. Do not remove existing harnesses or tests. Every report must say "visual review deferred (S16)" in WHAT I COULD NOT VERIFY. All other rules (S1 to S15) stay in force, including the S6 hidden-versus-muted rule and the presenter-permission rule.
+
+S17. CHEAP STRUCTURAL SMOKE TESTS (from M8). Instead of visual checks, the normal xUnit suite must contain generic, non-rendering smoke tests covering EVERY screen registered in AppModules and EVERY concrete dialog class. For each control: (a) it can be instantiated with fake or null services without throwing; (b) it has at least one child control (a root layout that is never attached must fail); (c) if AutoScaleMode is Dpi then AutoScaleDimensions equals 96F,96F (guards the DealsView 6F,13F defect); (d) no leaf control is left at the default 150x150 UserControl size while Dock is None and Anchor is the default Top|Left (guards the Contacts collapse); (e) after setting Size to 1100x700 and calling PerformLayout, every direct child is inside its parent horizontally. Report every view or dialog that fails and fix the real cause; never weaken a check to make it pass. The one-off DesignerScaleTests are replaced by this generic test when it covers the same views.
 
 ## 2. DESIGN BASELINE: BENTO, NAVY BLUE AND WHITE
 

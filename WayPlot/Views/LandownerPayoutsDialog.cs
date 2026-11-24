@@ -7,19 +7,95 @@ using WayPlot.UI;
 
 namespace WayPlot.Views;
 
-public partial class LandownerPayoutsDialog : Form
+public partial class LandownerPayoutsDialog : DialogBase
 {
     private static readonly CultureInfo PhilippineCulture = CultureInfo.GetCultureInfo("en-PH");
     private DealListItem? _deal;
     private LandownerPayoutsSummary? _summary;
+    private readonly FieldRow _statusRow;
 
     public LandownerPayoutsDialog()
     {
-        InitializeComponent();
-        ApplyTheme();
+        components = new System.ComponentModel.Container();
+        actionToolTip = new ToolTip(components);
+        Heading = "Landowner payouts";
+        Text = "Landowner payouts";
+
+        lblDeal = new Label
+        {
+            AutoSize = true,
+            Font = Theme.Small,
+            ForeColor = Theme.TextMuted,
+            Text = "Selected deal",
+            UseMnemonic = false
+        };
+        lblOwner = new Label
+        {
+            AutoSize = true,
+            Font = Theme.BodyBold,
+            ForeColor = Theme.TextPrimary,
+            Text = "Landowner",
+            UseMnemonic = false
+        };
+        lblSummary = new Label
+        {
+            AutoSize = true,
+            Font = Theme.BodyBold,
+            ForeColor = Theme.TextPrimary,
+            Text = "Loading payout totals...",
+            MaximumSize = new Size(LogicalToDeviceUnits(620), 0),
+            UseMnemonic = false
+        };
+
+        colOwner = new ColumnHeader { Text = "Landowner" };
+        colDate = new ColumnHeader { Text = "Paid date" };
+        colAmount = new ColumnHeader { Text = "Amount" };
+        colReference = new ColumnHeader { Text = "Reference" };
+        colRecordedBy = new ColumnHeader { Text = "Recorded by" };
+        listPayouts = new ListView
+        {
+            Dock = DockStyle.Fill,
+            BorderStyle = BorderStyle.None,
+            FullRowSelect = true,
+            HideSelection = false,
+            UseCompatibleStateImageBehavior = false,
+            View = View.Details,
+            Font = Theme.Body,
+            BackColor = Theme.Surface,
+            ForeColor = Theme.TextPrimary,
+            MinimumSize = new Size(0, LogicalToDeviceUnits(240))
+        };
+        listPayouts.Columns.AddRange([colOwner, colDate, colAmount, colReference, colRecordedBy]);
+        lblStatus = new Label
+        {
+            AutoSize = true,
+            Font = Theme.Small,
+            ForeColor = Theme.TextMuted,
+            Text = " ",
+            UseMnemonic = false
+        };
+        _statusRow = new FieldRow(lblStatus) { LabelText = "Status" };
+
+        var section = new FormSection("Payout history");
+        section.AddRows([
+            new FieldRow(lblDeal) { LabelText = "Deal" },
+            new FieldRow(lblOwner) { LabelText = "Owner" },
+            new FieldRow(lblSummary) { LabelText = "Totals" },
+            new FieldRow(listPayouts) { LabelText = "Payouts" },
+            _statusRow
+        ]);
+        AddSection(section);
+
+        btnClose = AddFooterButton("Close", false, DialogResult.Cancel);
+        btnRecordPayout = AddFooterButton("Record payout", true, DialogResult.None);
+        AcceptButton = btnRecordPayout;
+        CancelButton = btnClose;
+
         btnRecordPayout.Click += (_, _) => AsyncUiEvent.Run(this, RecordPayoutAsync, "Could not record the landowner payout. Try again.");
         listPayouts.Resize += (_, _) => FitColumns();
         FitColumns();
+        SetRecordAvailability(false, "Select a deal to view payout totals.");
+        FitToContent();
     }
 
     [Browsable(false)]
@@ -30,7 +106,7 @@ public partial class LandownerPayoutsDialog : Form
         {
             _deal = value;
             if (value is not null)
-                lblDeal.Text = $"{value.ContactName} — {value.ParcelLabel}";
+                lblDeal.Text = $"{value.ContactName} Ã¢â‚¬â€ {value.ParcelLabel}";
         }
     }
 
@@ -79,7 +155,7 @@ public partial class LandownerPayoutsDialog : Form
             item.SubItems.Add(payout.PaidAtLocal.ToString("d", PhilippineCulture));
             item.SubItems.Add(Peso(payout.Amount));
             item.SubItems.Add(payout.Reference);
-            item.SubItems.Add(payout.RecordedByName ?? "—");
+            item.SubItems.Add(payout.RecordedByName ?? "Ã¢â‚¬â€");
             listPayouts.Items.Add(item);
         }
         listPayouts.EndUpdate();
@@ -114,30 +190,6 @@ public partial class LandownerPayoutsDialog : Form
             ShowStatus(result.Message, false);
     }
 
-    private void ApplyTheme()
-    {
-        BackColor = Theme.Page;
-        Font = Theme.Body;
-        lblTitle.Font = Theme.Heading;
-        lblTitle.ForeColor = Theme.Navy;
-        lblDeal.Font = Theme.Small;
-        lblDeal.ForeColor = Theme.Muted;
-        lblOwner.Font = Theme.BodyBold;
-        lblOwner.ForeColor = Theme.Text;
-        lblSummary.Font = Theme.BodyBold;
-        lblSummary.ForeColor = Theme.Text;
-        lblStatus.Font = Theme.Small;
-        lblStatus.ForeColor = Theme.Muted;
-        listPayouts.Font = Theme.Body;
-        listPayouts.BackColor = Theme.Surface;
-        listPayouts.ForeColor = Theme.Text;
-        ButtonStyle.ApplyAvailability(
-        [
-            new(btnRecordPayout, true, false, "Select a deal to view payout totals.", true),
-            new(btnClose, true, true, null, false)
-        ], actionToolTip);
-    }
-
     private void SetRecordAvailability(bool enabled, string? reason) =>
         ButtonStyle.ApplyAvailability(
         [
@@ -147,8 +199,16 @@ public partial class LandownerPayoutsDialog : Form
 
     private void ShowStatus(string text, bool isError)
     {
-        lblStatus.Text = text;
-        lblStatus.ForeColor = isError ? Theme.ErrorText : Theme.Muted;
+        _statusRow.ClearError();
+        if (isError)
+        {
+            lblStatus.Text = string.Empty;
+            _statusRow.SetError(text);
+        }
+        else
+        {
+            lblStatus.Text = text;
+        }
     }
 
     private void FitColumns()
@@ -162,5 +222,5 @@ public partial class LandownerPayoutsDialog : Form
     }
 
     private static string Peso(decimal amount) =>
-        "₱" + amount.ToString("N2", PhilippineCulture);
+        "Ã¢â€šÂ±" + amount.ToString("N2", PhilippineCulture);
 }
