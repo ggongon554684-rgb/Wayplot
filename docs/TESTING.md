@@ -293,4 +293,4 @@ Shell at the minimum window
 - [ ] Confirm sending the promo changed no lead's score or quiet-lead reminder.
 - [ ] As `ben.b`, Ana's campaign and audience are not visible. A Branch Manager sees the list read-only. A Super Admin is refused.
 - [ ] On a payment reminder, Copy text and Mark as texted are muted without consent or for another agent's deal, and otherwise write one log row without dismissing the reminder.
-- [ ] Start the API and verify every tenant reaches `SchemaVersion` 11 after `Campaigns`.
+- [ ] Start the API and verify every tenant reaches `SchemaVersion` 12 after `InteractionDirection` and `Campaigns`.
