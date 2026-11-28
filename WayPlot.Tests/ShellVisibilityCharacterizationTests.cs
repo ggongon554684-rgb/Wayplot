@@ -15,7 +15,7 @@ public sealed class ShellVisibilityCharacterizationTests
     private static readonly string[] ModuleOrder =
     [
         "parcel-map", "contacts", "pipeline-summary", "deals", "commissions", "intelligence",
-        "my-performance", "actions", "team", "review"
+        "my-performance", "actions", "campaigns", "team", "review"
     ];
 
     public static TheoryData<string, Tier?> RoleAndTierCases()
@@ -34,7 +34,7 @@ public sealed class ShellVisibilityCharacterizationTests
             { "MainTransaction", ["pipeline-summary"] },
             { "DealsPayments", ["deals", "commissions", "review"] },
             { "BusinessIntelligence", ["intelligence"] },
-            { "Actions", ["actions"] },
+            { "Actions", ["actions", "campaigns"] },
             { "Branching", [] }
         };
 
@@ -120,7 +120,7 @@ public sealed class ShellVisibilityCharacterizationTests
     {
         Assert.All(ShellTestData.Modules(), module =>
             Assert.Equal(
-                module.Key is "intelligence" or "my-performance" or "actions" ? Tier.B : Tier.A,
+                module.Key is "intelligence" or "my-performance" or "actions" or "campaigns" ? Tier.B : Tier.A,
                 module.RequiredTier));
     }
 
@@ -180,7 +180,7 @@ public sealed class ShellVisibilityCharacterizationTests
         {
             Roles.TenantAdmin => ModuleOrder.ToDictionary(key => key, key =>
                 key == "my-performance" ? ModuleVisibility.Hidden
-                : key is "intelligence" or "actions" ? tiered
+                : key is "intelligence" or "actions" or "campaigns" ? tiered
                 : ModuleVisibility.Visible),
             Roles.BranchManager => new Dictionary<string, ModuleVisibility>
             {
@@ -192,6 +192,7 @@ public sealed class ShellVisibilityCharacterizationTests
                 ["intelligence"] = tiered,
                 ["my-performance"] = ModuleVisibility.Hidden,
                 ["actions"] = tiered,
+                ["campaigns"] = tiered,
                 ["team"] = ModuleVisibility.Hidden,
                 ["review"] = ModuleVisibility.Hidden
             },
@@ -205,6 +206,7 @@ public sealed class ShellVisibilityCharacterizationTests
                 ["intelligence"] = ModuleVisibility.Hidden,
                 ["my-performance"] = tiered,
                 ["actions"] = tiered,
+                ["campaigns"] = tiered,
                 ["team"] = ModuleVisibility.Hidden,
                 ["review"] = ModuleVisibility.Hidden
             },

@@ -270,3 +270,16 @@ Agent dashboard
 Shell at the minimum window
 - Resize to 1100x700 and open Commissions: the shell scrolls the screen instead of leaving the grid off-window.
 - Open Business intelligence at the same size: it still scrolls its own page and shows one scrollbar, not two.
+
+## Promo campaigns checklist (`copilot/p2-promos`)
+
+- [ ] As `ana.b`, build a promo for Warm and Hot leads on one parcel. The count excludes people without consent and shows how many were removed, with no names.
+- [ ] Submit. As `admin.b`, reject with a note: it returns to Draft. Resubmit and approve.
+- [ ] Export the CSV: only names and the SMS number or email for consenting recipients. Open it and confirm no formulas run.
+- [ ] Export again: no duplicate rows. Clear one contact's consent, then Mark as sent: that recipient shows Skipped, the rest Sent.
+- [ ] Edit an approved campaign: it returns to Draft and needs approval again.
+- [ ] Let ValidTo pass: export is refused and the campaign shows Expired.
+- [ ] Confirm sending the promo changed no lead's score or quiet-lead reminder.
+- [ ] As `ben.b`, Ana's campaign and audience are not visible. A Branch Manager sees the list read-only. A Super Admin is refused.
+- [ ] On a payment reminder, Copy text and Mark as texted are muted without consent or for another agent's deal, and otherwise write one log row without dismissing the reminder.
+- [ ] Start the API and verify every tenant reaches `SchemaVersion` 11 after `Campaigns`.

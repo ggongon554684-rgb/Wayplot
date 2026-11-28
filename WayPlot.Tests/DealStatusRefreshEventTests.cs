@@ -199,6 +199,8 @@ public sealed class DealStatusRefreshEventTests
         public ILandownerPayoutRepository LandownerPayouts => null!;
         public ICommissionRepository Commissions => null!;
         public IReferralBonusRepository ReferralBonuses => null!;
+        public ICampaignRepository Campaigns => null!;
+        public IMessageLogRepository MessageLogs => null!;
 
         public Task<int> SaveAsync()
         {

@@ -284,6 +284,8 @@ public sealed class ActionDismissTests
         public ILandownerPayoutRepository LandownerPayouts => throw new NotSupportedException();
         public ICommissionRepository Commissions => throw new NotSupportedException();
         public IReferralBonusRepository ReferralBonuses => throw new NotSupportedException();
+        public ICampaignRepository Campaigns => throw new NotSupportedException();
+        public IMessageLogRepository MessageLogs => throw new NotSupportedException();
 
         public Task<int> SaveAsync() => Task.FromResult(1);
         public Task ExecuteInTransactionAsync(Func<Task> operation) => operation();

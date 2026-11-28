@@ -8,7 +8,8 @@ namespace WayPlot.Views;
 
 /// <summary>
 /// Tier B Actions: the follow-up, viewing and payment reminders the records already imply, grouped so
-/// the urgent ones are at the top. The screen never sends a message and never changes a record. It writes
+/// the urgent ones are at the top. The screen never sends a message: it prepares the text and records
+/// that you sent it yourself. Other than that it changes no record; it writes
 /// two tenant Settings only: the reminder the user has dismissed, and, for a Tenant Admin, the reminder
 /// periods the editor in the toolbar saves.
 /// </summary>
@@ -323,7 +324,78 @@ public partial class ActionsView : UserControl, IActionInboxView, IScreenView
             _detail.AddRow("Date", due.ToString("MMM d, yyyy", CultureInfo.CurrentCulture));
         if (item.Amount is { } amount)
             _detail.AddRow("Amount", "₱" + amount.ToString("N2", CultureInfo.GetCultureInfo("en-PH")));
+        if (item.Kind is ActionKind.PaymentDueSoon or ActionKind.PaymentOverdue && item.ContactId is not null)
+            _detail.AddRow("Payment reminder", ReminderActions(item));
         UpdateActions();
+    }
+
+    /// <summary>
+    /// Copy text and Mark as texted. They are muted with the service's own reason when the role or plan
+    /// cannot prepare a message; a customer without SMS consent is refused by the service on use.
+    /// </summary>
+    private Control ReminderActions(ActionItem item)
+    {
+        var host = new FlowLayoutPanel
+        {
+            AutoSize = true,
+            WrapContents = false,
+            Margin = Padding.Empty
+        };
+
+        var copy = new StyledButton
+        {
+            Text = "Copy text",
+            AutoSize = true,
+            Kind = ButtonKind.Secondary,
+            Margin = new Padding(0, 0, Theme.SpaceSm, 0)
+        };
+        var mark = new StyledButton
+        {
+            Text = "Mark as texted",
+            AutoSize = true,
+            Kind = ButtonKind.Secondary
+        };
+
+        var can = _presenter?.CanPrepareReminder ?? false;
+        var reason = can ? null : _presenter?.PrepareReminderUnavailableReason;
+        ButtonStyle.ApplyAvailability(
+            [
+                new ButtonAvailability(copy, true, can, reason, ButtonKind.Secondary),
+                new ButtonAvailability(mark, true, can, reason, ButtonKind.Secondary)
+            ],
+            _actionToolTip);
+
+        copy.Click += async (_, _) => await CopyReminderAsync(item.Signature);
+        mark.Click += async (_, _) => await MarkReminderTextedAsync(item.Signature);
+
+        host.Controls.Add(copy);
+        host.Controls.Add(mark);
+        return host;
+    }
+
+    /// <summary>Puts the words on the clipboard. Nothing is sent and the reminder stays in the list.</summary>
+    private async Task CopyReminderAsync(string signature)
+    {
+        if (_presenter is null) return;
+        var prepared = await _presenter.PrepareReminderAsync(signature);
+        if (IsDisposed) return;
+        if (!prepared.Ok || prepared.Value is null)
+        {
+            ShowStatus(prepared.Message, true);
+            return;
+        }
+
+        Clipboard.SetText(prepared.Value.Text);
+        ShowStatus("Reminder text copied. Send it yourself, then mark it as texted.", false);
+    }
+
+    /// <summary>Records the message without dismissing the reminder.</summary>
+    private async Task MarkReminderTextedAsync(string signature)
+    {
+        if (_presenter is null) return;
+        var marked = await _presenter.MarkReminderTextedAsync(signature);
+        if (IsDisposed) return;
+        ShowStatus(marked.Message, !marked.Ok);
     }
 
     /// <summary>

@@ -419,6 +419,8 @@ public sealed class Fix2L4Tests
         public ILandownerPayoutRepository LandownerPayouts => null!;
         public ICommissionRepository Commissions => null!;
         public IReferralBonusRepository ReferralBonuses => null!;
+        public ICampaignRepository Campaigns => null!;
+        public IMessageLogRepository MessageLogs => null!;
 
         public Task<int> SaveAsync() => Task.FromResult(1);
         public Task ExecuteInTransactionAsync(Func<Task> operation) => operation();

@@ -12,6 +12,14 @@ public enum LeadSource { Signboard, WalkIn, PhoneCall, Facebook, Referral, Other
 public enum LeadStage { New, Contacted, Viewing, Negotiation, Closed, Lost, Custom1, Custom2, Custom3, Custom4 }
 public enum InteractionType { Inquiry, Complaint, Feedback }
 public enum InteractionChannel { Call, Sms, Email, WalkIn, Viewing, Note }
+/// <summary>The approval flow a promo campaign moves through. Rejected returns to Draft with a note.</summary>
+public enum CampaignStatus { Draft, PendingApproval, Approved, Rejected, Sent, Cancelled, Expired }
+/// <summary>The only channels a campaign can use, because consent is stored per channel.</summary>
+public enum CampaignChannel { Sms, Email }
+/// <summary>What one row of the message log is about.</summary>
+public enum MessageKind { Promo, PaymentReminder }
+/// <summary>Where a prepared message stands. Exported means it is in the hand-off file, not that it was sent.</summary>
+public enum MessageLogStatus { Exported, Sent, Skipped, Failed }
 public enum ComplaintStatus { Open, Resolved }
 public enum DealStatus { Current, Overdue, FullyPaid, Cancelled, Defaulted }
 public enum DealMoneyOutcome { Refunded, PartlyRefunded, Kept }

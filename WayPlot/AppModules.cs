@@ -3,6 +3,7 @@ using WayPlot.domain.Common;
 using WayPlot.domain.Contracts;
 using WayPlot.domain.Interfaces;
 using WayPlot.domain.Services.Actions;
+using WayPlot.domain.Services.Campaigns;
 using WayPlot.domain.Services.Admin;
 using WayPlot.domain.Services.DataCollection;
 using WayPlot.domain.Services.Intelligence;
@@ -161,7 +162,22 @@ public static class AppModules
                     view.Presenter = new ActionInboxPresenter(
                         view,
                         services.GetRequiredService<ActionInboxService>(),
-                        services.GetRequiredService<ActionRulesService>());
+                        services.GetRequiredService<ActionRulesService>(),
+                        services.GetRequiredService<MessageService>());
+                    return view;
+                },
+                Roles.TenantAdmin, Roles.BranchManager, Roles.Agent)
+            .WithFeature(features => features.Actions),
+
+        AppModuleDescriptor.Create(
+                "campaigns", "Campaigns", NavSection.Actions, 20, Tier.B,
+                () =>
+                {
+                    var view = new CampaignsView();
+                    view.Presenter = new CampaignsPresenter(
+                        view,
+                        services.GetRequiredService<CampaignService>(),
+                        services.GetRequiredService<ParcelService>());
                     return view;
                 },
                 Roles.TenantAdmin, Roles.BranchManager, Roles.Agent)

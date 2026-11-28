@@ -303,6 +303,8 @@ public sealed class Fix2L2Tests
     {
         public ICommissionRepository Commissions { get; } = new CommissionRepository(store);
         public IReferralBonusRepository ReferralBonuses { get; } = new ReferralBonusRepository(store);
+        public ICampaignRepository Campaigns => null!;
+        public IMessageLogRepository MessageLogs => null!;
         public IStaffRepository Staff { get; } = new StaffRepository(store);
         public ISettingRepository Settings { get; } = new SettingRepository(store);
         public IDealRepository Deals { get; } = new DealRepository(store);

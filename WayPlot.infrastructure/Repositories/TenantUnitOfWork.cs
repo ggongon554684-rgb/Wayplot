@@ -37,6 +37,8 @@ internal sealed class TenantUnitOfWork : ITenantUnitOfWork
         LandownerPayouts = new LandownerPayoutRepository(db);
         Commissions = new CommissionRepository(db);
         ReferralBonuses = new ReferralBonusRepository(db);
+        Campaigns = new CampaignRepository(db);
+        MessageLogs = new MessageLogRepository(db);
     }
 
     public IOwnerRepository Owners { get; }
@@ -56,6 +58,8 @@ internal sealed class TenantUnitOfWork : ITenantUnitOfWork
     public ILandownerPayoutRepository LandownerPayouts { get; }
     public ICommissionRepository Commissions { get; }
     public IReferralBonusRepository ReferralBonuses { get; }
+    public ICampaignRepository Campaigns { get; }
+    public IMessageLogRepository MessageLogs { get; }
 
     public async Task<int> SaveAsync()
     {

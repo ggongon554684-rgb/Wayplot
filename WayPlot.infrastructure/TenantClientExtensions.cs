@@ -5,6 +5,7 @@ using WayPlot.domain.Events;
 using WayPlot.domain.Interfaces;
 using WayPlot.domain.Repositories;
 using WayPlot.domain.Services.Actions;
+using WayPlot.domain.Services.Campaigns;
 using WayPlot.domain.Services.Admin;
 using WayPlot.domain.Services.DataCollection;
 using WayPlot.domain.Services.Intelligence;
@@ -12,6 +13,7 @@ using WayPlot.domain.Services.MainTransaction;
 using WayPlot.infrastructure.Common;
 using WayPlot.infrastructure.Data.Seed;
 using WayPlot.infrastructure.Events;
+using WayPlot.infrastructure.Messaging;
 using WayPlot.infrastructure.Repositories;
 using WayPlot.infrastructure.Tenancy;
 
@@ -63,6 +65,10 @@ public static class TenantClientExtensions
         services.AddSingleton<LeadScoringRulesService>();
         services.AddSingleton<ActionInboxService>();
         services.AddSingleton<ActionRulesService>();
+        services.AddSingleton<IMessageSender, ManualHandoffSender>();
+        services.AddSingleton<ICampaignScoringRules, CampaignScoringRules>();
+        services.AddSingleton<CampaignService>();
+        services.AddSingleton<MessageService>();
         services.AddSingleton<TenantSeeder>();
         return services;
     }

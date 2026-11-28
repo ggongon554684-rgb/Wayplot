@@ -208,3 +208,21 @@ public interface ILandownerPayoutRepository
     Task<IReadOnlyList<LandownerPayout>> ListByDealAsync(Guid dealId);
     void Add(LandownerPayout payout);
 }
+
+/// <summary>Promo campaigns. Every read takes the caller's scope so a campaign never leaves its owner.</summary>
+public interface ICampaignRepository
+{
+    Task<Campaign?> GetAsync(Guid id, TenantDataScope? scope = null);
+    Task<IReadOnlyList<Campaign>> ListAsync(TenantDataScope? scope = null);
+    Task<IReadOnlyList<Campaign>> ListByParcelAsync(Guid parcelId, TenantDataScope? scope = null);
+    void Add(Campaign campaign);
+}
+
+/// <summary>The message log: what the app prepared and what a person says happened.</summary>
+public interface IMessageLogRepository
+{
+    Task<IReadOnlyList<MessageLog>> ListByCampaignAsync(Guid campaignId, TenantDataScope? scope = null);
+    Task<IReadOnlyList<MessageLog>> ListByContactAsync(Guid contactId, TenantDataScope? scope = null);
+    Task<bool> ExistsAsync(Guid campaignId, Guid contactId);
+    void Add(MessageLog log);
+}
