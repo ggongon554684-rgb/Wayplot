@@ -1,0 +1,328 @@
+using System.ComponentModel;
+using System.Globalization;
+using WayPlot.domain.Services.Actions;
+using WayPlot.Presenters;
+using WayPlot.UI;
+
+namespace WayPlot.Views;
+
+/// <summary>
+/// Tier B Actions: the follow-up, viewing and payment reminders the records already imply, grouped so
+/// the urgent ones are at the top. The screen never sends a message and never changes a record; the one
+/// thing it writes is the tenant Setting that remembers a reminder the user has dismissed.
+/// </summary>
+public partial class ActionsView : UserControl, IActionInboxView, IScreenView
+{
+    private readonly DetailSection _detail = new()
+    {
+        Dock = DockStyle.Fill,
+        Heading = "Selected reminder"
+    };
+
+    private ActionInboxPresenter? _presenter;
+    private ActionInbox? _inbox;
+    private ActionItem? _selected;
+    private string? _undoSignature;
+
+    public ActionsView()
+    {
+        InitializeComponent();
+        ApplyTheme();
+        _detailHost.Controls.Add(_detail);
+        _refreshButton.Click +=
+            (_, _) => AsyncUiEvent.Run(this, RefreshAsync, "Could not refresh the reminders. Try again.");
+        _dismissButton.Click +=
+            (_, _) => AsyncUiEvent.Run(this, DismissAsync, "Could not dismiss the reminder. Try again.");
+        _undoLink.LinkClicked +=
+            (_, _) => AsyncUiEvent.Run(this, UndoAsync, "Could not restore the reminder. Try again.");
+        _listQueue.SelectedIndexChanged += (_, _) => SelectionChanged();
+        // ClientSizeChanged, not Resize: adding rows grows a vertical scrollbar, which narrows the
+        // client area and must reclaim that width from the reminder column.
+        _listQueue.ClientSizeChanged += (_, _) => FitColumns();
+        SelectionChanged();
+    }
+
+    public string Title => "Actions";
+
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public ActionInboxPresenter? Presenter
+    {
+        set => _presenter = value;
+    }
+
+    protected override void OnLoad(EventArgs e)
+    {
+        base.OnLoad(e);
+        if (DesignMode || _presenter is null) return;
+        AsyncUiEvent.Run(this, RefreshAsync, "The reminders could not be loaded. Try again.");
+    }
+
+    private void ApplyTheme()
+    {
+        BackColor = Theme.Canvas;
+        _statusLabel.Font = Theme.Small;
+        _statusLabel.ForeColor = Theme.TextMuted;
+        _rulesLabel.Font = Theme.Small;
+        _rulesLabel.ForeColor = Theme.TextMuted;
+        _listQueue.Font = Theme.Body;
+        _listQueue.BackColor = Theme.Surface;
+        _listQueue.ForeColor = Theme.Text;
+        ButtonStyle.Apply(_refreshButton, true);
+        ButtonStyle.Apply(_dismissButton, ButtonKind.Secondary);
+    }
+
+    private async Task RefreshAsync()
+    {
+        if (_presenter is null) return;
+        await _presenter.LoadAsync();
+    }
+
+    private async Task DismissAsync()
+    {
+        if (_presenter is null) return;
+        await _presenter.DismissAsync();
+    }
+
+    /// <summary>Undo, for the reminder the confirmation line is still offering.</summary>
+    private async Task UndoAsync()
+    {
+        if (_presenter is null || _undoSignature is not { } signature) return;
+        await _presenter.UndoAsync(signature);
+    }
+
+    // ------------------------------------------------------------ hand-off to the record
+
+    /// <summary>Opens the reminder's contact on the Contacts screen.</summary>
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Action<Guid>? ShowContactRequested { get; set; }
+
+    /// <summary>Opens the reminder's parcel on the map.</summary>
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Action<Guid>? ShowParcelRequested { get; set; }
+
+    /// <summary>Opens the deal behind a payment reminder.</summary>
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Action<Guid>? ShowDealRequested { get; set; }
+
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public string? SelectedSignature => _selected?.Signature;
+
+    // ---------------------------------------------------------------- binding
+
+    /// <summary>Raised after a load, so the shell's reminder bell can follow a dismissal.</summary>
+    public event EventHandler? InboxChanged;
+
+    public void ShowInbox(ActionInbox inbox)
+    {
+        if (IsDisposed) return;
+        _inbox = inbox;
+        _rulesLabel.Text = $"Quiet lead after {Days(inbox.Rules.QuietDays)}  ·  " +
+                           $"Viewing flagged {Days(inbox.Rules.ViewingLeadDays)} ahead  ·  " +
+                           $"Payment flagged {Days(inbox.Rules.PaymentLeadDays)} ahead";
+
+        _listQueue.BeginUpdate();
+        _listQueue.Items.Clear();
+        _listQueue.Groups.Clear();
+        foreach (var kind in GroupOrder)
+        {
+            var items = inbox.Items.Where(item => item.Kind == kind).ToList();
+            if (items.Count == 0) continue;
+            var group = new ListViewGroup($"{GroupTitle(kind)} ({items.Count})");
+            _listQueue.Groups.Add(group);
+            foreach (var item in items)
+            {
+                var row = new ListViewItem(item.ContactName, group) { Tag = item };
+                row.SubItems.Add(ReminderText.When(item));
+                _listQueue.Items.Add(row);
+            }
+        }
+        _listQueue.EndUpdate();
+        FitColumns();
+        ShowStatus(inbox.Caption, false);
+        SelectionChanged();
+        InboxChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// Selects a reminder by signature, so the bell's panel can open the record behind it. False means
+    /// the reminder is no longer in the list (it may have been dismissed since the panel was built).
+    /// </summary>
+    public bool SelectReminder(string signature)
+    {
+        if (IsDisposed || string.IsNullOrEmpty(signature)) return false;
+        foreach (ListViewItem row in _listQueue.Items)
+        {
+            if (row.Tag is not ActionItem item || item.Signature != signature) continue;
+            row.Selected = true;
+            row.Focused = true;
+            _listQueue.EnsureVisible(row.Index);
+            _listQueue.Focus();
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// One short line after a dismissal, with Undo beside it while the reminder can still be put back.
+    /// An empty message only clears the Undo affordance, so it never wipes an error already shown.
+    /// </summary>
+    public void ShowConfirmation(string message, string? undoSignature)
+    {
+        if (IsDisposed) return;
+        _undoSignature = undoSignature;
+        _undoLink.Visible = undoSignature is not null;
+        if (!string.IsNullOrWhiteSpace(message)) ShowStatus(message, false);
+    }
+
+    /// <summary>
+    /// A value that opens its record when the workspace has that screen. Without a target the text is
+    /// still readable but muted, with the reason in its tooltip, so nothing looks clickable that is not.
+    /// </summary>
+    private Control HandOff(string text, Action<Guid>? open, Guid? id, string unavailable)
+    {
+        var shown = string.IsNullOrWhiteSpace(text) ? "—" : text;
+        if (open is not null && id is { } target && target != Guid.Empty)
+        {
+            var link = new LinkLabel
+            {
+                AutoSize = true,
+                Font = Theme.Body,
+                LinkColor = Theme.Primary,
+                ActiveLinkColor = Theme.PrimaryDark,
+                LinkBehavior = LinkBehavior.HoverUnderline,
+                TabStop = true,
+                Text = shown,
+                AccessibleName = shown,
+                AccessibleDescription = "Opens the record behind this reminder."
+            };
+            link.LinkClicked += (_, _) =>
+            {
+                try
+                {
+                    open(target);
+                }
+                catch (Exception ex)
+                {
+                    AppLog.Error("ActionsView.HandOff", ex);
+                    ShowStatus("That record could not be opened. Try again.", true);
+                }
+            };
+            return link;
+        }
+
+        var muted = new Label
+        {
+            AutoSize = true,
+            Font = Theme.Body,
+            ForeColor = Theme.TextMuted,
+            Text = shown
+        };
+        _actionToolTip.SetToolTip(muted, open is null ? unavailable : "No record behind this reminder.");
+        return muted;
+    }
+
+    public void ShowStatus(string text, bool isError)
+    {
+        if (IsDisposed) return;
+        _statusLabel.Text = text;
+        _statusLabel.ForeColor = isError ? Theme.ErrorText : Theme.TextMuted;
+    }
+
+    private static readonly ActionKind[] GroupOrder =
+    [
+        ActionKind.PaymentOverdue,
+        ActionKind.ViewingOutcomeMissing,
+        ActionKind.ViewingSoon,
+        ActionKind.PaymentDueSoon,
+        ActionKind.LeadWentQuiet
+    ];
+
+    private static string GroupTitle(ActionKind kind) => kind switch
+    {
+        ActionKind.PaymentOverdue => "Payments overdue",
+        ActionKind.ViewingOutcomeMissing => "Viewings without an outcome",
+        ActionKind.ViewingSoon => "Viewings coming up",
+        ActionKind.PaymentDueSoon => "Payments due soon",
+        _ => "Leads gone quiet"
+    };
+
+    private void SelectionChanged()
+    {
+        _selected = _listQueue.SelectedItems.Count > 0
+            ? _listQueue.SelectedItems[0].Tag as ActionItem
+            : null;
+
+        _detail.Clear();
+        if (_selected is not { } item)
+        {
+            _detail.AddRow("Reminder", _inbox is null || _inbox.Items.Count == 0
+                ? "Nothing needs attention right now."
+                : "Select a reminder to see the record behind it.");
+            UpdateActions();
+            return;
+        }
+
+        _detail.AddRow("Type", ReminderText.KindLabel(item.Kind));
+        _detail.AddRow("Contact", HandOff(item.ContactName, ShowContactRequested, item.ContactId,
+            "Contacts are not part of your workspace."));
+        _detail.AddRow("Parcel", HandOff(item.ParcelLabel, ShowParcelRequested, item.ParcelId,
+            "The parcel map is not part of your workspace."));
+        if (item.DealId is { } dealId)
+            _detail.AddRow("Deal", HandOff("Open deal", ShowDealRequested, dealId,
+                "Deals & payments are not part of your workspace."));
+        _detail.AddRow("Agent", item.AgentName ?? "Unassigned");
+        _detail.AddRow("What", item.Detail);
+        if (item.DueOn is { } due)
+            _detail.AddRow("Date", due.ToString("MMM d, yyyy", CultureInfo.CurrentCulture));
+        if (item.Amount is { } amount)
+            _detail.AddRow("Amount", "₱" + amount.ToString("N2", CultureInfo.GetCultureInfo("en-PH")));
+        UpdateActions();
+    }
+
+    /// <summary>
+    /// The dismiss control stays visible but muted, with the reason in its tooltip: until a reminder is
+    /// selected, and for a role or read-only workspace that cannot dismiss at all. The service refuses
+    /// the same cases, so the screen is a courtesy only.
+    /// </summary>
+    private void UpdateActions()
+    {
+        var canDismiss = _presenter?.CanDismiss ?? false;
+        string? reason;
+        if (!canDismiss)
+            reason = _presenter?.DismissUnavailableReason;
+        else
+            reason = _selected is null ? "Select a reminder to dismiss it." : null;
+
+        ButtonStyle.ApplyAvailability(
+        [
+            new(_dismissButton, true, canDismiss && _selected is not null, reason, ButtonKind.Secondary)
+        ], _actionToolTip);
+    }
+
+    /// <summary>The reminder column fills the list; the "When" column is sized to its content.</summary>
+    private void FitColumns()
+    {
+        if (_listQueue.ClientSize.Width <= 0) return;
+        var whenWidth = Math.Max(
+            TextRenderer.MeasureText("When", _listQueue.Font).Width + Theme.SpaceLg * 2,
+            _listQueue.Items.Count == 0
+                ? 0
+                : _listQueue.Items.Cast<ListViewItem>().Max(item => TextRenderer.MeasureText(
+                    item.SubItems.Count > 1 ? item.SubItems[1].Text : string.Empty,
+                    _listQueue.Font).Width) + Theme.SpaceLg * 2);
+        colWhen.Width = whenWidth;
+        // The client width includes the vertical scrollbar's lane; leave it out or the columns end a
+        // pixel past the edge and Windows turns on a horizontal bar for nothing.
+        colReminder.Width = Math.Max(LogicalToDeviceUnits(200),
+            _listQueue.ClientSize.Width - whenWidth
+            - SystemInformation.VerticalScrollBarWidth - LogicalToDeviceUnits(Theme.SpaceSm));
+    }
+
+    private static string Days(int days) => days == 1 ? "1 day" : $"{days} days";
+}

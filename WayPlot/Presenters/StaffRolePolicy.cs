@@ -1,0 +1,31 @@
+using WayPlot.domain.Common;
+using WayPlot.domain.Contracts;
+
+namespace WayPlot.Presenters;
+
+/// <summary>
+/// The single place that interprets staff role strings for the assignable-Agent and last-active
+/// Tenant Admin presentation rules. It mirrors existing permissions; it does not create new ones.
+/// </summary>
+public static class StaffRolePolicy
+{
+    /// <summary>Only Agents can receive leads, imported contacts or pipeline filter choices.</summary>
+    public static bool IsAssignableAgentRole(string role) => role == Roles.Agent;
+
+    /// <summary>True for the Tenant Admin role string.</summary>
+    public static bool IsTenantAdminRole(string role) => role == Roles.TenantAdmin;
+
+    /// <summary>
+    /// Mirrors the existing StaffService guard: the last active Tenant Admin cannot be deactivated.
+    /// The member must be in <paramref name="allStaff"/> for the count to include them.
+    /// </summary>
+    public static bool IsLastActiveTenantAdmin(StaffListItem member, IReadOnlyList<StaffListItem> allStaff)
+    {
+        ArgumentNullException.ThrowIfNull(member);
+        ArgumentNullException.ThrowIfNull(allStaff);
+        if (!member.IsActive || !IsTenantAdminRole(member.Role)) return false;
+
+        var activeAdmins = allStaff.Count(item => item.IsActive && IsTenantAdminRole(item.Role));
+        return activeAdmins <= 1;
+    }
+}

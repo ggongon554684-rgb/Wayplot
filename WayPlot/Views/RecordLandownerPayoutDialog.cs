@@ -8,19 +8,55 @@ using WayPlot.UI;
 
 namespace WayPlot.Views;
 
-public partial class RecordLandownerPayoutDialog : Form
+public partial class RecordLandownerPayoutDialog : DialogBase
 {
     private static readonly CultureInfo PhilippineCulture = CultureInfo.GetCultureInfo("en-PH");
+    private readonly FieldRow _errorRow;
     private DealListItem? _deal;
 
     public RecordLandownerPayoutDialog()
     {
-        InitializeComponent();
-        ApplyTheme();
+        Heading = "Record landowner payout";
+        Text = "Record landowner payout";
+
+        lblDeal = new Label { AutoSize = true, Font = Theme.Small, ForeColor = Theme.TextMuted };
+        lblOwner = new Label { AutoSize = true, Font = Theme.BodyBold, ForeColor = Theme.TextPrimary };
+        lblRemaining = new Label { AutoSize = true, Font = Theme.BodyBold, ForeColor = Theme.TextPrimary };
+        dtpPaidDate = new DateTimePicker { Dock = DockStyle.Fill, Format = DateTimePickerFormat.Short };
+        nudAmount = new NumericUpDown
+        {
+            Dock = DockStyle.Fill,
+            DecimalPlaces = 2,
+            Minimum = 0M,
+            Maximum = LandownerPayoutRules.MaximumAmount,
+            ThousandsSeparator = true
+        };
+        txtReference = new TextBox { Dock = DockStyle.Fill, MaxLength = 100 };
+        _errorRow = new FieldRow(new Label { AutoSize = true }) { LabelText = "Message" };
+
         dtpPaidDate.Value = DateTime.Today;
         dtpPaidDate.MaxDate = DateTime.Today;
-        nudAmount.Maximum = LandownerPayoutRules.MaximumAmount;
-        btnSave.Click += (_, _) => AsyncUiEvent.Run(this, SaveAsync, "Could not record the landowner payout. Try again.");
+
+        var section = new FormSection("Payout details");
+        section.AddRows([
+            new FieldRow(lblDeal) { LabelText = "Selected deal" },
+            new FieldRow(lblOwner) { LabelText = "Landowner" },
+            new FieldRow(lblRemaining),
+            new FieldRow(dtpPaidDate) { LabelText = "Paid date", Required = true },
+            new FieldRow(nudAmount) { LabelText = "Amount", Required = true },
+            new FieldRow(txtReference) { LabelText = "Reference (required, maximum 100 characters)", Required = true },
+            _errorRow
+        ]);
+        AddSection(section);
+
+        btnCancel = AddFooterButton("Cancel", false, DialogResult.Cancel);
+        // SaveAsync sets OK only after a successful save, so the button itself stays None.
+        btnSave = AddFooterButton("Record payout", true, DialogResult.None);
+        AcceptButton = btnSave;
+        CancelButton = btnCancel;
+        btnSave.Click += (_, _) =>
+            AsyncUiEvent.Run(this, SaveAsync, "Could not record the landowner payout. Try again.");
+        FitToContent();
     }
 
     [Browsable(false)]
@@ -63,38 +99,12 @@ public partial class RecordLandownerPayoutDialog : Form
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public ServiceResult<LandownerPayoutListItem>? Result { get; private set; }
 
-    private void ApplyTheme()
-    {
-        BackColor = Theme.Page;
-        Font = Theme.Body;
-        lblTitle.Font = Theme.Heading;
-        lblTitle.ForeColor = Theme.Navy;
-        lblDeal.Font = Theme.Small;
-        lblDeal.ForeColor = Theme.Muted;
-        lblOwner.Font = Theme.BodyBold;
-        lblOwner.ForeColor = Theme.Text;
-        lblRemaining.Font = Theme.BodyBold;
-        lblRemaining.ForeColor = Theme.Text;
-        lblPaidDate.Font = Theme.Small;
-        lblPaidDate.ForeColor = Theme.Muted;
-        lblAmount.Font = Theme.Small;
-        lblAmount.ForeColor = Theme.Muted;
-        lblReference.Font = Theme.Small;
-        lblReference.ForeColor = Theme.Muted;
-        lblError.ForeColor = ColorTranslator.FromHtml("#8F2A1B");
-        dtpPaidDate.Font = Theme.Body;
-        nudAmount.Font = Theme.Body;
-        txtReference.Font = Theme.Body;
-        ButtonStyle.Apply(btnSave, primary: true);
-        ButtonStyle.Apply(btnCancel, primary: false);
-    }
-
     private async Task SaveAsync()
     {
         if (_deal is null || SaveHandler is null)
             return;
 
-        lblError.Visible = false;
+        _errorRow.ClearError();
         btnSave.Enabled = false;
         try
         {
@@ -103,8 +113,7 @@ public partial class RecordLandownerPayoutDialog : Form
             if (IsDisposed) return;
             if (!result.Ok)
             {
-                lblError.Text = result.Message;
-                lblError.Visible = true;
+                _errorRow.SetError(result.Message);
                 return;
             }
 

@@ -45,3 +45,5 @@ Multi-tenant, map-based CRM for land and real estate businesses. Staff are the o
 
 ## Reporting
 End every run with: files changed, every method added, assumptions, and what you could not verify. If you could not run or see something, say so.
+
+UI work: follow docs/UI_MASTER_PROMPT.md (standing rules S1-S13, phases M0-M9) and report in the S13 format.

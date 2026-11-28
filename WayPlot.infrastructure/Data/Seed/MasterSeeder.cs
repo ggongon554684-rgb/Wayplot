@@ -76,10 +76,12 @@ public static class MasterSeeder
             ("ana.a", "Ana", Roles.Agent, Tier.A),
             ("ben.a", "Ben", Roles.Agent, Tier.A),
             ("admin.b", "Admin (Tenant B)", Roles.TenantAdmin, Tier.B),
+            ("ana.b", "Ana (Tenant B)", Roles.Agent, Tier.B),
             ("ben.b", "Ben", Roles.Agent, Tier.B),
             ("admin.c", "Admin (Tenant C)", Roles.TenantAdmin, Tier.C),
             ("mgr.mandaluyong.c", "Branch Manager", Roles.BranchManager, Tier.C),
-            ("ana.c", "Ana", Roles.Agent, Tier.C)
+            ("ana.c", "Ana", Roles.Agent, Tier.C),
+            ("ben.c", "Ben (Tenant C)", Roles.Agent, Tier.C)
         };
 
         var users = sp.GetRequiredService<UserManager<AppUser>>();

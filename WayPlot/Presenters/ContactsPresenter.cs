@@ -12,6 +12,7 @@ public interface IContactsView
     void ShowContacts(IReadOnlyList<PeopleListItemDto> people);
     void ShowStatus(string text, bool isError);
     bool IsDisposed { get; }
+    bool IsAssignableAgent(StaffListItem staff);
 }
 
 /// <summary>Loads and searches the contact list and saves new contacts. All rules stay in ContactService.</summary>
@@ -25,7 +26,9 @@ public sealed class ContactsPresenter(
     DealService deals,
     DocumentService documents,
     ICurrentUser user,
-    TenantAccessPolicy access)
+    ITenantFeatures features,
+    TenantAccessPolicy access,
+    IPipelineStageProvider pipelineStages)
 {
     private int _latest;
 
@@ -43,6 +46,17 @@ public sealed class ContactsPresenter(
         : "Only Agents and Tenant Admins can add deal documents.";
     public bool CanAddOrSwitchLeads => access.CanMutateData;
     public string LeadMutationUnavailableReason => access.MutationUnavailableReason;
+
+    /// <summary>FIX2 L4: display names and order for stage choices come only from the configured provider.</summary>
+    public IReadOnlyList<PipelineStageInfo> LeadStages => pipelineStages.GetStages();
+
+    /// <summary>The signed-in session and plan flags used by screen-extension slots.</summary>
+    public ICurrentUser CurrentUser => user;
+    public ITenantFeatures Features => features;
+
+    /// <summary>Only active Agents can receive imported or filtered contacts.</summary>
+    public static bool IsAssignableAgentRole(string role) => StaffRolePolicy.IsAssignableAgentRole(role);
+    public bool IsAssignableAgent(StaffListItem staff) => IsAssignableAgentRole(staff.Role);
 
     private IReadOnlySet<PersonKind> _kinds = new HashSet<PersonKind>();
     private Guid? _agentFilter;
@@ -153,6 +167,10 @@ public sealed class ContactsPresenter(
 
     public async Task<ServiceResult<IReadOnlyList<LeadMoveOptionDto>>> GetAllowedMovesAsync(Guid leadId) =>
         await leads.GetAllowedMovesAsync(leadId);
+
+    /// <summary>FIX2 L4: the Contacts detail Move stage action uses the same service path as the parcel dialog.</summary>
+    public async Task<ServiceResult<LeadDto>> MoveStageAsync(MoveStageRequest request) =>
+        await leads.MoveStageAsync(request);
 
     public async Task<ServiceResult<IReadOnlyList<DealCandidateItem>>> GetDealCandidatesAsync() =>
         await deals.ListCandidatesAsync();

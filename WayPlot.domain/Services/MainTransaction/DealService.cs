@@ -698,8 +698,10 @@ public sealed class DealService(
         var accessFailure = DealAccessFailure(deal);
         if (accessFailure is not null)
             return ServiceResult<PaymentListItem>.Fail(accessFailure);
-        if (deal.Status != DealStatus.Current || deal.ConfirmedAtUtc is null || !deal.IsActive)
-            return ServiceResult<PaymentListItem>.Fail("Payments can only be recorded for an active, confirmed deal.");
+        if (deal.Status is not (DealStatus.Current or DealStatus.Overdue)
+            || deal.ConfirmedAtUtc is null || !deal.IsActive)
+            return ServiceResult<PaymentListItem>.Fail(
+                "Payments can only be recorded for an active, confirmed Current or Overdue deal.");
 
         var remaining = RemainingBalance(deal);
         if (request.Amount > remaining)

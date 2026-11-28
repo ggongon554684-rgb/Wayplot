@@ -1,20 +1,59 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 using WayPlot.domain.Common;
 using WayPlot.domain.Contracts;
 using WayPlot.UI;
 
 namespace WayPlot.Views;
 
-public partial class LogInteractionDialog : Form
+public partial class LogInteractionDialog : DialogBase
 {
     private readonly InteractionChannel[] _channels = Enum.GetValues<InteractionChannel>();
+    private readonly FieldRow _errorRow;
     private readonly List<Guid> _leadIds = [];
     private int _searchTicket;
 
     public LogInteractionDialog()
     {
-        InitializeComponent();
-        ApplyTheme();
+        Heading = "Log interaction";
+
+        txtLeadSearch = new TextBox
+        {
+            Dock = DockStyle.Fill,
+            PlaceholderText = "Search contact or parcel"
+        };
+        cboLead = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
+        lblLeadStatus = new Label { AutoSize = true, ForeColor = Theme.TextMuted };
+        cboType = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
+        cboChannel = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
+        dtpOccurredAt = new DateTimePicker
+        {
+            Dock = DockStyle.Fill,
+            CustomFormat = "yyyy-MM-dd HH:mm",
+            Format = DateTimePickerFormat.Custom,
+            ShowUpDown = true
+        };
+        txtNote = new TextBox
+        {
+            Dock = DockStyle.Fill,
+            Multiline = true,
+            ScrollBars = ScrollBars.Vertical,
+            MaxLength = 2000,
+            MinimumSize = new Size(0, LogicalToDeviceUnits(136))
+        };
+        cboRating = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
+        ratingLayout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 1
+        };
+        ratingLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        ratingLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+        ratingLayout.Controls.Add(cboRating, 0, 0);
+        _errorRow = new FieldRow(new Label { AutoSize = true }) { LabelText = "Message" };
+
+        components = new System.ComponentModel.Container();
+        searchTimer = new System.Windows.Forms.Timer(components) { Interval = 300 };
 
         foreach (var kind in InteractionLogKinds.All)
             cboType.Items.Add(kind);
@@ -28,6 +67,26 @@ public partial class LogInteractionDialog : Form
         dtpOccurredAt.Value = DateTime.Now;
         UpdateInteractionFields();
 
+        var section = new FormSection("Interaction details");
+        section.AddRows([
+            new FieldRow(txtLeadSearch) { LabelText = "Lead", Required = true },
+            new FieldRow(cboLead) { LabelText = "Selected lead", Required = true },
+            new FieldRow(lblLeadStatus) { LabelText = "Search result" },
+            new FieldRow(cboType) { LabelText = "Type", Required = true },
+            new FieldRow(cboChannel) { LabelText = "Channel", Required = true },
+            new FieldRow(dtpOccurredAt) { LabelText = "When", Required = true },
+            new FieldRow(txtNote) { LabelText = "Note" },
+            new FieldRow(ratingLayout) { LabelText = "Rating" },
+            _errorRow
+        ]);
+        AddSection(section);
+
+        btnCancel = AddFooterButton("Cancel", false, DialogResult.Cancel);
+        // SaveAsync sets OK only after a successful save, so the button itself stays None.
+        btnSave = AddFooterButton("Log interaction", true, DialogResult.None);
+        AcceptButton = btnSave;
+        CancelButton = btnCancel;
+
         cboType.SelectedIndexChanged += (_, _) => UpdateInteractionFields();
         txtLeadSearch.TextChanged += (_, _) => { searchTimer.Stop(); searchTimer.Start(); };
         searchTimer.Tick += (_, _) => AsyncUiEvent.Run(this, async () =>
@@ -38,6 +97,8 @@ public partial class LogInteractionDialog : Form
         btnSave.Click += (_, _) => AsyncUiEvent.Run(this, SaveAsync, "Could not save the interaction. Try again.");
         Shown += (_, _) => AsyncUiEvent.Run(this, InitializeLeadAsync, "Could not load the lead. Try again.");
         FormClosed += (_, _) => searchTimer.Stop();
+        ratingLayout.Paint += ratingLayout_Paint;
+        FitToContent();
     }
 
     [Browsable(false)]
@@ -63,30 +124,6 @@ public partial class LogInteractionDialog : Form
     [Browsable(false)]
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public ServiceResult<InteractionListItem>? Result { get; private set; }
-
-    private void ApplyTheme()
-    {
-        BackColor = Theme.Page;
-        Font = Theme.Body;
-        lblTitle.Font = Theme.Heading;
-        lblTitle.ForeColor = Theme.Navy;
-        foreach (var label in new[] { lblLead, lblType, lblChannel, lblWhen, lblNote, lblRating })
-        {
-            label.Font = Theme.Small;
-            label.ForeColor = Theme.Muted;
-        }
-        lblLeadStatus.ForeColor = Theme.Muted;
-        lblError.ForeColor = ColorTranslator.FromHtml("#8F2A1B");
-        txtLeadSearch.Font = Theme.Body;
-        cboLead.Font = Theme.Body;
-        cboType.Font = Theme.Body;
-        cboChannel.Font = Theme.Body;
-        dtpOccurredAt.Font = Theme.Body;
-        txtNote.Font = Theme.Body;
-        cboRating.Font = Theme.Body;
-        ButtonStyle.Apply(btnSave, primary: true);
-        ButtonStyle.Apply(btnCancel, primary: false);
-    }
 
     private async Task InitializeLeadAsync()
     {
@@ -204,7 +241,7 @@ public partial class LogInteractionDialog : Form
             txtNote.Text,
             rating);
 
-        lblError.Visible = false;
+        _errorRow.ClearError();
         btnSave.Enabled = false;
         try
         {
@@ -229,17 +266,16 @@ public partial class LogInteractionDialog : Form
     {
         if (IsDisposed) return;
         lblLeadStatus.Text = text;
-        lblLeadStatus.ForeColor = isError ? ColorTranslator.FromHtml("#8F2A1B") : Theme.Muted;
+        lblLeadStatus.ForeColor = isError ? Theme.ErrorText : Theme.TextMuted;
     }
 
     private void ShowError(string text)
     {
         if (IsDisposed) return;
-        lblError.Text = text;
-        lblError.Visible = true;
+        _errorRow.SetError(text);
     }
 
-    private void ratingLayout_Paint(object sender, PaintEventArgs e)
+    private void ratingLayout_Paint(object? sender, PaintEventArgs e)
     {
 
     }

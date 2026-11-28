@@ -462,6 +462,19 @@ internal sealed class LeadRepository(TenantDbContext db) : ILeadRepository
             .ToListAsync();
     }
 
+    /// <summary>
+    /// Open leads for the reminder inbox. Deliberately uncapped and ordered quietest first: the browse
+    /// list's newest-500 order would drop the quietest leads, which are the ones the inbox exists to show.
+    /// </summary>
+    public async Task<IReadOnlyList<Lead>> ListForRemindersAsync(TenantDataScope scope) =>
+        await ApplyScope(db.Leads.AsNoTracking()
+                .Include(l => l.Contact)
+                .Include(l => l.Parcel)
+                .Where(l => l.Stage != LeadStage.Closed && l.Stage != LeadStage.Lost), scope)
+            .OrderBy(l => l.LastActivityAtUtc)
+            .ThenBy(l => l.Id)
+            .ToListAsync();
+
     public Task<int> CountOpenByStageAsync(LeadStage stage) =>
         db.Leads.CountAsync(lead => lead.Stage == stage
             && lead.Stage != LeadStage.Closed
@@ -604,6 +617,31 @@ internal sealed class DealRepository(TenantDbContext db) : IDealRepository
             .OrderByDescending(d => d.CreatedAtUtc)
             .ThenByDescending(d => d.Id)
             .Take(500)
+            .ToListAsync();
+    }
+
+    /// <summary>
+    /// Confirmed live deals for the reminder inbox. Deliberately uncapped and ordered oldest first: the
+    /// browse list's newest-500 order would drop the oldest unpaid deals, whose balances matter most.
+    /// </summary>
+    public async Task<IReadOnlyList<Deal>> ListForRemindersAsync(TenantDataScope scope)
+    {
+        IQueryable<Deal> query = db.Deals.AsNoTracking()
+            .Include(d => d.Lead).ThenInclude(l => l.Contact)
+            .Include(d => d.Lead).ThenInclude(l => l.Parcel)
+            .Include(d => d.Payments)
+            .Where(d => d.IsActive
+                && d.ConfirmedAtUtc != null
+                && (d.Status == DealStatus.Current || d.Status == DealStatus.Overdue));
+
+        if (scope.Kind == TenantDataScopeKind.Agent && scope.StaffId is { } staffId)
+            query = query.Where(d => d.AgentStaffId == staffId);
+        else if (scope.Kind == TenantDataScopeKind.Branch && scope.BranchId is { } branchId)
+            query = query.Where(d => d.BranchId == branchId);
+
+        return await query
+            .OrderBy(d => d.CreatedAtUtc)
+            .ThenBy(d => d.Id)
             .ToListAsync();
     }
 

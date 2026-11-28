@@ -6,6 +6,7 @@ using WayPlot.domain.Interfaces;
 using WayPlot.infrastructure;
 using WayPlot.Presenters;
 using WayPlot.Views;
+using WayPlot.domain.Services.Actions;
 using WayPlot.domain.Services.DataCollection;
 using WayPlot.domain.Services.MainTransaction;
 using WayPlot.domain.Services.Admin;
@@ -19,6 +20,7 @@ internal static class Program
     private static void Main()
     {
         ApplicationConfiguration.Initialize();
+        AppScreenExtensions.RegisterExtensions();
         TimingLog.Info = AppLog.Info;
         try
         {
@@ -53,101 +55,14 @@ internal static class Program
         // The shell is built after login, from the signed-in user's LoginResult.
         builder.Services.AddSingleton<Func<LoginResult, MainShell>>(sp => login =>
         {
-            var presenter = new MainShellPresenter(login, sp.GetRequiredService<ITenantFeatures>());
-            var views = new Dictionary<string, Func<Control>>
-            {
-                ["parcel-map"] = () =>
-                {
-                    var view = new ParcelMapView();
-                    view.ConfigureMapTiles(mapTileOptions);
-                    view.Presenter = new ParcelMapPresenter(
-                        view, sp.GetRequiredService<ParcelService>(), sp.GetRequiredService<LeadService>(),
-                        sp.GetRequiredService<ContactService>(), sp.GetRequiredService<InteractionService>(),
-                        sp.GetRequiredService<ParcelPhotoService>(),
-                        sp.GetRequiredService<DocumentService>(),
-                        sp.GetRequiredService<TenantAccessPolicy>());
-                    view.DocumentsDialogFactory = sp.GetRequiredService<DocumentsDialog>;
-                    return view;
-                },
-                ["contacts"] = () =>
-                {
-                    var view = new ContactsView();
-                    view.Presenter = new ContactsPresenter(
-                        view,
-                        sp.GetRequiredService<ContactService>(),
-                        sp.GetRequiredService<ContactImportService>(),
-                        sp.GetRequiredService<LeadService>(),
-                        sp.GetRequiredService<ParcelService>(),
-                        sp.GetRequiredService<WayPlot.domain.Services.Admin.StaffService>(),
-                        sp.GetRequiredService<DealService>(),
-                        sp.GetRequiredService<DocumentService>(),
-                        sp.GetRequiredService<ICurrentUser>(),
-                        sp.GetRequiredService<TenantAccessPolicy>());
-                    view.DocumentsDialogFactory = sp.GetRequiredService<DocumentsDialog>;
-                    return view;
-                },
-                ["pipeline-summary"] = () =>
-                {
-                    var view = new PipelineSummaryView();
-                    view.Presenter = new PipelineSummaryPresenter(
-                        view,
-                        sp.GetRequiredService<LeadService>(),
-                        sp.GetRequiredService<ParcelService>(),
-                        sp.GetRequiredService<WayPlot.domain.Services.Admin.StaffService>(),
-                        sp.GetRequiredService<PipelineConfigService>(),
-                        sp.GetRequiredService<ICurrentUser>());
-                    return view;
-                },
-                ["deals"] = () =>
-                {
-                    var view = new DealsView();
-                    view.Presenter = new DealsPresenter(
-                        view,
-                        sp.GetRequiredService<DealService>(),
-                        sp.GetRequiredService<LandownerPayoutService>(),
-                        sp.GetRequiredService<DocumentService>(),
-                        sp.GetRequiredService<ICurrentUser>(),
-                        sp.GetRequiredService<IPipelineStageProvider>());
-                    view.DocumentsDialogFactory = sp.GetRequiredService<DocumentsDialog>;
-                    return view;
-                },
-                ["commissions"] = () =>
-                {
-                    var view = new CommissionsView();
-                    view.Presenter = new CommissionsPresenter(
-                        view,
-                        sp.GetRequiredService<CommissionService>(),
-                        sp.GetRequiredService<ICurrentUser>(),
-                        sp.GetRequiredService<ITenantFeatures>(),
-                        sp.GetRequiredService<WayPlot.domain.Services.Admin.CompanyProfileService>(),
-                        sp.GetRequiredService<WayPlot.domain.Services.Admin.StaffService>(),
-                        sp.GetRequiredService<ParcelService>());
-                    return view;
-                },
-                ["team"] = () =>
-                {
-                    var view = new TeamAdminView();
-                    view.Presenter = new TeamAdminPresenter(
-                        sp.GetRequiredService<WayPlot.domain.Services.Admin.StaffService>(),
-                        sp.GetRequiredService<LeadService>(),
-                        sp.GetRequiredService<ContactService>(),
-                        sp.GetRequiredService<ParcelService>(),
-                        sp.GetRequiredService<WayPlot.domain.Services.Admin.CompanyProfileService>(),
-                        sp.GetRequiredService<ITenantFeatures>().Branching,
-                        sp.GetRequiredService<ICurrentUser>().UserId);
-                    return view;
-                },
-                ["review"] = () =>
-                {
-                    var view = new AdminReviewView();
-                    view.Presenter = new AdminReviewPresenter(
-                        sp.GetRequiredService<DealService>(),
-                        sp.GetRequiredService<CommissionService>(),
-                        sp.GetRequiredService<IPipelineStageProvider>());
-                    return view;
-                }
-            };
-            return new MainShell(presenter, views);
+            var modules = AppModules.Build(sp, mapTileOptions);
+            var presenter = new MainShellPresenter(
+                login,
+                sp.GetRequiredService<ICurrentUser>(),
+                modules,
+                sp.GetRequiredService<ITenantFeatures>());
+            var views = modules.ToDictionary(module => module.Key, module => module.Factory);
+            return new MainShell(presenter, views, sp.GetRequiredService<ActionInboxService>());
         });
 
         builder.Services.AddTransient<LoginForm>();

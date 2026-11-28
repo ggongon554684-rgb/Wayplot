@@ -1,4 +1,6 @@
 #nullable disable
+using WayPlot.UI;
+
 namespace WayPlot.Views
 {
     partial class PipelineSummaryView
@@ -7,10 +9,8 @@ namespace WayPlot.Views
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing && (components != null))
-            {
+            if (disposing && components != null)
                 components.Dispose();
-            }
             base.Dispose(disposing);
         }
 
@@ -18,12 +18,8 @@ namespace WayPlot.Views
         {
             components = new System.ComponentModel.Container();
             root = new TableLayoutPanel();
-            pnlHeader = new TableLayoutPanel();
-            lblTitle = new Label();
-            lblSubtitle = new Label();
-            headerButtons = new FlowLayoutPanel();
-            btnRefresh = new Button();
-            btnConfigureStages = new Button();
+            filterCard = new Card();
+            filterBody = new TableLayoutPanel();
             pnlFilters = new FlowLayoutPanel();
             lblSearch = new Label();
             txtSearch = new TextBox();
@@ -32,112 +28,75 @@ namespace WayPlot.Views
             lblAgent = new Label();
             cboAgent = new ComboBox();
             chkClosed = new CheckBox();
-            pnlSummary = new TableLayoutPanel();
-            lblStageHeading = new Label();
-            flowStages = new FlowLayoutPanel();
-            listLeads = new ListView();
-            colStage = new ColumnHeader();
-            colContact = new ColumnHeader();
-            colParcel = new ColumnHeader();
-            colAgent = new ColumnHeader();
-            colDays = new ColumnHeader();
-            colActivity = new ColumnHeader();
-            colRequest = new ColumnHeader();
-            colDeal = new ColumnHeader();
-            lblStatus = new Label();
+            headerButtons = new FlowLayoutPanel();
+            btnConfigureStages = new Button();
+            btnRefresh = new Button();
+            tileGrid = new TableLayoutPanel();
+            listOverlay = new StateOverlay();
+            stageHost = new TableLayoutPanel();
+            stageHeader = new TableLayoutPanel();
+            stageScroll = new Panel();
+            lblSubtitle = new Label();
             root.SuspendLayout();
-            pnlHeader.SuspendLayout();
+            filterCard.SuspendLayout();
+            filterBody.SuspendLayout();
             pnlFilters.SuspendLayout();
-            pnlSummary.SuspendLayout();
+            headerButtons.SuspendLayout();
+            tileGrid.SuspendLayout();
+            listOverlay.SuspendLayout();
+            stageHost.SuspendLayout();
+            stageHeader.SuspendLayout();
+            stageScroll.SuspendLayout();
             SuspendLayout();
             //
             // root
             //
+            root.BackColor = Theme.Canvas;
             root.ColumnCount = 1;
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            root.Controls.Add(pnlHeader, 0, 0);
-            root.Controls.Add(pnlFilters, 0, 1);
-            root.Controls.Add(pnlSummary, 0, 2);
-            root.Controls.Add(lblStatus, 0, 3);
-            root.Controls.Add(listLeads, 0, 4);
+            root.Controls.Add(filterCard, 0, 0);
+            root.Controls.Add(tileGrid, 0, 1);
+            root.Controls.Add(listOverlay, 0, 2);
             root.Dock = DockStyle.Fill;
-            root.Padding = new Padding(18);
-            root.RowCount = 5;
-            // Every band sizes to its own content; only the list claims the leftover height.
-            root.RowStyles.Add(new RowStyle());
-            root.RowStyles.Add(new RowStyle());
-            // The stage chips wrap; this band keeps a fixed height and scrolls when there are many,
-            // so extra stages can never push the chips over the status line or the lead list.
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 120F));
-            root.RowStyles.Add(new RowStyle());
+            root.Margin = Padding.Empty;
+            root.Padding = new Padding(Theme.SpaceLg);
+            root.RowCount = 3;
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
             //
-            // pnlHeader
+            // filterCard
             //
-            pnlHeader.ColumnCount = 2;
-            pnlHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            pnlHeader.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            pnlHeader.Controls.Add(lblTitle, 0, 0);
-            pnlHeader.Controls.Add(lblSubtitle, 0, 1);
-            pnlHeader.Controls.Add(headerButtons, 1, 0);
-            pnlHeader.SetRowSpan(headerButtons, 2);
-            pnlHeader.Dock = DockStyle.Fill;
-            pnlHeader.Margin = new Padding(0, 0, 0, 8);
-            pnlHeader.Name = "pnlHeader";
-            pnlHeader.RowCount = 2;
-            pnlHeader.RowStyles.Add(new RowStyle());
-            pnlHeader.RowStyles.Add(new RowStyle());
+            filterCard.AutoSize = true;
+            filterCard.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            filterCard.BackColor = Theme.Surface;
+            filterCard.Content.Dock = DockStyle.Fill;
+            filterCard.Dock = DockStyle.Fill;
+            filterCard.Margin = new Padding(0, 0, 0, Theme.SpaceMd);
+            filterCard.Title = string.Empty;
             //
-            // lblTitle
+            // filterBody: filters fill row one; the actions are right-aligned there and move to a
+            // second AutoSize row only when the row cannot hold everything.
             //
-            lblTitle.AutoSize = true;
-            lblTitle.Margin = new Padding(0);
-            lblTitle.Name = "lblTitle";
-            lblTitle.Text = "Pipeline summary";
-            lblTitle.UseMnemonic = false;
-            //
-            // lblSubtitle
-            //
-            lblSubtitle.AutoSize = true;
-            lblSubtitle.Margin = new Padding(0, 2, 0, 0);
-            lblSubtitle.Name = "lblSubtitle";
-            lblSubtitle.Text = "Where every lead stands. Select a lead and press Enter to open its contact.";
-            lblSubtitle.UseMnemonic = false;
-            //
-            // headerButtons
-            //
-            headerButtons.AutoSize = true;
-            headerButtons.Controls.Add(btnRefresh);
-            headerButtons.Controls.Add(btnConfigureStages);
-            headerButtons.Dock = DockStyle.Fill;
-            headerButtons.FlowDirection = FlowDirection.RightToLeft;
-            headerButtons.Margin = new Padding(0);
-            headerButtons.Name = "headerButtons";
-            headerButtons.WrapContents = false;
-            //
-            // btnRefresh
-            //
-            btnRefresh.AutoSize = true;
-            btnRefresh.Margin = new Padding(8, 0, 0, 0);
-            btnRefresh.Name = "btnRefresh";
-            btnRefresh.TabIndex = 5;
-            btnRefresh.Text = "Refresh";
-            btnRefresh.UseVisualStyleBackColor = false;
-            btnRefresh.AccessibleName = "Refresh pipeline summary";
-            //
-            // btnConfigureStages
-            //
-            btnConfigureStages.AutoSize = true;
-            btnConfigureStages.Margin = new Padding(8, 0, 0, 0);
-            btnConfigureStages.Name = "btnConfigureStages";
-            btnConfigureStages.TabIndex = 6;
-            btnConfigureStages.Text = "Configure stages";
-            btnConfigureStages.UseVisualStyleBackColor = false;
-            btnConfigureStages.AccessibleName = "Configure pipeline stages";
+            filterBody.AutoSize = false;
+            filterBody.BackColor = Theme.Surface;
+            filterBody.ColumnCount = 2;
+            filterBody.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            filterBody.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            filterBody.Controls.Add(pnlFilters, 0, 0);
+            filterBody.Controls.Add(headerButtons, 1, 0);
+            filterBody.Dock = DockStyle.Top;
+            filterBody.Margin = Padding.Empty;
+            filterBody.RowCount = 1;
+            filterBody.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            filterBody.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            filterCard.Content.Controls.Add(filterBody);
             //
             // pnlFilters
             //
-            pnlFilters.AutoSize = true;
+            pnlFilters.AutoSize = false;
+            pnlFilters.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+            pnlFilters.BackColor = Theme.Surface;
             pnlFilters.Controls.Add(lblSearch);
             pnlFilters.Controls.Add(txtSearch);
             pnlFilters.Controls.Add(lblParcel);
@@ -145,60 +104,46 @@ namespace WayPlot.Views
             pnlFilters.Controls.Add(lblAgent);
             pnlFilters.Controls.Add(cboAgent);
             pnlFilters.Controls.Add(chkClosed);
-            pnlFilters.Dock = DockStyle.Fill;
             pnlFilters.FlowDirection = FlowDirection.LeftToRight;
-            pnlFilters.Margin = new Padding(0, 0, 0, 8);
-            pnlFilters.Name = "pnlFilters";
+            pnlFilters.Margin = Padding.Empty;
             pnlFilters.WrapContents = true;
             //
             // lblSearch
             //
             lblSearch.AutoSize = true;
-            lblSearch.Margin = new Padding(0, 5, 6, 0);
-            lblSearch.Name = "lblSearch";
+            lblSearch.Margin = new Padding(0, Theme.SpaceXs, Theme.SpaceXs, 0);
             lblSearch.Text = "Search";
             lblSearch.UseMnemonic = false;
             //
             // txtSearch
             //
-            txtSearch.Margin = new Padding(0, 0, 12, 0);
-            txtSearch.Name = "txtSearch";
-            txtSearch.Size = new Size(200, 25);
-            txtSearch.TabIndex = 1;
+            txtSearch.Margin = new Padding(0, 0, Theme.SpaceMd, 0);
             txtSearch.AccessibleName = "Search leads by name, phone or parcel";
             //
             // lblParcel
             //
             lblParcel.AutoSize = true;
-            lblParcel.Margin = new Padding(0, 5, 6, 0);
-            lblParcel.Name = "lblParcel";
+            lblParcel.Margin = new Padding(0, Theme.SpaceXs, Theme.SpaceXs, 0);
             lblParcel.Text = "Parcel";
             lblParcel.UseMnemonic = false;
             //
             // cboParcel
             //
             cboParcel.DropDownStyle = ComboBoxStyle.DropDownList;
-            cboParcel.Margin = new Padding(0, 0, 12, 0);
-            cboParcel.Name = "cboParcel";
-            cboParcel.Size = new Size(180, 25);
-            cboParcel.TabIndex = 2;
+            cboParcel.Margin = new Padding(0, 0, Theme.SpaceMd, 0);
             cboParcel.AccessibleName = "Filter by parcel";
             //
             // lblAgent
             //
             lblAgent.AutoSize = true;
-            lblAgent.Margin = new Padding(0, 5, 6, 0);
-            lblAgent.Name = "lblAgent";
+            lblAgent.Margin = new Padding(0, Theme.SpaceXs, Theme.SpaceXs, 0);
             lblAgent.Text = "Agent";
             lblAgent.UseMnemonic = false;
             //
             // cboAgent
             //
             cboAgent.DropDownStyle = ComboBoxStyle.DropDownList;
-            cboAgent.Margin = new Padding(0, 0, 12, 0);
-            cboAgent.Name = "cboAgent";
-            cboAgent.Size = new Size(160, 25);
-            cboAgent.TabIndex = 3;
+            cboAgent.Margin = new Padding(0, 0, Theme.SpaceMd, 0);
             cboAgent.AccessibleName = "Filter by agent";
             //
             // chkClosed
@@ -206,135 +151,128 @@ namespace WayPlot.Views
             chkClosed.AutoSize = true;
             chkClosed.Checked = true;
             chkClosed.CheckState = CheckState.Checked;
-            chkClosed.Margin = new Padding(0, 2, 0, 0);
-            chkClosed.Name = "chkClosed";
+            chkClosed.Margin = new Padding(0, Theme.SpaceXs, 0, 0);
             chkClosed.Text = "Include closed and lost";
             chkClosed.UseMnemonic = false;
-            chkClosed.TabIndex = 4;
             chkClosed.AccessibleName = "Include closed and lost leads";
             //
-            // pnlSummary
+            // headerButtons: Configure stages first, Refresh last, left to right
             //
-            pnlSummary.ColumnCount = 1;
-            pnlSummary.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            pnlSummary.Controls.Add(lblStageHeading, 0, 0);
-            pnlSummary.Controls.Add(flowStages, 0, 1);
-            pnlSummary.Dock = DockStyle.Fill;
-            pnlSummary.Margin = new Padding(0, 0, 0, 8);
-            pnlSummary.Name = "pnlSummary";
-            pnlSummary.RowCount = 2;
-            pnlSummary.RowStyles.Add(new RowStyle());
-            pnlSummary.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            headerButtons.AutoSize = false;
+            headerButtons.WrapContents = true;
+            headerButtons.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            headerButtons.BackColor = Theme.Surface;
+            headerButtons.Controls.Add(btnConfigureStages);
+            headerButtons.Controls.Add(btnRefresh);
+            headerButtons.FlowDirection = FlowDirection.LeftToRight;
+            headerButtons.Margin = Padding.Empty;
+            headerButtons.WrapContents = true;
             //
-            // lblStageHeading
+            // btnConfigureStages
             //
-            lblStageHeading.AutoSize = true;
-            lblStageHeading.Margin = new Padding(0, 0, 0, 4);
-            lblStageHeading.Name = "lblStageHeading";
-            lblStageHeading.Text = "Leads by stage";
-            lblStageHeading.UseMnemonic = false;
+            btnConfigureStages.AutoSize = true;
+            btnConfigureStages.Margin = new Padding(Theme.SpaceSm, 0, 0, 0);
+            btnConfigureStages.Text = "Configure stages";
+            btnConfigureStages.UseVisualStyleBackColor = false;
+            btnConfigureStages.AccessibleName = "Configure pipeline stages";
             //
-            // flowStages
+            // btnRefresh
             //
-            flowStages.AutoScroll = true;
-            flowStages.Dock = DockStyle.Fill;
-            flowStages.FlowDirection = FlowDirection.LeftToRight;
-            flowStages.Margin = new Padding(0);
-            flowStages.Name = "flowStages";
-            flowStages.Padding = new Padding(0, 0, 0, 4);
-            flowStages.WrapContents = true;
+            btnRefresh.AutoSize = true;
+            btnRefresh.Margin = new Padding(Theme.SpaceSm, 0, 0, 0);
+            btnRefresh.Text = "Refresh";
+            btnRefresh.UseVisualStyleBackColor = false;
+            btnRefresh.AccessibleName = "Refresh pipeline summary";
             //
-            // listLeads
+            // tileGrid: four equal-percent columns in one row (2x2 set up in code when narrow)
             //
-            listLeads.AllowColumnReorder = false;
-            listLeads.BorderStyle = BorderStyle.None;
-            listLeads.Columns.AddRange(new ColumnHeader[]
-            {
-                colStage, colContact, colParcel, colAgent, colDays, colActivity, colRequest, colDeal
-            });
-            listLeads.Dock = DockStyle.Fill;
-            listLeads.FullRowSelect = true;
-            listLeads.HideSelection = false;
-            listLeads.Margin = new Padding(0);
-            listLeads.MultiSelect = false;
-            listLeads.Name = "listLeads";
-            listLeads.TabIndex = 7;
-            listLeads.View = View.Details;
-            listLeads.AccessibleName = "Leads grouped by pipeline stage";
+            tileGrid.AutoSize = true;
+            tileGrid.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            tileGrid.BackColor = Theme.Canvas;
+            tileGrid.ColumnCount = 4;
+            tileGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25F));
+            tileGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25F));
+            tileGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25F));
+            tileGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25F));
+            tileGrid.Dock = DockStyle.Top;
+            tileGrid.Margin = new Padding(0, 0, 0, Theme.SpaceMd);
+            tileGrid.RowCount = 1;
+            tileGrid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             //
-            // colStage
+            // listOverlay
             //
-            colStage.Text = "Stage";
-            colStage.Width = 120;
+            listOverlay.BackColor = Theme.Canvas;
+            listOverlay.Dock = DockStyle.Fill;
+            listOverlay.Margin = Padding.Empty;
             //
-            // colContact
+            // stageHost: overlay content; caption header then the single stage scroller
             //
-            colContact.Text = "Contact";
-            colContact.Width = 190;
+            stageHost.BackColor = Theme.Canvas;
+            stageHost.ColumnCount = 1;
+            stageHost.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            stageHost.Controls.Add(stageHeader, 0, 0);
+            stageHost.Controls.Add(stageScroll, 0, 1);
+            stageHost.Dock = DockStyle.Fill;
+            stageHost.Margin = Padding.Empty;
+            stageHost.RowCount = 2;
+            stageHost.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            stageHost.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
             //
-            // colParcel
+            // stageHeader
             //
-            colParcel.Text = "Parcel";
-            colParcel.Width = 140;
+            stageHeader.AutoSize = true;
+            stageHeader.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            stageHeader.BackColor = Theme.Canvas;
+            stageHeader.ColumnCount = 1;
+            stageHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            stageHeader.Controls.Add(lblSubtitle, 0, 0);
+            stageHeader.Dock = DockStyle.Fill;
+            stageHeader.Margin = Padding.Empty;
+            stageHeader.Padding = new Padding(0, 0, 0, Theme.SpaceSm);
+            stageHeader.RowCount = 1;
+            stageHeader.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             //
-            // colAgent
+            // stageScroll
             //
-            colAgent.Text = "Agent";
-            colAgent.Width = 150;
+            stageScroll.AutoScroll = true;
+            stageScroll.BackColor = Theme.Canvas;
+            stageScroll.Dock = DockStyle.Fill;
+            stageScroll.Margin = Padding.Empty;
             //
-            // colDays
+            // lblSubtitle: muted caption in the stage area, not inside the filter card
             //
-            colDays.Text = "Days in stage";
-            colDays.Width = 95;
-            //
-            // colActivity
-            //
-            colActivity.Text = "Last activity";
-            colActivity.Width = 140;
-            //
-            // colRequest
-            //
-            colRequest.Text = "Closed request";
-            colRequest.Width = 110;
-            //
-            // colDeal
-            //
-            colDeal.Text = "Deal";
-            colDeal.Width = 110;
-            //
-            // lblStatus
-            //
-            lblStatus.AutoSize = true;
-            lblStatus.Margin = new Padding(0, 0, 0, 8);
-            lblStatus.Name = "lblStatus";
-            lblStatus.Text = "";
-            lblStatus.UseMnemonic = false;
+            lblSubtitle.AutoSize = true;
+            lblSubtitle.BackColor = Theme.Canvas;
+            lblSubtitle.Dock = DockStyle.Fill;
+            lblSubtitle.Font = Theme.Small;
+            lblSubtitle.ForeColor = Theme.TextMuted;
+            lblSubtitle.Margin = Padding.Empty;
+            lblSubtitle.Text = "Where every lead stands. Select a lead and press Enter to open its contact.";
+            lblSubtitle.TextAlign = ContentAlignment.MiddleLeft;
+            lblSubtitle.UseMnemonic = false;
             //
             // PipelineSummaryView
             //
             AutoScaleDimensions = new SizeF(96F, 96F);
             AutoScaleMode = AutoScaleMode.Dpi;
-            BackColor = Color.FromArgb(245, 247, 251);
+            BackColor = Theme.Canvas;
             Controls.Add(root);
-            Name = "PipelineSummaryView";
-            Size = new Size(1100, 700);
             root.ResumeLayout(false);
-            root.PerformLayout();
-            pnlHeader.ResumeLayout(false);
-            pnlHeader.PerformLayout();
+            filterCard.ResumeLayout(false);
+            filterBody.ResumeLayout(false);
             pnlFilters.ResumeLayout(false);
-            pnlSummary.ResumeLayout(false);
-            pnlSummary.PerformLayout();
+            headerButtons.ResumeLayout(false);
+            tileGrid.ResumeLayout(false);
+            listOverlay.ResumeLayout(false);
+            stageHost.ResumeLayout(false);
+            stageHeader.ResumeLayout(false);
+            stageScroll.ResumeLayout(false);
             ResumeLayout(false);
         }
 
         private TableLayoutPanel root;
-        private TableLayoutPanel pnlHeader;
-        private Label lblTitle;
-        private Label lblSubtitle;
-        private FlowLayoutPanel headerButtons;
-        private Button btnRefresh;
-        private Button btnConfigureStages;
+        private Card filterCard;
+        private TableLayoutPanel filterBody;
         private FlowLayoutPanel pnlFilters;
         private Label lblSearch;
         private TextBox txtSearch;
@@ -343,18 +281,14 @@ namespace WayPlot.Views
         private Label lblAgent;
         private ComboBox cboAgent;
         private CheckBox chkClosed;
-        private TableLayoutPanel pnlSummary;
-        private Label lblStageHeading;
-        private FlowLayoutPanel flowStages;
-        private ListView listLeads;
-        private ColumnHeader colStage;
-        private ColumnHeader colContact;
-        private ColumnHeader colParcel;
-        private ColumnHeader colAgent;
-        private ColumnHeader colDays;
-        private ColumnHeader colActivity;
-        private ColumnHeader colRequest;
-        private ColumnHeader colDeal;
-        private Label lblStatus;
+        private FlowLayoutPanel headerButtons;
+        private Button btnConfigureStages;
+        private Button btnRefresh;
+        private TableLayoutPanel tileGrid;
+        private StateOverlay listOverlay;
+        private TableLayoutPanel stageHost;
+        private TableLayoutPanel stageHeader;
+        private Panel stageScroll;
+        private Label lblSubtitle;
     }
 }

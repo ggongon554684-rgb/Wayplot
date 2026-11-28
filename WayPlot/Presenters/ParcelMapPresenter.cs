@@ -1,7 +1,9 @@
 using System.Text.Json;
 ﻿using WayPlot.domain.Common;
 using WayPlot.domain.Contracts;
+using WayPlot.domain.Interfaces;
 using WayPlot.domain.Services.DataCollection;
+using WayPlot.domain.Services.MainTransaction;
 
 namespace WayPlot.Presenters;
 
@@ -13,6 +15,11 @@ public interface IParcelMapView
 
     /// <summary>Text drawn in the middle of the map (loading, errors, empty). Null clears it.</summary>
     void ShowMessage(string? text);
+
+    /// <summary>A slim retry banner for a failed parcel load. The map host itself stays visible.</summary>
+    void ShowParcelLoadError(string message);
+
+    void ClearParcelLoadError();
 
     void ShowParcels(string featureCollectionJson, int featureCount, int unplotted);
 
@@ -30,16 +37,23 @@ public sealed class ParcelMapPresenter(
     IParcelMapView view,
     ParcelService parcels,
     LeadService leads,
+    DealService deals,
     ContactService contacts,
     InteractionService interactions,
     ParcelPhotoService photos,
     DocumentService documents,
-    TenantAccessPolicy access)
+    TenantAccessPolicy access,
+    ICurrentUser currentUser,
+    ITenantFeatures? features = null)
 {
     private readonly Dictionary<Guid, ParcelDto> _byId = [];
     private int _selectionToken;
     private int _loadToken;
     private Guid? _selectedParcelId;
+
+    /// <summary>The signed-in session and plan flags used by screen-extension slots.</summary>
+    public ICurrentUser CurrentUser => currentUser;
+    public ITenantFeatures? Features => features;
 
     public bool CanShowAttachLead => access.CanMutateData;
     public bool CanAttachLeads => access.CanMutateData && _selectedParcelId is not null;
@@ -59,6 +73,10 @@ public sealed class ParcelMapPresenter(
     public bool CanShowPhotoActions => access.CanMutateData;
     public bool CanShowDocumentActions => access.CanShowDocuments;
     public bool CanRemoveDocuments => access.CanRemoveDocuments;
+    public RuleResult ChangeParcelPricePermission => access.CanChangeParcelPrice();
+    public RuleResult ReassignParcelPermission => access.CanReassignParcel();
+    public RuleResult ArchiveParcelPermission => access.CanArchiveParcel();
+    public RuleResult DocumentReadPermission => access.RequireParcelRead();
 
     public RuleResult GetDocumentAddPermission(Guid? parcelId)
     {
@@ -249,6 +267,7 @@ public sealed class ParcelMapPresenter(
     {
         var token = ++_loadToken;
         if (view.IsDisposed) return;
+        view.ClearParcelLoadError();
         view.ShowMessage("Loading parcels...");
         try
         {
@@ -289,6 +308,7 @@ public sealed class ParcelMapPresenter(
         _selectionToken++;
         view.ClearParcel();
         view.ShowMessage(message);
+        view.ShowParcelLoadError(message);
     }
 
     /// <summary>Called when the agent clicks a parcel (or clicks empty map, id = null).</summary>
@@ -377,6 +397,52 @@ public sealed class ParcelMapPresenter(
         catch (Exception)
         {
             return ServiceResult<LeadFileDto>.Fail("Could not load the lead file. Check the database connection and try again.");
+        }
+    }
+
+    /// <summary>FIX2 L3: the Closed request button is driven by the same allowed-moves service rule
+    /// used by ContactsView and MoveStageDialog.</summary>
+    public async Task<ServiceResult<IReadOnlyList<LeadMoveOptionDto>>> GetAllowedMovesAsync(Guid leadId)
+    {
+        try
+        {
+            return await leads.GetAllowedMovesAsync(leadId);
+        }
+        catch (Exception)
+        {
+            return ServiceResult<IReadOnlyList<LeadMoveOptionDto>>.Fail(
+                "Could not load the lead's stage options. Check the database connection and try again.");
+        }
+    }
+
+    /// <summary>FIX2 L3: candidates for the shared Request Closed dialog.</summary>
+    public async Task<ServiceResult<IReadOnlyList<DealCandidateItem>>> GetDealCandidatesAsync()
+    {
+        try
+        {
+            return await deals.ListCandidatesAsync();
+        }
+        catch (Exception)
+        {
+            return ServiceResult<IReadOnlyList<DealCandidateItem>>.Fail(
+                "Could not load the leads eligible for a Closed request. Check the database connection and try again.");
+        }
+    }
+
+    /// <summary>FIX2 L3: submits the request and refreshes the parcel pane's leads list on success.</summary>
+    public async Task<ServiceResult<DealListItem>> RequestClosedAsync(CreateDealRequest request)
+    {
+        try
+        {
+            var result = await deals.RequestClosedAsync(request);
+            if (result.Ok)
+                await RefreshSelectedAsync();
+            return result;
+        }
+        catch (Exception)
+        {
+            return ServiceResult<DealListItem>.Fail(
+                "The Closed request could not be submitted. Check the database connection and try again.");
         }
     }
 

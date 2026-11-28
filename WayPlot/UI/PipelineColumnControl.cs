@@ -102,7 +102,7 @@ public partial class PipelineColumnControl : UserControl
 
     public void SetDropState(bool allowed, string? reason)
     {
-        BackColor = allowed ? Color.FromArgb(232, 244, 234) : Theme.Surface;
+        BackColor = allowed ? Theme.SuccessTint : Theme.Surface;
         SharedToolTip.SetToolTip(this, allowed ? "" : reason);
         Cursor = allowed ? Cursors.Hand : Cursors.No;
     }

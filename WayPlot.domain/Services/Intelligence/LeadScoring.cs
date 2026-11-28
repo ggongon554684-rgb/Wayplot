@@ -1,0 +1,163 @@
+using System.Text.Json;
+using WayPlot.domain.Common;
+using WayPlot.domain.Entities;
+
+namespace WayPlot.domain.Services.Intelligence;
+
+/// <summary>
+/// The documented lead-scoring table (WayPlot_CRM_Documentation_v3, "Lead Scoring") as numbers a
+/// tenant can change: capture +10, a reply +15, more than one parcel +10, a viewing request +25,
+/// an attended viewing +20, and -10 for every quiet period. Bands: Cold 0-24, Warm 25-59, Hot 60+.
+/// </summary>
+public sealed record LeadScoringRules(
+    int Captured = 10,
+    int Replied = 15,
+    int MultipleParcels = 10,
+    int ViewingRequested = 25,
+    int ViewingAttended = 20,
+    int InactivityPenalty = 10,
+    int InactivityDays = 14,
+    int WarmAt = 25,
+    int HotAt = 60)
+{
+    public static readonly LeadScoringRules Default = new();
+}
+
+/// <summary>What the calculator needs from one lead, built from records that already exist.</summary>
+public sealed record LeadScoreFacts(
+    int ReplyCount,
+    int ParcelCount,
+    bool ViewingRequested,
+    bool ViewingAttended,
+    DateTime LastActivityAtUtc);
+
+/// <summary>A score and the band it falls in.</summary>
+public sealed record LeadScore(int Score, LeadTemperature Temperature);
+
+/// <summary>
+/// Tier B lead scoring. Pure: no clock, database or screen is touched, so every band and every rule
+/// override can be tested directly. The score is never stored and never goes below zero.
+/// No per-card explanation is built: the pipeline shows only the band, so a sentence for every lead
+/// added on every board load would be written and then discarded.
+/// </summary>
+public static class LeadScoreCalculator
+{
+    public static LeadScore Calculate(LeadScoreFacts facts, LeadScoringRules rules, DateTime nowUtc)
+    {
+        ArgumentNullException.ThrowIfNull(facts);
+        ArgumentNullException.ThrowIfNull(rules);
+
+        var now = DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc);
+        var lastActivity = DateTime.SpecifyKind(facts.LastActivityAtUtc, DateTimeKind.Utc);
+
+        var score = rules.Captured + rules.Replied * facts.ReplyCount;
+        if (facts.ParcelCount > 1)
+            score += rules.MultipleParcels;
+        if (facts.ViewingRequested)
+            score += rules.ViewingRequested;
+        if (facts.ViewingAttended)
+            score += rules.ViewingAttended;
+
+        var quietDays = Math.Max(0, (now - lastActivity).Days);
+        if (rules.InactivityDays > 0)
+            score -= rules.InactivityPenalty * (quietDays / rules.InactivityDays);
+
+        score = Math.Max(0, score);
+        return new LeadScore(score, Band(score, rules));
+    }
+
+    /// <summary>
+    /// Reads the facts from the records Tier A already writes. A reply is a logged call, SMS or
+    /// email; a viewing was requested when the lead reached the Viewing stage; it was attended when
+    /// a Viewing interaction exists or the lead moved out of Viewing anywhere but Lost. Parcels are
+    /// counted by the caller from the contact's own leads.
+    /// </summary>
+    public static LeadScoreFacts Facts(
+        IReadOnlyList<Interaction> interactions,
+        IReadOnlyList<StageHistory> history,
+        LeadStage stage,
+        int parcelCount,
+        DateTime lastActivityAtUtc)
+    {
+        ArgumentNullException.ThrowIfNull(interactions);
+        ArgumentNullException.ThrowIfNull(history);
+
+        var replies = interactions.Count(item => item.Channel is InteractionChannel.Call
+            or InteractionChannel.Sms or InteractionChannel.Email);
+        var viewingRequested = stage == LeadStage.Viewing
+            || history.Any(item => item.ToStage == LeadStage.Viewing);
+        var viewingAttended = interactions.Any(item => item.Channel == InteractionChannel.Viewing)
+            || history.Any(item => item.FromStage == LeadStage.Viewing
+                && item.ToStage is not (LeadStage.Viewing or LeadStage.Lost));
+
+        return new LeadScoreFacts(replies, Math.Max(1, parcelCount), viewingRequested, viewingAttended,
+            lastActivityAtUtc);
+    }
+
+    /// <summary>Cold below WarmAt, Warm below HotAt, Hot at or above HotAt. Both edges are inclusive.</summary>
+    public static LeadTemperature Band(int score, LeadScoringRules rules) =>
+        score >= rules.HotAt ? LeadTemperature.Hot
+        : score >= rules.WarmAt ? LeadTemperature.Warm
+        : LeadTemperature.Cold;
+}
+
+/// <summary>
+/// The tenant setting that overrides the point values. A missing, unreadable or partial setting
+/// falls back per field to LeadScoringRules.Default, so a hand-written row can change one number.
+/// </summary>
+public static class LeadScoringRulesJson
+{
+    public const string SettingKey = "lead-scoring-rules.v1";
+
+    private static readonly JsonSerializerOptions Options = new()
+    {
+        PropertyNameCaseInsensitive = true
+    };
+
+    public static LeadScoringRules Read(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return LeadScoringRules.Default;
+
+        Payload? payload;
+        try
+        {
+            payload = JsonSerializer.Deserialize<Payload>(json, Options);
+        }
+        catch (JsonException)
+        {
+            return LeadScoringRules.Default;
+        }
+        if (payload is null) return LeadScoringRules.Default;
+
+        var defaults = LeadScoringRules.Default;
+        var warmAt = payload.WarmAt ?? defaults.WarmAt;
+        var hotAt = payload.HotAt ?? defaults.HotAt;
+        if (hotAt <= warmAt)
+        {
+            warmAt = defaults.WarmAt;
+            hotAt = defaults.HotAt;
+        }
+
+        return new LeadScoringRules(
+            Math.Max(0, payload.Captured ?? defaults.Captured),
+            Math.Max(0, payload.Replied ?? defaults.Replied),
+            Math.Max(0, payload.MultipleParcels ?? defaults.MultipleParcels),
+            Math.Max(0, payload.ViewingRequested ?? defaults.ViewingRequested),
+            Math.Max(0, payload.ViewingAttended ?? defaults.ViewingAttended),
+            Math.Max(0, payload.InactivityPenalty ?? defaults.InactivityPenalty),
+            payload.InactivityDays > 0 ? payload.InactivityDays.Value : defaults.InactivityDays,
+            warmAt,
+            hotAt);
+    }
+
+    private sealed record Payload(
+        int? Captured,
+        int? Replied,
+        int? MultipleParcels,
+        int? ViewingRequested,
+        int? ViewingAttended,
+        int? InactivityPenalty,
+        int? InactivityDays,
+        int? WarmAt,
+        int? HotAt);
+}

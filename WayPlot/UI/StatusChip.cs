@@ -61,6 +61,7 @@ public sealed class StatusChip : Control
         g.FillPath(brush, path);
 
         TextRenderer.DrawText(g, Text, Font, new Rectangle(0, 0, Width, Height), fore,
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
+            TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
     }
 }
