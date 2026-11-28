@@ -9,9 +9,8 @@ namespace WayPlot.Views;
 /// <summary>
 /// Tier B Actions: the follow-up, viewing and payment reminders the records already imply, grouped so
 /// the urgent ones are at the top. The screen never sends a message: it prepares the text and records
-/// that you sent it yourself. Other than that it changes no record; it writes
-/// two tenant Settings only: the reminder the user has dismissed, and, for a Tenant Admin, the reminder
-/// periods the editor in the toolbar saves.
+/// that you sent it yourself. Apart from that it writes two tenant Settings only: the reminder the user
+/// has dismissed, and, for a Tenant Admin, the reminder periods the toolbar editor saves.
 /// </summary>
 public partial class ActionsView : UserControl, IActionInboxView, IScreenView
 {

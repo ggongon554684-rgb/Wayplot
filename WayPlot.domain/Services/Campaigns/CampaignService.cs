@@ -20,7 +20,6 @@ public sealed class CampaignService(
     ITenantUnitOfWorkFactory uowFactory,
     IMessageSender sender,
     TenantAccessPolicy access,
-    ICurrentUser user,
     IClock clock,
     ITenantFeatures features,
     ICampaignScoringRules scoringRules,
@@ -155,9 +154,7 @@ public sealed class CampaignService(
             {
                 campaign = new Campaign
                 {
-                    CreatedByStaffId = staffId,
-                    CreatedAtUtc = clock.UtcNow,
-                    CreatedBy = user.UserName
+                    CreatedByStaffId = staffId
                 };
                 uow.Campaigns.Add(campaign);
             }
@@ -171,9 +168,6 @@ public sealed class CampaignService(
             campaign.Subject = string.IsNullOrWhiteSpace(draft.Subject) ? null : draft.Subject.Trim();
             campaign.Body = draft.Body;
             campaign.AudienceJson = JsonSerializer.Serialize(draft.Filter);
-            campaign.UpdatedAtUtc = clock.UtcNow;
-            campaign.UpdatedBy = user.UserName;
-            campaign.Version++;
 
             await uow.SaveAsync();
 
@@ -264,9 +258,6 @@ public sealed class CampaignService(
             campaign.SubmittedAtUtc = clock.UtcNow;
             campaign.SubmittedByStaffId = staffId;
             campaign.ReviewNote = null;
-            campaign.UpdatedAtUtc = clock.UtcNow;
-            campaign.UpdatedBy = user.UserName;
-            campaign.Version++;
 
             await uow.SaveAsync();
 
@@ -318,9 +309,6 @@ public sealed class CampaignService(
             campaign.ReviewNote = note;
             campaign.ReviewedAtUtc = clock.UtcNow;
             campaign.ReviewedByStaffId = staffId;
-            campaign.UpdatedAtUtc = clock.UtcNow;
-            campaign.UpdatedBy = user.UserName;
-            campaign.Version++;
 
             await uow.SaveAsync();
 
@@ -356,7 +344,7 @@ public sealed class CampaignService(
             var campaign = await uow.Campaigns.GetAsync(id, scope.Value);
             if (campaign is null)
                 return ServiceResult<CampaignExport>.Fail(MissingMessage);
-            if (!CanSend(campaign))
+            if (!CanEdit(campaign))
                 return ServiceResult<CampaignExport>.Fail(SendRefusal(campaign));
 
             if (campaign.ValidToUtc <= clock.UtcNow)
@@ -364,9 +352,6 @@ public sealed class CampaignService(
                 if (campaign.Status != CampaignStatus.Expired)
                 {
                     campaign.Status = CampaignStatus.Expired;
-                    campaign.UpdatedAtUtc = clock.UtcNow;
-                    campaign.UpdatedBy = user.UserName;
-                    campaign.Version++;
                     await uow.SaveAsync();
                     await events.DispatchAsync(new CampaignChanged(campaign.Id, campaign.Status, clock.UtcNow));
                 }
@@ -408,17 +393,10 @@ public sealed class CampaignService(
                     QueuedAtUtc = clock.UtcNow,
                     SentAtUtc = result.Delivery == MessageDelivery.Sent ? clock.UtcNow : null,
                     SentVia = result.Delivery == MessageDelivery.Sent ? campaign.Channel.ToString().ToLowerInvariant() : null,
-                    CreatedAtUtc = clock.UtcNow,
-                    CreatedBy = user.UserName,
-                    UpdatedAtUtc = clock.UtcNow,
-                    UpdatedBy = user.UserName
                 });
                 added++;
             }
 
-            campaign.UpdatedAtUtc = clock.UtcNow;
-            campaign.UpdatedBy = user.UserName;
-            campaign.Version++;
             await uow.SaveAsync();
 
             var logs = await uow.MessageLogs.ListByCampaignAsync(campaign.Id);
@@ -468,7 +446,7 @@ public sealed class CampaignService(
             var campaign = await uow.Campaigns.GetAsync(id, scope.Value);
             if (campaign is null)
                 return ServiceResult<bool>.Fail(MissingMessage);
-            if (!CanSend(campaign))
+            if (!CanEdit(campaign))
                 return ServiceResult<bool>.Fail(SendRefusal(campaign));
             if (campaign.Version != version)
                 return ServiceResult<bool>.Fail(ConflictMessage);
@@ -500,17 +478,11 @@ public sealed class CampaignService(
                     sent++;
                 }
 
-                log.UpdatedAtUtc = clock.UtcNow;
-                log.UpdatedBy = user.UserName;
-                log.Version++;
             }
 
             campaign.Status = CampaignStatus.Sent;
             campaign.MarkedSentAtUtc = clock.UtcNow;
             campaign.MarkedSentByStaffId = staffId;
-            campaign.UpdatedAtUtc = clock.UtcNow;
-            campaign.UpdatedBy = user.UserName;
-            campaign.Version++;
 
             await uow.SaveAsync();
 
@@ -549,9 +521,6 @@ public sealed class CampaignService(
                 return ServiceResult<bool>.Fail("This campaign is finished and cannot be cancelled.");
 
             campaign.Status = CampaignStatus.Cancelled;
-            campaign.UpdatedAtUtc = clock.UtcNow;
-            campaign.UpdatedBy = user.UserName;
-            campaign.Version++;
             await uow.SaveAsync();
 
             await events.DispatchAsync(new CampaignChanged(campaign.Id, campaign.Status, clock.UtcNow));
@@ -631,8 +600,6 @@ public sealed class CampaignService(
     public bool CanEdit(Campaign campaign) =>
         access.IsTenantAdmin || (access.IsAgent && campaign.CreatedByStaffId == access.CurrentStaffId);
 
-    public bool CanSend(Campaign campaign) => CanEdit(campaign);
-
     private string EditRefusal(Campaign campaign) =>
         campaign.Status is CampaignStatus.Sent or CampaignStatus.Cancelled or CampaignStatus.Expired
             ? "This campaign is finished. Create a new one instead of changing it."
@@ -705,7 +672,7 @@ public sealed class CampaignService(
     /// </summary>
     private async Task<List<AudienceCandidate>> CandidatesAsync(ITenantUnitOfWork uow, TenantDataScope scope)
     {
-        var rules = await RulesAsync();
+        var rules = await scoringRules.GetAsync();
         var leads = await uow.Leads.ListAsync(null, null, null, scope);
         var parcelCounts = new Dictionary<Guid, int>();
         var candidates = new List<AudienceCandidate>();
@@ -735,8 +702,6 @@ public sealed class CampaignService(
 
         return candidates;
     }
-
-    private Task<LeadScoringRules> RulesAsync() => scoringRules.GetAsync();
 
     private CampaignListItem ToListItem(Campaign campaign)
     {

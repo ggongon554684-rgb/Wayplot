@@ -372,7 +372,6 @@ public sealed class CampaignTests
             new(new FakeUnitOfWorkFactory(BuildUnitOfWork()),
                 new FakeSender(),
                 new TenantAccessPolicy(User),
-                User,
                 Clock,
                 new AllFeatures(),
                 new DefaultRules(),

@@ -17,7 +17,6 @@ public sealed class MessageService(
     ITenantUnitOfWorkFactory uowFactory,
     ActionInboxService inbox,
     TenantAccessPolicy access,
-    ICurrentUser user,
     IClock clock,
     ITenantFeatures features)
 {
@@ -74,10 +73,6 @@ public sealed class MessageService(
         if (address is null)
             return ServiceResult<bool>.Fail(NoConsentMessage);
 
-        if (access.CurrentStaffId is null)
-            return ServiceResult<bool>.Fail(
-                "Cannot record the message: your staff account could not be identified. Sign in again.");
-
         try
         {
             await using var uow = uowFactory.Create();
@@ -92,11 +87,7 @@ public sealed class MessageService(
                 Status = MessageLogStatus.Sent,
                 QueuedAtUtc = clock.UtcNow,
                 SentAtUtc = clock.UtcNow,
-                SentVia = "manual",
-                CreatedAtUtc = clock.UtcNow,
-                CreatedBy = user.UserName,
-                UpdatedAtUtc = clock.UtcNow,
-                UpdatedBy = user.UserName
+                SentVia = "manual"
             });
             await uow.SaveAsync();
 

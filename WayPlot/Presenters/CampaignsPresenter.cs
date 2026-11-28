@@ -32,8 +32,6 @@ public sealed class CampaignsPresenter(
     private int _latest;
     private IReadOnlyList<CampaignListItem> _rows = [];
 
-    public IReadOnlyList<CampaignListItem> Rows => _rows;
-
     public bool CanWrite => campaigns.CanWrite;
 
     public bool CanReview => campaigns.CanReview;

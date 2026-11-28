@@ -19,19 +19,13 @@ public sealed record CampaignAudienceFilter(
 }
 
 /// <summary>Counts only. Removed people are a number here and never a name.</summary>
-public sealed record CampaignAudiencePreview(int Eligible, int RemovedForNoConsent, int Matched)
-{
-    public static readonly CampaignAudiencePreview Empty = new(0, 0, 0);
-}
+public sealed record CampaignAudiencePreview(int Eligible, int RemovedForNoConsent, int Matched);
 
 /// <summary>One row of the export file: a name and the address for the campaign's channel, nothing else.</summary>
 public sealed record CampaignRecipient(Guid ContactId, string Name, string Address);
 
 /// <summary>The exact rows written to the hand-off file, taken from the log rather than re-queried.</summary>
-public sealed record CampaignExport(IReadOnlyList<CampaignRecipient> Recipients, int Added)
-{
-    public static readonly CampaignExport Empty = new([], 0);
-}
+public sealed record CampaignExport(IReadOnlyList<CampaignRecipient> Recipients, int Added);
 
 /// <summary>What the campaign editor saves. <paramref name="Version"/> is the row token the editor loaded.</summary>
 public sealed record CampaignDraft(

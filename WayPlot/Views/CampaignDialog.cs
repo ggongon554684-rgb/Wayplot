@@ -70,7 +70,6 @@ public partial class CampaignDialog : Form
         _bodyBox.Text = detail.Body;
         SetParcels(parcels);
         _parcelPicker.ExcludeParcelId = null;
-        SelectParcel(detail.ParcelId);
 
         _coldCheck.Checked = detail.Filter.TemperatureList.Contains(LeadTemperature.Cold);
         _warmCheck.Checked = detail.Filter.TemperatureList.Contains(LeadTemperature.Warm);
@@ -93,14 +92,6 @@ public partial class CampaignDialog : Form
         _parcelList.Items.Clear();
         foreach (var parcel in parcels.OrderBy(parcel => parcel.Label, StringComparer.OrdinalIgnoreCase))
             _parcelList.Items.Add(parcel);
-    }
-
-    private void SelectParcel(Guid? parcelId)
-    {
-        if (parcelId is null) return;
-        var parcels = _parcelList.Items.OfType<ParcelDto>().ToList();
-        if (!parcels.Any(parcel => parcel.Id == parcelId)) return;
-        _parcelPicker.SetParcels(parcels);
     }
 
     private void ApplyChannel()
