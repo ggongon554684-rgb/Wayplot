@@ -80,6 +80,7 @@ public static class AppModules
                         services.GetRequiredService<ParcelService>(),
                         services.GetRequiredService<StaffService>(),
                         services.GetRequiredService<PipelineConfigService>(),
+                        services.GetRequiredService<LeadScoringRulesService>(),
                         services.GetRequiredService<ICurrentUser>(),
                         services.GetRequiredService<ITenantFeatures>());
                     return view;
@@ -137,6 +138,21 @@ public static class AppModules
                 Roles.TenantAdmin, Roles.BranchManager)
             .WithFeature(features => features.BusinessIntelligence),
 
+        // The Agent's reduced dashboard. Same view and calculator, forced to the caller by the service,
+        // with no agent filter and no "Top agents" chart.
+        AppModuleDescriptor.Create(
+                "my-performance", "My performance", NavSection.Intelligence, 20, Tier.B,
+                () =>
+                {
+                    var view = new BusinessIntelligenceView { Personal = true };
+                    view.Presenter = new BusinessIntelligencePresenter(
+                        view,
+                        services.GetRequiredService<BusinessIntelligenceService>());
+                    return view;
+                },
+                Roles.Agent)
+            .WithFeature(features => features.BusinessIntelligence),
+
         AppModuleDescriptor.Create(
                 "actions", "Actions", NavSection.Actions, 10, Tier.B,
                 () =>
@@ -144,7 +160,8 @@ public static class AppModules
                     var view = new ActionsView();
                     view.Presenter = new ActionInboxPresenter(
                         view,
-                        services.GetRequiredService<ActionInboxService>());
+                        services.GetRequiredService<ActionInboxService>(),
+                        services.GetRequiredService<ActionRulesService>());
                     return view;
                 },
                 Roles.TenantAdmin, Roles.BranchManager, Roles.Agent)

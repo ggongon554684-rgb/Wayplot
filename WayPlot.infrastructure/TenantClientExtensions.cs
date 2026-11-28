@@ -60,7 +60,9 @@ public static class TenantClientExtensions
         services.AddSingleton<CompanyProfileService>();
         services.AddSingleton<IBusinessIntelligenceQueries, BusinessIntelligenceQueries>();
         services.AddSingleton<BusinessIntelligenceService>();
+        services.AddSingleton<LeadScoringRulesService>();
         services.AddSingleton<ActionInboxService>();
+        services.AddSingleton<ActionRulesService>();
         services.AddSingleton<TenantSeeder>();
         return services;
     }

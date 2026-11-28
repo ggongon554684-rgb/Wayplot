@@ -10,6 +10,8 @@ namespace WayPlot.Views
         private Label lblParcel;
         private Label lblStage;
         private Label lblOffer;
+        private Label lblScore;
+        private Label lblScoreWhy;
         private Label lblHistory;
         private ListView listHistory;
         private ColumnHeader colHistoryStage;

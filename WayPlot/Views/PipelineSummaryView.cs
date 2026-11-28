@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Drawing.Drawing2D;
+using WayPlot.domain.Common;
 using WayPlot.domain.Contracts;
 using WayPlot.domain.Interfaces;
 using WayPlot.Presenters;
@@ -15,6 +16,10 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
 {
     private const string DefaultSubtitle =
         "Where every lead stands. Select a lead and press Enter to open its contact.";
+
+    /// <summary>The temperature choices, in the order the filter lists them. Index 0 is every band.</summary>
+    private static readonly LeadTemperature?[] TemperatureChoices =
+        [null, LeadTemperature.Cold, LeadTemperature.Warm, LeadTemperature.Hot];
 
     private readonly ToolTip _tooltip;
     private readonly BentoGrid _stageGrid = new();
@@ -42,6 +47,9 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
         ApplyTheme();
         ConfigureInputWidths();
         ConfigureStageArea();
+        // Filled before the change handlers are attached, so showing the default band does not reload.
+        cboTemperature.Items.AddRange(["Any temperature", "Cold", "Warm", "Hot"]);
+        cboTemperature.SelectedIndex = 0;
 
         filterBody.Layout += (_, _) => RefreshFilterCard();
         filterBody.SizeChanged += (_, _) => RefreshFilterCard();
@@ -58,6 +66,8 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
             this, () => RunWithBusyState(ReloadAsync), "Could not refresh the pipeline summary. Try again.");
         btnConfigureStages.Click += (_, _) => AsyncUiEvent.Run(
             this, ConfigureStagesAsync, "Could not open pipeline stage settings. Reload and try again.");
+        btnScoringRules.Click += (_, _) => AsyncUiEvent.Run(
+            this, EditScoringRulesAsync, "Could not open the lead scoring rules. Reload and try again.");
         chkClosed.CheckedChanged += (_, _) =>
         {
             if (_board is not null)
@@ -76,6 +86,8 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
         };
         cboParcel.SelectedIndexChanged += (_, _) => AsyncUiEvent.Run(this, FilterChangedAsync, "Could not filter the pipeline. Try again.");
         cboAgent.SelectedIndexChanged += (_, _) => AsyncUiEvent.Run(this, FilterChangedAsync, "Could not filter the pipeline. Try again.");
+        cboTemperature.SelectedIndexChanged += (_, _) => AsyncUiEvent.Run(this, FilterChangedAsync, "Could not filter the pipeline. Try again.");
+        chkHotFirst.CheckedChanged += (_, _) => AsyncUiEvent.Run(this, FilterChangedAsync, "Could not reorder the pipeline. Try again.");
 
         ApplyRoleActions();
         ApplyExtensionSlots();
@@ -260,13 +272,14 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
         lblSubtitle.BackColor = Theme.Canvas;
         lblSubtitle.Font = Theme.Small;
         lblSubtitle.ForeColor = Theme.TextMuted;
-        foreach (var label in new[] { lblSearch, lblParcel, lblAgent })
+        foreach (var label in new[] { lblSearch, lblParcel, lblAgent, lblTemperature })
         {
             label.Font = Theme.Small;
             label.ForeColor = Theme.Muted;
         }
         ButtonStyle.Apply(btnRefresh, primary: false);
         ButtonStyle.Apply(btnConfigureStages, primary: false);
+        ButtonStyle.Apply(btnScoringRules, primary: false);
         _tooltip.SetToolTip(chkClosed, "Uncheck to hide the Closed and Lost cards; no data is changed.");
     }
 
@@ -276,13 +289,16 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
         txtSearch.Width = FilterCardLayout.Scale(160, dpi);
         cboParcel.Width = FilterCardLayout.Scale(140, dpi);
         cboAgent.Width = FilterCardLayout.Scale(130, dpi);
+        cboTemperature.Width = FilterCardLayout.Scale(120, dpi);
         // Labels and the checkbox stay AutoSize: their text must never be clipped, and a fixed
         // width is what pushed the agent label away from its combo at the minimum window.
-        foreach (var label in new[] { lblSearch, lblParcel, lblAgent })
+        foreach (var label in new[] { lblSearch, lblParcel, lblAgent, lblTemperature })
             label.AutoSize = true;
         chkClosed.AutoSize = true;
+        chkHotFirst.AutoSize = true;
         foreach (var control in new Control[]
-                 { txtSearch, cboParcel, cboAgent, chkClosed, lblSearch, lblParcel, lblAgent })
+                 { txtSearch, cboParcel, cboAgent, cboTemperature, chkClosed, chkHotFirst,
+                   lblSearch, lblParcel, lblAgent, lblTemperature })
             FilterCardLayout.ApplyLogicalHeight(control, dpi);
     }
 
@@ -300,15 +316,29 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
         var canConfigure = _presenter?.CanConfigureStages ?? false;
         var configureReason = _presenter?.ConfigureStagesUnavailableReason
                               ?? "Stage settings are unavailable until the screen is ready.";
+        // Scoring exists only where the plan includes it, so a Tier A workspace shows no control at all.
+        // A read-only workspace still sees it, muted, with the reason.
+        var scoringVisible = admin && _presenter?.Features?.BusinessIntelligence == true;
+        var canEditScoring = _presenter?.CanEditScoringRules ?? false;
+        var scoringReason = _presenter?.EditScoringRulesUnavailableReason
+                            ?? "Scoring rules are unavailable until the screen is ready.";
         ButtonStyle.ApplyAvailability([
             new ButtonAvailability(btnConfigureStages, admin, canConfigure,
-                canConfigure ? null : configureReason, false)
+                canConfigure ? null : configureReason, false),
+            new ButtonAvailability(btnScoringRules, scoringVisible, canEditScoring,
+                canEditScoring ? null : scoringReason, false)
         ], _tooltip);
 
         lblAgent.Visible = admin;
         cboAgent.Visible = admin;
         if (!admin)
             _tooltip.SetToolTip(cboAgent, null);
+
+        // Temperature exists only on a plan that scores leads; a Tier A workspace has no bands at all.
+        var scored = _presenter?.Features?.BusinessIntelligence == true;
+        lblTemperature.Visible = scored;
+        cboTemperature.Visible = scored;
+        chkHotFirst.Visible = scored;
         RefreshFilterCard();
     }
 
@@ -467,8 +497,11 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
         var parcelId = cboParcel.SelectedItem is ParcelChoice parcel && parcel.Id != Guid.Empty ? parcel.Id : (Guid?)null;
         var staffId = _presenter.IsAdmin && cboAgent.SelectedItem is StaffListItem member && member.Id != Guid.Empty
             ? member.Id : (Guid?)null;
+        var temperature = cboTemperature.SelectedIndex > 0 && cboTemperature.SelectedIndex < TemperatureChoices.Length
+            ? TemperatureChoices[cboTemperature.SelectedIndex]
+            : null;
         await _presenter.LoadAsync(new PipelineFilter(
-            parcelId, staffId, txtSearch.Text.Trim(), chkClosed.Checked));
+            parcelId, staffId, txtSearch.Text.Trim(), chkClosed.Checked, temperature, chkHotFirst.Checked));
     }
 
     public void ShowLoading(string message)
@@ -855,6 +888,34 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
             BuildStageCards();
         };
         return link;
+    }
+
+    /// <summary>
+    /// Opens the Tenant Admin scoring table. Scores are computed on read, so the board is reloaded after a
+    /// save: the pills on the cards re-derive from the new thresholds without any stored score to refresh.
+    /// </summary>
+    private async Task EditScoringRulesAsync()
+    {
+        var presenter = _presenter;
+        if (presenter is null || !presenter.CanEditScoringRules) return;
+
+        var snapshot = await presenter.GetScoringRulesAsync();
+        if (IsDisposed) return;
+        if (!snapshot.Ok || snapshot.Value is null)
+        {
+            ShowError(snapshot.Message);
+            return;
+        }
+
+        using var dialog = new LeadScoringRulesDialog
+        {
+            Rules = snapshot.Value,
+            SaveHandler = presenter.SaveScoringRulesAsync
+        };
+        if (dialog.ShowDialog(FindForm()) != DialogResult.OK) return;
+
+        ShowStatus("Lead scoring rules saved.", false);
+        await RunWithBusyState(ReloadAsync);
     }
 
     private async Task ConfigureStagesAsync()

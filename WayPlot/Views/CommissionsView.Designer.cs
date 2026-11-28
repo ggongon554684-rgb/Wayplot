@@ -144,6 +144,9 @@ namespace WayPlot.Views
             BackColor = WayPlot.UI.Theme.Canvas;
             Name = "CommissionsView";
             Size = new Size(1375, 700);
+            // The shell's content panel scrolls instead of clipping this screen at the 700px window:
+            // the two fixed-height bands above the grid need their room before the grid gets any.
+            MinimumSize = new Size(0, 700);
 
             root.ResumeLayout(false);
             tiles.ResumeLayout(false);

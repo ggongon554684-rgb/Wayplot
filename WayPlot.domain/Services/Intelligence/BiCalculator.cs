@@ -230,6 +230,11 @@ public static class BiCalculator
                 IsMoney: true)
         };
 
+        // One person's performance has nobody to rank, so a single-bar "Top agents" chart is dropped
+        // whenever the dashboard is narrowed to one agent (the Agent's own My performance view).
+        if (agentId is not null)
+            charts.RemoveAll(chart => chart.Key == "agents");
+
         var drilldowns = new List<BiDrilldown>
         {
             new("pipeline",

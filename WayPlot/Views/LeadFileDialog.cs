@@ -22,6 +22,24 @@ public partial class LeadFileDialog : DialogBase
         lblParcel = new Label { AutoSize = true, Text = "Parcel", UseMnemonic = false };
         lblStage = new Label { AutoSize = true, Text = "Stage", UseMnemonic = false };
         lblOffer = new Label { AutoSize = true, Text = "Offer", UseMnemonic = false };
+        lblScore = new Label
+        {
+            AutoSize = true,
+            Font = Theme.BodyBold,
+            Text = "—",
+            UseMnemonic = false,
+            AccessibleName = "Lead score and temperature"
+        };
+        lblScoreWhy = new Label
+        {
+            AutoSize = true,
+            Font = Theme.Small,
+            ForeColor = Theme.TextMuted,
+            MaximumSize = new Size(LogicalToDeviceUnits(560), 0),
+            Text = string.Empty,
+            UseMnemonic = false,
+            AccessibleName = "Why this lead has its score"
+        };
         lblHistory = new Label { AutoSize = true, Text = "Stage history (oldest first)", UseMnemonic = false };
         lblInteractions = new Label { AutoSize = true, Text = "Interactions (newest first)", UseMnemonic = false };
         lblMove = new Label { AutoSize = true, Text = "Stage", UseMnemonic = false };
@@ -79,6 +97,8 @@ public partial class LeadFileDialog : DialogBase
             new FieldRow(lblParcel) { LabelText = "Parcel" },
             new FieldRow(lblStage) { LabelText = "Pipeline stage" },
             new FieldRow(lblOffer) { LabelText = "Offer" },
+            new FieldRow(lblScore) { LabelText = "Score" },
+            new FieldRow(lblScoreWhy) { LabelText = "Why" },
             new FieldRow(lblHistory),
             new FieldRow(interactionHeader)
         ]);
@@ -483,6 +503,16 @@ public partial class LeadFileDialog : DialogBase
         lblOffer.Text = file.OfferAmount is { } offer
             ? "Offer: ₱" + offer.ToString("N0", CultureInfo.CurrentCulture)
             : "Offer: —";
+
+        // Tier B only: the file explains its own band, and the lines add up to the score.
+        lblScore.Text = file.Score is { } score
+            ? $"{score.Score} points · {EnumText.Pretty(score.Temperature)}"
+            : "Not scored in this plan.";
+        lblScoreWhy.Text = file.Score is { Contributions.Count: > 0 } breakdown
+            ? string.Join("   ", breakdown.Contributions.Select(item =>
+                $"{item.Rule} {item.Points:+0;-#}"))
+            : string.Empty;
+        lblScoreWhy.Visible = !string.IsNullOrWhiteSpace(lblScoreWhy.Text);
 
         listHistory.BeginUpdate();
         listHistory.Items.Clear();

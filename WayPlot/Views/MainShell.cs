@@ -69,11 +69,17 @@ public partial class MainShell : Form
         Margin = Padding.Empty
     };
     private readonly StateOverlay _overlay = new() { Dock = DockStyle.Fill };
+    // AutoScroll is the shell's only escape hatch at the 700px minimum window height: a hosted screen
+    // that cannot do its job in less than its designed height sets MinimumSize and this panel scrolls it
+    // instead of squeezing fixed-height rows until the record list disappears. A Dock=Fill child without
+    // a MinimumSize still fills exactly, so screens that scroll themselves (business intelligence) are
+    // unaffected and never grow a second scrollbar.
     private readonly Panel _content = new()
     {
         Dock = DockStyle.Fill,
         BackColor = Theme.Background,
-        Margin = Padding.Empty
+        Margin = Padding.Empty,
+        AutoScroll = true
     };
     private readonly TableLayoutPanel _statusBar = new()
     {

@@ -22,11 +22,26 @@ public interface IActionInboxView
 
 /// <summary>
 /// Drives the Tier B Actions screen. All reminders come from ActionInboxService; the presenter only
-/// guards against out-of-order loads and reports a failure in one short sentence.
+/// guards against out-of-order loads and reports a failure in one short sentence. The reminder periods
+/// are edited through ActionRulesService, which holds the role and range rules.
 /// </summary>
-public sealed class ActionInboxPresenter(IActionInboxView view, ActionInboxService service)
+public sealed class ActionInboxPresenter(
+    IActionInboxView view,
+    ActionInboxService service,
+    ActionRulesService rules)
 {
     private int _latest;
+
+    /// <summary>Whether this session may open the reminder-rules editor. The service still refuses every save.</summary>
+    public bool CanEditRules => rules.CanEdit;
+
+    /// <summary>Why editing the rules is refused here, or null when it is allowed.</summary>
+    public string? EditRulesUnavailableReason => rules.EditUnavailableReason;
+
+    public Task<ServiceResult<ActionRulesSnapshot>> GetRulesAsync() => rules.GetAsync();
+
+    public Task<ServiceResult<ActionRulesSnapshot>> SaveRulesAsync(ActionRulesRequest request) =>
+        rules.SaveAsync(request);
 
     /// <summary>Whether this session can dismiss a reminder at all. The service still refuses each dismissal.</summary>
     public bool CanDismiss => service.DismissPermission().Ok;

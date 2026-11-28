@@ -157,6 +157,8 @@ public partial class BusinessIntelligenceView : UserControl, IBusinessIntelligen
         }
     }
 
+    private bool _personal;
+
     private void RenderKpis(BiSnapshot snapshot)
     {
         foreach (var card in _kpiCards)
@@ -330,6 +332,23 @@ public partial class BusinessIntelligenceView : UserControl, IBusinessIntelligen
     }
 
     /// <summary>One combo entry. A null id means "All agents".</summary>
+    /// <summary>
+    /// My performance: the same dashboard narrowed to the signed-in Agent. There is nothing to choose in
+    /// an agent filter and nobody to rank, so the filter is hidden here and the calculator drops the
+    /// "Top agents" chart (it is still shown to a Tenant Admin or Branch Manager).
+    /// </summary>
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public bool Personal
+    {
+        set
+        {
+            _personal = value;
+            _agentLabel.Visible = !value;
+            _agentCombo.Visible = !value;
+        }
+    }
+
     private sealed record AgentChoice(Guid? Id, string Name)
     {
         public override string ToString() => Name;
