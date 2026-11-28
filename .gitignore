@@ -1,4 +1,9 @@
 
+# Secrets and agent-machine files: never commit
+*.user
+*.private.json
+.env*
+
 .vs/
 bin/
 obj/
