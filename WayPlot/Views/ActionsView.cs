@@ -8,8 +8,9 @@ namespace WayPlot.Views;
 
 /// <summary>
 /// Tier B Actions: the follow-up, viewing and payment reminders the records already imply, grouped so
-/// the urgent ones are at the top. The screen never sends a message and never changes a record; the one
-/// thing it writes is the tenant Setting that remembers a reminder the user has dismissed.
+/// the urgent ones are at the top. The screen never sends a message and never changes a record. It writes
+/// two tenant Settings only: the reminder the user has dismissed, and, for a Tenant Admin, the reminder
+/// periods the editor in the toolbar saves.
 /// </summary>
 public partial class ActionsView : UserControl, IActionInboxView, IScreenView
 {
@@ -35,6 +36,8 @@ public partial class ActionsView : UserControl, IActionInboxView, IScreenView
             (_, _) => AsyncUiEvent.Run(this, DismissAsync, "Could not dismiss the reminder. Try again.");
         _undoLink.LinkClicked +=
             (_, _) => AsyncUiEvent.Run(this, UndoAsync, "Could not restore the reminder. Try again.");
+        _editRulesButton.Click +=
+            (_, _) => AsyncUiEvent.Run(this, EditRulesAsync, "Could not open the reminder rules. Try again.");
         _listQueue.SelectedIndexChanged += (_, _) => SelectionChanged();
         // ClientSizeChanged, not Resize: adding rows grows a vertical scrollbar, which narrows the
         // client area and must reclaim that width from the reminder column.
@@ -70,6 +73,7 @@ public partial class ActionsView : UserControl, IActionInboxView, IScreenView
         _listQueue.ForeColor = Theme.Text;
         ButtonStyle.Apply(_refreshButton, true);
         ButtonStyle.Apply(_dismissButton, ButtonKind.Secondary);
+        ButtonStyle.Apply(_editRulesButton, ButtonKind.Secondary);
     }
 
     private async Task RefreshAsync()
@@ -89,6 +93,43 @@ public partial class ActionsView : UserControl, IActionInboxView, IScreenView
     {
         if (_presenter is null || _undoSignature is not { } signature) return;
         await _presenter.UndoAsync(signature);
+    }
+
+    /// <summary>
+    /// Opens the Tenant Admin reminder-rules editor. The save goes straight through the presenter's
+    /// service call, and a reload re-derives the list and the rules line, so a shorter period shows its
+    /// new reminders without leaving the screen.
+    /// </summary>
+    private async Task EditRulesAsync()
+    {
+        var presenter = _presenter;
+        if (presenter is null) return;
+        try
+        {
+            var result = await presenter.GetRulesAsync();
+            if (IsDisposed) return;
+            if (!result.Ok || result.Value is null)
+            {
+                ShowStatus(result.Message, true);
+                return;
+            }
+
+            using var dialog = new ActionRulesDialog
+            {
+                Rules = result.Value,
+                SaveHandler = presenter.SaveRulesAsync
+            };
+            if (dialog.ShowDialog(FindForm()) != DialogResult.OK || dialog.Result is not { Ok: true } saved)
+                return;
+
+            await presenter.LoadAsync();
+            if (!IsDisposed) ShowStatus(saved.Message, false);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("ActionsView.EditRules", ex);
+            if (!IsDisposed) ShowStatus("The reminder rules could not be opened. Try again.", true);
+        }
     }
 
     // ------------------------------------------------------------ hand-off to the record
@@ -299,9 +340,14 @@ public partial class ActionsView : UserControl, IActionInboxView, IScreenView
         else
             reason = _selected is null ? "Select a reminder to dismiss it." : null;
 
+        // The rules editor follows the same courtesy rule as Dismiss: visible but muted for a role or
+        // plan that cannot save, with the service's own reason in the tooltip.
+        var canEditRules = _presenter?.CanEditRules ?? false;
         ButtonStyle.ApplyAvailability(
         [
-            new(_dismissButton, true, canDismiss && _selected is not null, reason, ButtonKind.Secondary)
+            new(_dismissButton, true, canDismiss && _selected is not null, reason, ButtonKind.Secondary),
+            new(_editRulesButton, true, canEditRules,
+                canEditRules ? null : _presenter?.EditRulesUnavailableReason, ButtonKind.Secondary)
         ], _actionToolTip);
     }
 
@@ -317,11 +363,15 @@ public partial class ActionsView : UserControl, IActionInboxView, IScreenView
                     item.SubItems.Count > 1 ? item.SubItems[1].Text : string.Empty,
                     _listQueue.Font).Width) + Theme.SpaceLg * 2);
         colWhen.Width = whenWidth;
-        // The client width includes the vertical scrollbar's lane; leave it out or the columns end a
-        // pixel past the edge and Windows turns on a horizontal bar for nothing.
-        colReminder.Width = Math.Max(LogicalToDeviceUnits(200),
-            _listQueue.ClientSize.Width - whenWidth
-            - SystemInformation.VerticalScrollBarWidth - LogicalToDeviceUnits(Theme.SpaceSm));
+        // The client width includes the vertical scrollbar's lane only while the list actually scrolls;
+        // leave that lane out when it exists, or the columns end past the edge and Windows turns on a
+        // horizontal bar for nothing. An empty queue has no lane, and the reminder column takes exactly
+        // the width that is left: a 200px floor there was what raised a horizontal bar over an empty list.
+        var lane = _listQueue.Items.Count == 0 ? 0 : SystemInformation.VerticalScrollBarWidth;
+        var available = _listQueue.ClientSize.Width - whenWidth - lane - LogicalToDeviceUnits(Theme.SpaceSm);
+        colReminder.Width = _listQueue.Items.Count == 0
+            ? Math.Max(0, available)
+            : Math.Max(LogicalToDeviceUnits(200), available);
     }
 
     private static string Days(int days) => days == 1 ? "1 day" : $"{days} days";

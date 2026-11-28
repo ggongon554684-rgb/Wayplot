@@ -23,6 +23,7 @@ partial class ActionsView
         _rulesLabel = new Label();
         _refreshButton = new StyledButton();
         _dismissButton = new StyledButton();
+        _editRulesButton = new StyledButton();
         components = new System.ComponentModel.Container();
         _actionToolTip = new ToolTip(components);
         _listCard = new Card();
@@ -98,7 +99,16 @@ partial class ActionsView
         _dismissButton.Margin = new Padding(Theme.SpaceSm, 3, 0, 0);
         _dismissButton.Name = "_dismissButton";
 
+        // _editRulesButton: Tenant Admin only. Other roles see it muted with the service's reason.
+        _editRulesButton.Text = "Reminder rules";
+        _editRulesButton.Kind = ButtonKind.Secondary;
+        _editRulesButton.Width = 128;
+        _editRulesButton.Margin = new Padding(Theme.SpaceSm, 3, 0, 0);
+        _editRulesButton.Name = "_editRulesButton";
+        _editRulesButton.AccessibleName = "Edit the reminder periods";
+
         _filterRow.Controls.Add(_rulesLabel);
+        _filterRow.Controls.Add(_editRulesButton);
         _filterRow.Controls.Add(_refreshButton);
         _filterRow.Controls.Add(_dismissButton);
         _filterCard.Content.Controls.Add(_filterRow);
@@ -204,6 +214,7 @@ partial class ActionsView
     private Label _rulesLabel = null!;
     private StyledButton _refreshButton = null!;
     private StyledButton _dismissButton = null!;
+    private StyledButton _editRulesButton = null!;
     private ToolTip _actionToolTip = null!;
     private Card _listCard = null!;
     private ListView _listQueue = null!;

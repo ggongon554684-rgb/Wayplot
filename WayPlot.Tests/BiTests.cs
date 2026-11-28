@@ -121,7 +121,8 @@ public sealed class BiTests
         Assert.Equal("₱0.00", Kpi(snapshot, "pipeline").Value);
         Assert.Equal("0", Kpi(snapshot, "open-leads").Value);
         Assert.Equal("₱50,000.00", Kpi(snapshot, "pending-commissions").Value);
-        Assert.Equal("Bruno Reyes", AgentNameFor(snapshot));
+        // A single-agent filter has nobody to rank, so the Top agents chart is not produced at all.
+        Assert.DoesNotContain(snapshot.Charts, chart => chart.Key == "agents");
         Assert.Equal("₱2,000,000.00", Kpi(snapshot, "closed").Value);
     }
 

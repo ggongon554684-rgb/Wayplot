@@ -211,12 +211,20 @@ public sealed class StructuralSmokeTests
     private static IServiceProvider BuildServices()
     {
         var user = new FakeCurrentUser(Roles.TenantAdmin, Tier.A);
+        var features = new FakeTenantFeatures();
+        var access = new TenantAccessPolicy(user);
         var services = new Dictionary<Type, object>
         {
             [typeof(ICurrentUser)] = user,
-            [typeof(ITenantFeatures)] = new FakeTenantFeatures(),
-            [typeof(TenantAccessPolicy)] = new TenantAccessPolicy(user),
-            [typeof(IPipelineStageProvider)] = new DefaultPipelineStageProvider()
+            [typeof(ITenantFeatures)] = features,
+            [typeof(TenantAccessPolicy)] = access,
+            [typeof(IPipelineStageProvider)] = new DefaultPipelineStageProvider(),
+            // These two answer CanEdit straight into a screen's toolbar while the screen is constructed,
+            // so they need their real collaborators rather than an uninitialized instance.
+            [typeof(WayPlot.domain.Services.Actions.ActionRulesService)] =
+                new WayPlot.domain.Services.Actions.ActionRulesService(null!, user, access, null!, features, null!),
+            [typeof(WayPlot.domain.Services.Intelligence.LeadScoringRulesService)] =
+                new WayPlot.domain.Services.Intelligence.LeadScoringRulesService(null!, user, access, null!, features, null!)
         };
         foreach (var type in new[]
         {

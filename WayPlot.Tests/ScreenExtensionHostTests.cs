@@ -399,8 +399,13 @@ public sealed class ScreenExtensionHostTests : IDisposable
     private static PipelineSummaryPresenter PipelinePresenterFor(string role, bool dataCollection = true)
     {
         var user = new FakeCurrentUser(role, Tier.A);
+        var features = Features(dataCollection);
+        // Only CanEditScoringRules and EditUnavailableReason are read here; they touch the user and the
+        // plan flags, never the unit of work, so the unused collaborators stay unset.
+        var scoringRules = new WayPlot.domain.Services.Intelligence.LeadScoringRulesService(
+            null!, user, new TenantAccessPolicy(user), null!, features, null!);
         return new PipelineSummaryPresenter(
-            null!, null!, null!, null!, null!, user, Features(dataCollection));
+            null!, null!, null!, null!, null!, scoringRules, user, features);
     }
 
     private static ParcelMapPresenter ParcelPresenterFor(string role, bool dataCollection = true)

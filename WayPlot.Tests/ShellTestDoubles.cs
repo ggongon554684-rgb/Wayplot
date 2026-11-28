@@ -8,12 +8,12 @@ namespace WayPlot.Tests;
 
 /// <summary>Test-only session. It is never registered in Program.cs or any real DI container.</summary>
 internal sealed class FakeCurrentUser(
-    string role, Tier? tier, bool readOnly = false, Guid? userId = null) : ICurrentUser
+    string role, Tier? tier, bool readOnly = false, Guid? userId = null, Guid? branchId = null) : ICurrentUser
 {
     public Guid? UserId { get; } = userId ?? Guid.NewGuid();
     public string UserName { get; } = "test.user";
     public Guid? TenantId { get; } = Guid.NewGuid();
-    public Guid? BranchId { get; }
+    public Guid? BranchId { get; } = branchId;
     public string Role { get; } = role;
     public Tier? Tier { get; } = tier;
     public bool IsAuthenticated => true;

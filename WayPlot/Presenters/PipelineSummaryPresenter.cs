@@ -3,6 +3,7 @@ using WayPlot.domain.Contracts;
 using WayPlot.domain.Interfaces;
 using WayPlot.domain.Services.Admin;
 using WayPlot.domain.Services.DataCollection;
+using WayPlot.domain.Services.Intelligence;
 
 namespace WayPlot.Presenters;
 
@@ -27,6 +28,7 @@ public sealed class PipelineSummaryPresenter(
     ParcelService parcels,
     StaffService staff,
     PipelineConfigService pipelineConfig,
+    LeadScoringRulesService scoringRules,
     ICurrentUser user,
     ITenantFeatures? features = null)
 {
@@ -38,6 +40,17 @@ public sealed class PipelineSummaryPresenter(
     public string ConfigureStagesUnavailableReason => user.ReadOnly
         ? TenantAccessPolicy.ReadOnlyWorkspaceMessage
         : "Only a Tenant Admin can change pipeline stages.";
+
+    /// <summary>The scoring table is a Tenant Admin edit on a plan that scores leads.</summary>
+    public bool CanEditScoringRules => scoringRules.CanEdit;
+
+    public string? EditScoringRulesUnavailableReason => scoringRules.EditUnavailableReason;
+
+    public Task<ServiceResult<LeadScoringRulesSnapshot>> GetScoringRulesAsync() =>
+        scoringRules.GetAsync();
+
+    public Task<ServiceResult<LeadScoringRulesSnapshot>> SaveScoringRulesAsync(
+        LeadScoringRulesRequest request) => scoringRules.SaveAsync(request);
 
     /// <summary>The signed-in session and plan flags used by screen-extension slots.</summary>
     public ICurrentUser CurrentUser => user;

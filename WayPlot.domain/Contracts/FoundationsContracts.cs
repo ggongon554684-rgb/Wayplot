@@ -40,7 +40,9 @@ public sealed record ContactLeadCardDto(
     LeadStage Stage,
     string StageName,
     string AgentName,
-    DateTime LastActivityAtUtc);
+    DateTime LastActivityAtUtc,
+    // Tier B only: null when the workspace has no business intelligence, so no pill is drawn.
+    LeadTemperature? Temperature = null);
 
 public sealed record OwnerPeopleRecord(
     Guid Id,
@@ -106,7 +108,11 @@ public sealed record PipelineFilter(
     Guid? ParcelId = null,
     Guid? AssignedStaffId = null,
     string? SearchText = null,
-    bool IncludeAllClosedAndLost = false);
+    bool IncludeAllClosedAndLost = false,
+    // Tier B only: null means every band. A workspace without business intelligence has no bands to pick.
+    LeadTemperature? Temperature = null,
+    // Within each column, Hot before Warm before Cold. Stable for cards with the same band.
+    bool HotFirst = false);
 
 public sealed record PipelineColumnDto(
     string StageKey,

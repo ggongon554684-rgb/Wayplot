@@ -265,16 +265,67 @@ public static class ActionRulesJson
 
         var defaults = ActionRules.Default;
         return new ActionRules(
-            Period(payload.ViewingLeadDays, defaults.ViewingLeadDays),
-            Period(payload.QuietDays, defaults.QuietDays),
-            Period(payload.PaymentLeadDays, defaults.PaymentLeadDays));
+            Period(payload.ViewingLeadDays, defaults.ViewingLeadDays, minimum: 0),
+            Period(payload.QuietDays, defaults.QuietDays, minimum: 1),
+            Period(payload.PaymentLeadDays, defaults.PaymentLeadDays, minimum: 0));
     }
 
-    /// <summary>A period of zero or less would flag nothing or everything, so it falls back.</summary>
-    private static int Period(int? value, int fallback) =>
-        value is > 0 ? value.Value : fallback;
+    /// <summary>
+    /// A missing or out-of-range period falls back, so a hand-written row can move one number and leave
+    /// the rest alone. A viewing or payment period of 0 is meaningful: flag only on the day itself. A
+    /// quiet-lead period of 0 would flag every open lead, so it falls back.
+    /// </summary>
+    private static int Period(int? value, int fallback, int minimum) =>
+        value is { } period && period >= minimum ? period : fallback;
+
+    /// <summary>
+    /// The version metadata an edit writes. A row from before the editor, or one typed by hand, has none
+    /// and reads as version 0, which is what the editor shows as "defaults, never saved".
+    /// </summary>
+    public static ActionRulesVersion ReadVersion(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return ActionRulesVersion.None;
+
+        VersionPayload? payload;
+        try
+        {
+            payload = JsonSerializer.Deserialize<VersionPayload>(json, Options);
+        }
+        catch (JsonException)
+        {
+            return ActionRulesVersion.None;
+        }
+        if (payload?.Version is not > 0) return ActionRulesVersion.None;
+
+        return new ActionRulesVersion(payload.Version.Value, payload.ChangedAtUtc, payload.ChangedBy);
+    }
+
+    /// <summary>
+    /// Writes the three periods under their documented names plus the version metadata. The reader ignores
+    /// unknown fields, so an older build still loads this row and a newer build still loads a hand-typed one.
+    /// </summary>
+    public static string Write(ActionRules rules, int version, DateTime changedAtUtc, string? changedBy) =>
+        JsonSerializer.Serialize(new SavedPayload(
+            rules.ViewingLeadDays, rules.QuietDays, rules.PaymentLeadDays,
+            version, changedAtUtc, changedBy));
 
     private sealed record Payload(int? ViewingLeadDays, int? QuietDays, int? PaymentLeadDays);
+
+    private sealed record VersionPayload(int? Version, DateTime? ChangedAtUtc, string? ChangedBy);
+
+    private sealed record SavedPayload(
+        int ViewingLeadDays,
+        int QuietDays,
+        int PaymentLeadDays,
+        int Version,
+        DateTime ChangedAtUtc,
+        string? ChangedBy);
+}
+
+/// <summary>The version an edit wrote. <see cref="None"/> means the row has never been saved by the editor.</summary>
+public sealed record ActionRulesVersion(int Version, DateTime? ChangedAtUtc, string? ChangedBy)
+{
+    public static readonly ActionRulesVersion None = new(0, null, null);
 }
 
 /// <summary>

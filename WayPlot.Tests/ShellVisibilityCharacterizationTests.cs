@@ -14,8 +14,8 @@ public sealed class ShellVisibilityCharacterizationTests
 {
     private static readonly string[] ModuleOrder =
     [
-        "parcel-map", "contacts", "pipeline-summary", "deals", "commissions", "intelligence", "actions",
-        "team", "review"
+        "parcel-map", "contacts", "pipeline-summary", "deals", "commissions", "intelligence",
+        "my-performance", "actions", "team", "review"
     ];
 
     public static TheoryData<string, Tier?> RoleAndTierCases()
@@ -55,6 +55,26 @@ public sealed class ShellVisibilityCharacterizationTests
         }
     }
 
+    /// <summary>
+    /// My performance is the Agent's own dashboard. The feature test above runs as a Tenant Admin, where
+    /// the module is hidden for its role, so the Agent's own case is checked here.
+    /// </summary>
+    [Fact]
+    public void An_agent_sees_my_performance_unless_the_plan_stops_scoring_leads()
+    {
+        var visible = ShellTestData.Presenter(Roles.Agent, Tier.B, new FakeTenantFeatures()).BuildShellItems();
+        var features = new FakeTenantFeatures { BusinessIntelligence = false };
+        var muted = ShellTestData.Presenter(Roles.Agent, Tier.B, features).BuildShellItems();
+
+        var shown = Assert.Single(visible, item => item.Key == "my-performance");
+        Assert.Equal(ModuleVisibility.Visible, shown.State);
+        Assert.Null(shown.Reason);
+
+        var denied = Assert.Single(muted, item => item.Key == "my-performance");
+        Assert.Equal(ModuleVisibility.Muted, denied.State);
+        Assert.Equal(ModuleAccess.FeatureDisabledReason, denied.Reason);
+    }
+
     [Theory]
     [MemberData(nameof(DisabledFeatureCases))]
     public void Disabled_plan_feature_mutes_only_its_modules(string feature, string[] expectedMuted)
@@ -80,6 +100,13 @@ public sealed class ShellVisibilityCharacterizationTests
                 Assert.Equal(ModuleVisibility.Muted, item.State);
                 Assert.Equal(ModuleAccess.FeatureDisabledReason, item.Reason);
             }
+            else if (item.Key == "my-performance")
+            {
+                // The Agent's own dashboard: role denial comes before the plan check, so a Tenant Admin
+                // sees it hidden for its role, never muted for a feature.
+                Assert.Equal(ModuleVisibility.Hidden, item.State);
+                Assert.Equal(ModuleAccess.RoleDeniedReason, item.Reason);
+            }
             else
             {
                 Assert.Equal(ModuleVisibility.Visible, item.State);
@@ -89,10 +116,12 @@ public sealed class ShellVisibilityCharacterizationTests
     }
 
     [Fact]
-    public void Only_tier_a_modules_and_the_two_tier_b_modules_are_registered()
+    public void Only_tier_a_modules_and_the_tier_b_modules_are_registered()
     {
         Assert.All(ShellTestData.Modules(), module =>
-            Assert.Equal(module.Key is "intelligence" or "actions" ? Tier.B : Tier.A, module.RequiredTier));
+            Assert.Equal(
+                module.Key is "intelligence" or "my-performance" or "actions" ? Tier.B : Tier.A,
+                module.RequiredTier));
     }
 
     [Fact]
@@ -141,15 +170,18 @@ public sealed class ShellVisibilityCharacterizationTests
         if (tier is null || role == Roles.SuperAdmin)
             return ModuleOrder.ToDictionary(key => key, _ => ModuleVisibility.Hidden);
 
-        // The two Tier B screens (intelligence and actions) are the only ones whose visibility
-        // also depends on the tier.
+        // The Tier B screens (intelligence, My performance and actions) are the only ones whose
+        // visibility also depends on the tier. My performance is the Agent's own reduced dashboard,
+        // so every other role is denied it by role.
         var tierB = tier is Tier.B or Tier.C;
         var tiered = tierB ? ModuleVisibility.Visible : ModuleVisibility.Hidden;
 
         return role switch
         {
             Roles.TenantAdmin => ModuleOrder.ToDictionary(key => key, key =>
-                key is "intelligence" or "actions" ? tiered : ModuleVisibility.Visible),
+                key == "my-performance" ? ModuleVisibility.Hidden
+                : key is "intelligence" or "actions" ? tiered
+                : ModuleVisibility.Visible),
             Roles.BranchManager => new Dictionary<string, ModuleVisibility>
             {
                 ["parcel-map"] = ModuleVisibility.Visible,
@@ -158,6 +190,7 @@ public sealed class ShellVisibilityCharacterizationTests
                 ["deals"] = ModuleVisibility.Visible,
                 ["commissions"] = ModuleVisibility.Visible,
                 ["intelligence"] = tiered,
+                ["my-performance"] = ModuleVisibility.Hidden,
                 ["actions"] = tiered,
                 ["team"] = ModuleVisibility.Hidden,
                 ["review"] = ModuleVisibility.Hidden
@@ -170,6 +203,7 @@ public sealed class ShellVisibilityCharacterizationTests
                 ["deals"] = ModuleVisibility.Hidden,
                 ["commissions"] = ModuleVisibility.Visible,
                 ["intelligence"] = ModuleVisibility.Hidden,
+                ["my-performance"] = tiered,
                 ["actions"] = tiered,
                 ["team"] = ModuleVisibility.Hidden,
                 ["review"] = ModuleVisibility.Hidden

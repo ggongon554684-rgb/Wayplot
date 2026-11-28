@@ -34,6 +34,18 @@ public sealed record LeadScoreFacts(
 /// <summary>A score and the band it falls in.</summary>
 public sealed record LeadScore(int Score, LeadTemperature Temperature);
 
+/// <summary>One line of the explanation: the rule, the points it added, and when it happened when known.</summary>
+public sealed record LeadScoreContribution(string Rule, int Points, DateTime? AtUtc = null);
+
+/// <summary>
+/// The score with the lines that add up to it, for the "why is this Hot?" panel. Built on demand for one
+/// lead, never for a whole board: the pipeline cards only need the band.
+/// </summary>
+public sealed record LeadScoreBreakdown(
+    int Score,
+    LeadTemperature Temperature,
+    IReadOnlyList<LeadScoreContribution> Contributions);
+
 /// <summary>
 /// Tier B lead scoring. Pure: no clock, database or screen is touched, so every band and every rule
 /// override can be tested directly. The score is never stored and never goes below zero.
@@ -64,6 +76,51 @@ public static class LeadScoreCalculator
 
         score = Math.Max(0, score);
         return new LeadScore(score, Band(score, rules));
+    }
+
+    /// <summary>
+    /// The same arithmetic as <see cref="Calculate"/>, with one line per rule that scored. A penalty line
+    /// only appears once a whole inactive period has passed, so the lines always add up to the total.
+    /// </summary>
+    public static LeadScoreBreakdown Breakdown(LeadScoreFacts facts, LeadScoringRules rules, DateTime nowUtc)
+    {
+        ArgumentNullException.ThrowIfNull(facts);
+        ArgumentNullException.ThrowIfNull(rules);
+
+        var now = DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc);
+        var lastActivity = DateTime.SpecifyKind(facts.LastActivityAtUtc, DateTimeKind.Utc);
+        var contributions = new List<LeadScoreContribution>
+        {
+            new("Lead captured", rules.Captured)
+        };
+
+        if (facts.ReplyCount > 0)
+        {
+            contributions.Add(new(
+                facts.ReplyCount == 1 ? "Customer reply" : $"Customer replies ({facts.ReplyCount})",
+                rules.Replied * facts.ReplyCount));
+        }
+        if (facts.ParcelCount > 1)
+            contributions.Add(new($"Asked about {facts.ParcelCount} parcels", rules.MultipleParcels));
+        if (facts.ViewingRequested)
+            contributions.Add(new("Requested a viewing", rules.ViewingRequested));
+        if (facts.ViewingAttended)
+            contributions.Add(new("Attended a viewing", rules.ViewingAttended));
+
+        var quietDays = Math.Max(0, (now - lastActivity).Days);
+        var periods = rules.InactivityDays > 0 ? quietDays / rules.InactivityDays : 0;
+        if (periods > 0)
+        {
+            contributions.Add(new(
+                periods == 1
+                    ? $"No activity for {rules.InactivityDays} days"
+                    : $"No activity for {periods} periods of {rules.InactivityDays} days",
+                -rules.InactivityPenalty * periods));
+        }
+
+        // The total never goes below zero, so a heavy penalty shows its lines but the score stops at Cold.
+        var score = Math.Max(0, contributions.Sum(item => item.Points));
+        return new LeadScoreBreakdown(score, Band(score, rules), contributions);
     }
 
     /// <summary>
@@ -150,6 +207,39 @@ public static class LeadScoringRulesJson
             hotAt);
     }
 
+    /// <summary>
+    /// The version metadata an edit writes. A row from before the editor, or one typed by hand, has none
+    /// and reads as version 0, which is what the editor shows as "defaults, never saved".
+    /// </summary>
+    public static LeadScoringRulesVersion ReadVersion(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return LeadScoringRulesVersion.None;
+
+        VersionPayload? payload;
+        try
+        {
+            payload = JsonSerializer.Deserialize<VersionPayload>(json, Options);
+        }
+        catch (JsonException)
+        {
+            return LeadScoringRulesVersion.None;
+        }
+        if (payload?.Version is not > 0) return LeadScoringRulesVersion.None;
+
+        return new LeadScoringRulesVersion(payload.Version.Value, payload.ChangedAtUtc, payload.ChangedBy);
+    }
+
+    /// <summary>
+    /// Writes the documented table plus the version metadata. The reader ignores unknown fields and clamps
+    /// each point, so an older build still loads this row and a hand-typed row still loads here.
+    /// </summary>
+    public static string Write(
+        LeadScoringRules rules, int version, DateTime changedAtUtc, string? changedBy) =>
+        JsonSerializer.Serialize(new SavedPayload(
+            rules.Captured, rules.Replied, rules.MultipleParcels, rules.ViewingRequested,
+            rules.ViewingAttended, rules.InactivityPenalty, rules.InactivityDays,
+            rules.WarmAt, rules.HotAt, version, changedAtUtc, changedBy));
+
     private sealed record Payload(
         int? Captured,
         int? Replied,
@@ -160,4 +250,26 @@ public static class LeadScoringRulesJson
         int? InactivityDays,
         int? WarmAt,
         int? HotAt);
+
+    private sealed record VersionPayload(int? Version, DateTime? ChangedAtUtc, string? ChangedBy);
+
+    private sealed record SavedPayload(
+        int Captured,
+        int Replied,
+        int MultipleParcels,
+        int ViewingRequested,
+        int ViewingAttended,
+        int InactivityPenalty,
+        int InactivityDays,
+        int WarmAt,
+        int HotAt,
+        int Version,
+        DateTime ChangedAtUtc,
+        string? ChangedBy);
+}
+
+/// <summary>The version an edit wrote. <see cref="None"/> means the row has never been saved by the editor.</summary>
+public sealed record LeadScoringRulesVersion(int Version, DateTime? ChangedAtUtc, string? ChangedBy)
+{
+    public static readonly LeadScoringRulesVersion None = new(0, null, null);
 }

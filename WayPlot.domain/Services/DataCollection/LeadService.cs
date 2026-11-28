@@ -112,15 +112,41 @@ public sealed class LeadService(
         var staff = await uow.Staff.ListByIdsAsync(staffIds);
         var names = staff.ToDictionary(member => member.Id, member => member.FullName);
 
-        var cards = leads.Select(lead => new ContactLeadCardDto(
-            lead.Id,
-            lead.ParcelId,
-            lead.Parcel.Label,
-            lead.Stage,
-            pipelineStages.GetDisplayName(lead.Stage),
-            lead.AssignedStaffId is { } staffId && names.TryGetValue(staffId, out var name)
-                ? name : "Unassigned",
-            lead.LastActivityAtUtc)).ToList();
+        // Tier B: the temperature pill on a contact's lead rows. One rules read for the contact, and the
+        // score is computed from the rows this call already needs, so nothing extra is stored.
+        var scoringRules = features.BusinessIntelligence
+            ? LeadScoringRulesJson.Read(
+                (await uow.Settings.GetForDisplayAsync(LeadScoringRulesJson.SettingKey))?.Value)
+            : null;
+        var parcelCount = leads.Select(item => item.ParcelId).Distinct().Count();
+
+        var cards = new List<ContactLeadCardDto>();
+        foreach (var lead in leads)
+        {
+            LeadTemperature? temperature = null;
+            if (scoringRules is not null)
+            {
+                var history = await uow.StageHistories.ListByLeadAsync(lead.Id);
+                var interactions = await uow.Interactions.ListByLeadAsync(lead.Id, scope.Value);
+                temperature = LeadScoreCalculator.Calculate(
+                    LeadScoreCalculator.Facts(
+                        interactions, history, lead.Stage, parcelCount, lead.LastActivityAtUtc),
+                    scoringRules,
+                    clock.UtcNow).Temperature;
+            }
+
+            cards.Add(new ContactLeadCardDto(
+                lead.Id,
+                lead.ParcelId,
+                lead.Parcel.Label,
+                lead.Stage,
+                pipelineStages.GetDisplayName(lead.Stage),
+                lead.AssignedStaffId is { } staffId && names.TryGetValue(staffId, out var name)
+                    ? name : "Unassigned",
+                lead.LastActivityAtUtc,
+                temperature));
+        }
+
         return ServiceResult<IReadOnlyList<ContactLeadCardDto>>.Success(cards);
     }
 
@@ -155,6 +181,22 @@ public sealed class LeadService(
 
         var history = await uow.StageHistories.ListByLeadAsync(leadId);
         var interactions = await uow.Interactions.ListByLeadAsync(leadId, scope.Value);
+
+        // Tier B: the file explains its own band. Nothing is queried for scoring in a workspace without
+        // business intelligence, so the file simply has no score to show.
+        LeadScoreBreakdown? score = null;
+        if (features.BusinessIntelligence)
+        {
+            var scoringRules = LeadScoringRulesJson.Read(
+                (await uow.Settings.GetForDisplayAsync(LeadScoringRulesJson.SettingKey))?.Value);
+            var contactLeads = await uow.Leads.ListByContactAsync(lead.ContactId, scope.Value);
+            var parcelCount = contactLeads.Select(item => item.ParcelId).Distinct().Count();
+            score = LeadScoreCalculator.Breakdown(
+                LeadScoreCalculator.Facts(interactions, history, lead.Stage, parcelCount, lead.LastActivityAtUtc),
+                scoringRules,
+                clock.UtcNow);
+        }
+
         return ServiceResult<LeadFileDto>.Success(new LeadFileDto(
             lead.Id,
             lead.Contact.FullName,
@@ -172,7 +214,8 @@ public sealed class LeadService(
                 h.Note,
                 h.FromStage is { } fromStage ? pipelineStages.GetDisplayName(fromStage) : null,
                 pipelineStages.GetDisplayName(h.ToStage))).ToList(),
-            interactions.Select(i => new LeadInteractionRow(i.Type, i.Channel, i.OccurredAtUtc, i.Note)).ToList()));
+            interactions.Select(i => new LeadInteractionRow(i.Type, i.Channel, i.OccurredAtUtc, i.Note)).ToList(),
+            score));
     }
 
     public async Task<ServiceResult<Guid>> AddLeadForContactAsync(
@@ -412,8 +455,16 @@ public sealed class LeadService(
                     lead.Contact.ConsentEmail && !string.IsNullOrWhiteSpace(lead.Contact.Email),
                     temperature));
             }
+            // Tier B: a band filter narrows the cards, and Hot first orders them inside the column. The
+            // column count follows the filter, so the header never promises cards the column is not showing.
+            if (filter.Temperature is { } wanted)
+                cards = cards.Where(card => card.Temperature == wanted).ToList();
+            if (filter.HotFirst)
+                cards = cards.OrderByDescending(card => card.Temperature ?? LeadTemperature.Cold).ToList();
+
             columns.Add(new PipelineColumnDto(stageInfo.Key, stageInfo.Name,
-                leads.Count(lead => lead.Stage == stage), cards));
+                filter.Temperature is null ? leads.Count(lead => lead.Stage == stage) : cards.Count,
+                cards));
         }
         TimingLog.Info?.Invoke($"LeadService.GetPipelineBoardAsync: columns={columns.Count}, " +
             $"cards={columns.Sum(column => column.Cards.Count)}");

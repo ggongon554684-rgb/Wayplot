@@ -844,6 +844,14 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
         var stage = new StatusPill();
         stage.SetStage(lead.StageName);
         stage.Margin = new Padding(0, 0, Theme.SpaceSm, 0);
+        // Tier B only: the same Cold/Warm/Hot pill the pipeline cards show. The service leaves the value
+        // null in a workspace without business intelligence, so a Tier A contact shows no pill.
+        if (lead.Temperature is { } temperature)
+        {
+            var badge = new StatusPill { Margin = new Padding(0, 0, Theme.SpaceSm, 0) };
+            badge.SetStatus("LeadTemperature", temperature.ToString(), EnumText.Pretty(temperature));
+            value.Controls.Add(badge);
+        }
         var agent = new Label
         {
             AutoSize = true,

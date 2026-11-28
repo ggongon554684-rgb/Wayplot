@@ -27,9 +27,13 @@ namespace WayPlot.Views
             cboParcel = new ComboBox();
             lblAgent = new Label();
             cboAgent = new ComboBox();
+            lblTemperature = new Label();
+            cboTemperature = new ComboBox();
+            chkHotFirst = new CheckBox();
             chkClosed = new CheckBox();
             headerButtons = new FlowLayoutPanel();
             btnConfigureStages = new Button();
+            btnScoringRules = new Button();
             btnRefresh = new Button();
             tileGrid = new TableLayoutPanel();
             listOverlay = new StateOverlay();
@@ -103,6 +107,9 @@ namespace WayPlot.Views
             pnlFilters.Controls.Add(cboParcel);
             pnlFilters.Controls.Add(lblAgent);
             pnlFilters.Controls.Add(cboAgent);
+            pnlFilters.Controls.Add(lblTemperature);
+            pnlFilters.Controls.Add(cboTemperature);
+            pnlFilters.Controls.Add(chkHotFirst);
             pnlFilters.Controls.Add(chkClosed);
             pnlFilters.FlowDirection = FlowDirection.LeftToRight;
             pnlFilters.Margin = Padding.Empty;
@@ -156,6 +163,22 @@ namespace WayPlot.Views
             chkClosed.UseMnemonic = false;
             chkClosed.AccessibleName = "Include closed and lost leads";
             //
+            // lblTemperature, cboTemperature, chkHotFirst: Tier B only; hidden by ApplyRoleActions
+            // in a workspace whose plan does not score leads.
+            //
+            lblTemperature.AutoSize = true;
+            lblTemperature.Margin = new Padding(0, Theme.SpaceXs, Theme.SpaceXs, 0);
+            lblTemperature.Text = "Temperature";
+            lblTemperature.UseMnemonic = false;
+            cboTemperature.DropDownStyle = ComboBoxStyle.DropDownList;
+            cboTemperature.Margin = new Padding(0, 0, Theme.SpaceMd, 0);
+            cboTemperature.AccessibleName = "Filter by lead temperature";
+            chkHotFirst.AutoSize = true;
+            chkHotFirst.Margin = new Padding(0, Theme.SpaceXs, 0, 0);
+            chkHotFirst.Text = "Hot first";
+            chkHotFirst.UseMnemonic = false;
+            chkHotFirst.AccessibleName = "Show Hot leads first in each stage";
+            //
             // headerButtons: Configure stages first, Refresh last, left to right
             //
             headerButtons.AutoSize = false;
@@ -163,6 +186,7 @@ namespace WayPlot.Views
             headerButtons.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             headerButtons.BackColor = Theme.Surface;
             headerButtons.Controls.Add(btnConfigureStages);
+            headerButtons.Controls.Add(btnScoringRules);
             headerButtons.Controls.Add(btnRefresh);
             headerButtons.FlowDirection = FlowDirection.LeftToRight;
             headerButtons.Margin = Padding.Empty;
@@ -175,6 +199,14 @@ namespace WayPlot.Views
             btnConfigureStages.Text = "Configure stages";
             btnConfigureStages.UseVisualStyleBackColor = false;
             btnConfigureStages.AccessibleName = "Configure pipeline stages";
+            //
+            // btnScoringRules: Tenant Admin only, and only where the plan scores leads.
+            //
+            btnScoringRules.AutoSize = true;
+            btnScoringRules.Margin = new Padding(Theme.SpaceSm, 0, 0, 0);
+            btnScoringRules.Text = "Scoring rules";
+            btnScoringRules.UseVisualStyleBackColor = false;
+            btnScoringRules.AccessibleName = "Configure lead scoring rules";
             //
             // btnRefresh
             //
@@ -280,9 +312,13 @@ namespace WayPlot.Views
         private ComboBox cboParcel;
         private Label lblAgent;
         private ComboBox cboAgent;
+        private Label lblTemperature;
+        private ComboBox cboTemperature;
+        private CheckBox chkHotFirst;
         private CheckBox chkClosed;
         private FlowLayoutPanel headerButtons;
         private Button btnConfigureStages;
+        private Button btnScoringRules;
         private Button btnRefresh;
         private TableLayoutPanel tileGrid;
         private StateOverlay listOverlay;

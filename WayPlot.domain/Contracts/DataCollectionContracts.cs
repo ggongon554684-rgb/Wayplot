@@ -1,4 +1,5 @@
 ﻿using WayPlot.domain.Common;
+using WayPlot.domain.Services.Intelligence;
 
 namespace WayPlot.domain.Contracts;
 
@@ -323,7 +324,9 @@ public sealed record LeadFileDto(
     decimal? OfferAmount,
     IReadOnlyList<PipelineStageInfo> Stages,
     IReadOnlyList<LeadStageHistoryRow> History,
-    IReadOnlyList<LeadInteractionRow> Interactions);
+    IReadOnlyList<LeadInteractionRow> Interactions,
+    // Tier B only: null in a workspace without business intelligence, so the file shows no score.
+    LeadScoreBreakdown? Score = null);
 
 public sealed record LeadStageHistoryRow(
     LeadStage? FromStage,
