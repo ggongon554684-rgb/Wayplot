@@ -171,3 +171,13 @@ Code walk: `DealScheduleBuilder` emits reservation, down payment, and one full-p
 
 - `InteractionService.GetContactChannelAsync(Guid, InteractionChannel)` returns a lead contact's phone or email only when the matching consent is true, the address exists, and the caller is the assigned Agent or Tenant Admin. Refusal does not expose contact data.
 - The Text and Email actions open the operating-system handler, then log an interaction with the note “Opened in the user's app.” WayPlot does not send the message.
+
+## Business intelligence (Tier B)
+
+- `BusinessIntelligenceService.LoadAsync(BiFilter)` is read-only. It takes its scope from `TenantAccessPolicy.GetDataReadScope(...)`, so a Tenant Admin sees the tenant, a Branch Manager sees only its branch and an Agent is refused. Nothing is written and no event is raised.
+- The screen is registered as `intelligence` in `NavSection.Intelligence`, requires `Tier.B`, allows TenantAdmin and BranchManager, and is muted when `ITenantFeatures.BusinessIntelligence` is false. Tier A hides it with `TierTooLowReason`.
+- Filters are one period (Last 30 days, Last 90 days, Last 12 months, All time) and one agent. The period bounds Payments by `PaidAtUtc`, Deals by `ConfirmedAtUtc` and Leads by `CreatedAtUtc`; pipeline value, the funnel and deals-by-status are current snapshots and are not date-bound.
+- Six clickable KPI cards: pipeline value, collected, closed value, pending commissions, lead conversion, open leads. Text is left aligned; every number is right aligned, in the cards and in the drilldown numeric columns.
+- Six charts, each a different visual: line (collections vs commissions paid), column (deals by status), donut (lead sources), funnel (leads per stage), horizontal bar (top agents by closed value), stacked column (collections by payment method). Clicking a bar, slice or month opens the matching drilldown.
+- KPI and drilldown keys are stable: `pipeline`, `collections`, `closed`, `pending-commissions`, `conversion`, `open-leads`, `trend`, `deals-status`, `lead-source`, `funnel`, `agents`, `methods`.
+- `BiCalculator` is pure: records plus filter plus the current time produce the snapshot. `BiChartControl` draws all six kinds with GDI+; no chart package was added.
