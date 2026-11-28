@@ -5,3 +5,8 @@ obj/
 *.log
 *.zip
 *.csproj.user
+
+# Test and UI-run output: never source, never committed
+artifacts/
+uia-*.png
+docs/test-results/
