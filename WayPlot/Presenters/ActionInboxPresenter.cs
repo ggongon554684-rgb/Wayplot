@@ -1,5 +1,7 @@
 using WayPlot.domain.Common;
+using WayPlot.domain.Contracts;
 using WayPlot.domain.Services.Actions;
+using WayPlot.domain.Services.Campaigns;
 
 namespace WayPlot.Presenters;
 
@@ -28,7 +30,8 @@ public interface IActionInboxView
 public sealed class ActionInboxPresenter(
     IActionInboxView view,
     ActionInboxService service,
-    ActionRulesService rules)
+    ActionRulesService rules,
+    MessageService messages)
 {
     private int _latest;
 
@@ -45,6 +48,27 @@ public sealed class ActionInboxPresenter(
 
     /// <summary>Whether this session can dismiss a reminder at all. The service still refuses each dismissal.</summary>
     public bool CanDismiss => service.DismissPermission().Ok;
+
+    /// <summary>
+    /// Whether this session may prepare a payment reminder text. The service refuses every call, so a
+    /// missing consent shows its own sentence when the button is used.
+    /// </summary>
+    public bool CanPrepareReminder => messages.TextPermission().Ok;
+
+    public string? PrepareReminderUnavailableReason
+    {
+        get
+        {
+            var permission = messages.TextPermission();
+            return permission.Ok ? null : permission.Message;
+        }
+    }
+
+    public Task<ServiceResult<PaymentReminderText>> PrepareReminderAsync(string signature) =>
+        messages.PreparePaymentReminderAsync(signature);
+
+    public Task<ServiceResult<bool>> MarkReminderTextedAsync(string signature) =>
+        messages.MarkPaymentReminderTextedAsync(signature);
 
     /// <summary>Why dismissing is refused for this session, or null when it is allowed.</summary>
     public string? DismissUnavailableReason

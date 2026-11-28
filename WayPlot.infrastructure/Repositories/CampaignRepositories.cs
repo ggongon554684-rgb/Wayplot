@@ -1,0 +1,84 @@
+using Microsoft.EntityFrameworkCore;
+using WayPlot.domain.Entities;
+using WayPlot.domain.Repositories;
+using WayPlot.domain.Services.DataCollection;
+using WayPlot.infrastructure.Data;
+
+namespace WayPlot.infrastructure.Repositories;
+
+internal sealed class CampaignRepository(TenantDbContext db) : ICampaignRepository
+{
+    public Task<Campaign?> GetAsync(Guid id, TenantDataScope? scope = null) =>
+        ApplyScope(db.Campaigns.Include(campaign => campaign.Parcel), scope)
+            .FirstOrDefaultAsync(campaign => campaign.Id == id);
+
+    public async Task<IReadOnlyList<Campaign>> ListAsync(TenantDataScope? scope = null) =>
+        await ApplyScope(db.Campaigns.AsNoTracking().Include(campaign => campaign.Parcel), scope)
+            .OrderByDescending(campaign => campaign.UpdatedAtUtc)
+            .Take(500)
+            .ToListAsync();
+
+    public async Task<IReadOnlyList<Campaign>> ListByParcelAsync(Guid parcelId, TenantDataScope? scope = null) =>
+        await ApplyScope(db.Campaigns.AsNoTracking().Include(campaign => campaign.Parcel), scope)
+            .Where(campaign => campaign.ParcelId == parcelId)
+            .OrderByDescending(campaign => campaign.UpdatedAtUtc)
+            .ToListAsync();
+
+    public void Add(Campaign campaign) => db.Campaigns.Add(campaign);
+
+    /// <summary>An Agent sees only campaigns they created; a Branch Manager only their branch's.</summary>
+    private IQueryable<Campaign> ApplyScope(IQueryable<Campaign> query, TenantDataScope? scope) =>
+        scope?.Kind switch
+        {
+            TenantDataScopeKind.Agent when scope.Value.StaffId is { } staffId =>
+                query.Where(campaign => campaign.CreatedByStaffId == staffId),
+            TenantDataScopeKind.Branch when scope.Value.BranchId is { } branchId =>
+                query.Where(campaign => campaign.BranchId == branchId
+                    || db.Staffs.Any(staff => staff.Id == campaign.CreatedByStaffId && staff.BranchId == branchId)),
+            _ => query
+        };
+}
+
+/// <summary>
+/// The message log. Reads follow the same scope as the campaign they belong to; the writes are always
+/// rows the services built after checking consent themselves.
+/// </summary>
+internal sealed class MessageLogRepository(TenantDbContext db) : IMessageLogRepository
+{
+    public async Task<IReadOnlyList<MessageLog>> ListByCampaignAsync(
+        Guid campaignId, TenantDataScope? scope = null) =>
+        await ApplyScope(db.MessageLogs.AsNoTracking()
+                .Include(log => log.Contact)
+                .Include(log => log.Campaign), scope)
+            .Where(log => log.CampaignId == campaignId)
+            .OrderBy(log => log.QueuedAtUtc)
+            .ToListAsync();
+
+    public async Task<IReadOnlyList<MessageLog>> ListByContactAsync(
+        Guid contactId, TenantDataScope? scope = null) =>
+        await ApplyScope(db.MessageLogs.AsNoTracking()
+                .Include(log => log.Campaign), scope)
+            .Where(log => log.ContactId == contactId)
+            .OrderByDescending(log => log.QueuedAtUtc)
+            .Take(50)
+            .ToListAsync();
+
+    public Task<bool> ExistsAsync(Guid campaignId, Guid contactId) =>
+        db.MessageLogs.AnyAsync(log => log.CampaignId == campaignId && log.ContactId == contactId);
+
+    public void Add(MessageLog log) => db.MessageLogs.Add(log);
+
+    private IQueryable<MessageLog> ApplyScope(IQueryable<MessageLog> query, TenantDataScope? scope) =>
+        scope?.Kind switch
+        {
+            TenantDataScopeKind.Agent when scope.Value.StaffId is { } staffId => query.Where(log =>
+                (log.CampaignId != null && db.Campaigns.Any(campaign =>
+                    campaign.Id == log.CampaignId && campaign.CreatedByStaffId == staffId))
+                || db.Leads.Any(lead => lead.ContactId == log.ContactId && lead.AssignedStaffId == staffId)),
+            TenantDataScopeKind.Branch when scope.Value.BranchId is { } branchId => query.Where(log =>
+                (log.CampaignId != null && db.Campaigns.Any(campaign =>
+                    campaign.Id == log.CampaignId && campaign.BranchId == branchId))
+                || db.Leads.Any(lead => lead.ContactId == log.ContactId && lead.BranchId == branchId)),
+            _ => query
+        };
+}

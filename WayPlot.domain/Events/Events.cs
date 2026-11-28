@@ -29,3 +29,4 @@ public sealed record TenantSettingChanged(string Key, DateTime OccurredAtUtc) : 
 public sealed record PipelineConfigChanged(DateTime OccurredAtUtc) : IDomainEvent;
 public sealed record ContactChanged(Guid ContactId, DateTime OccurredAtUtc) : IDomainEvent;
 public sealed record ParcelChanged(Guid ParcelId, DateTime OccurredAtUtc) : IDomainEvent;
+public sealed record CampaignChanged(Guid CampaignId, CampaignStatus Status, DateTime OccurredAtUtc) : IDomainEvent;

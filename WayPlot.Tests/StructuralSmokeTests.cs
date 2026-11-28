@@ -233,7 +233,10 @@ public sealed class StructuralSmokeTests
             typeof(ContactImportService), typeof(StaffService), typeof(DealService),
             typeof(PipelineConfigService), typeof(LandownerPayoutService), typeof(CommissionService),
             typeof(CompanyProfileService), typeof(BusinessIntelligenceService),
-            typeof(WayPlot.domain.Services.Actions.ActionInboxService)
+            typeof(WayPlot.domain.Services.Actions.ActionInboxService),
+            typeof(WayPlot.domain.Services.Campaigns.CampaignService),
+            typeof(WayPlot.domain.Services.Campaigns.MessageService),
+            typeof(WayPlot.domain.Services.Campaigns.CampaignScoringRules)
         })
             services[type] = RuntimeHelpers.GetUninitializedObject(type);
         return new DictionaryServices(services);

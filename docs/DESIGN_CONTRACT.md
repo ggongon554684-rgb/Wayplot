@@ -252,3 +252,70 @@ so an agent logging an outbound call earned the lead reply points for something 
 
 `Viewing requested` moves the lead because the request rule reads the stage and its history, not the
 appointment date. `SetAppointmentAsync` only sets `AppointmentAtUtc`, which scoring does not read.
+## Promo campaigns by approved audience export (`copilot/p2-promos`)
+
+The desktop app has no token on the API, no provider and only runs while someone is signed in, so a
+campaign is delivered as far as a CRM can carry it: draft, audience by consent, approval, export the
+approved audience, mark as sent, and a send log. Sending is still a person's job.
+
+### Seam
+
+- `IMessageSender.SendAsync(MessageRequest)` returns `MessageSendResult` with `HandedOff`, `Sent` or
+  `Failed`. `ManualHandoffSender` (infrastructure) touches no network, holds no credentials and always
+  answers `HandedOff`, which the campaign service records as an `Exported` row. A provider later
+  implements the same interface and returns `Sent`/`Failed` without changing the service.
+
+### Tables (tenant, additive)
+
+| Table | Purpose |
+| --- | --- |
+| `Campaigns` | Name, ParcelId, Offer, valid dates, Channel (`Sms`/`Email`), Subject (email only), Body, AudienceJson, Status, ReviewNote, submit/review/mark-sent stamps, RecipientCount, CreatedByStaffId |
+| `MessageLogs` | Kind (`Promo`/`PaymentReminder`), CampaignId, ContactId, DealId, Channel, Address, Status (`Exported`/`Sent`/`Skipped`/`Failed`), Reason, QueuedAtUtc, SentAtUtc, SentVia |
+
+Both inherit `BaseEntity` (soft-delete filter, `Version` token, audit). Enums are stored as text,
+30 characters. Foreign keys are `Restrict`; no cascades. `IX_MessageLogs_CampaignId_ContactId` is a
+unique index filtered to `[CampaignId] IS NOT NULL`, so a repeat export can never duplicate a
+recipient. List indexes: `(Status, UpdatedAtUtc)`, `CreatedByStaffId`, `(ContactId, QueuedAtUtc)`,
+`(Status, QueuedAtUtc)`.
+
+Status flow: `Draft → PendingApproval → Approved | Draft (rejected, with a note) → Sent`, plus
+`Cancelled` from Draft/PendingApproval/Approved and `Expired` when a valid date passes.
+
+### `CampaignService`
+
+| Method | Caller | Rule |
+| --- | --- | --- |
+| `LoadAsync` | Campaigns screen | Agent: own campaigns; Tenant Admin: workspace; Branch Manager: branch, read-only |
+| `GetAsync` | Campaigns screen | Same scope; a campaign outside it is "not found" |
+| `SaveDraftAsync` | Campaign editor | Agent edits own drafts only; the Tenant Admin any. Editing an approved, submitted or rejected campaign resets it to Draft and clears the review. Sent/cancelled/expired campaigns are refused |
+| `PreviewAudienceAsync` | Campaign editor | Tier B write permission; returns counts only (eligible, removed for no consent, matched), never a name or address |
+| `SubmitAsync` | Campaign editor | Tier B write; refuses an empty audience, a past `ValidTo`, an empty body and a channel where nobody has consented; stores `RecipientCount` |
+| `ApproveAsync` / `RejectAsync` | Campaigns screen | Tenant Admin only, `PendingApproval` only, stale version refused, rejection needs a note |
+| `ExportAsync` | Campaigns screen | Approved and unexpired only; re-checks consent; writes one `Exported` row per new eligible recipient through `IMessageSender`; re-export adds only new people; an offer whose last day passed turns `Expired` and needs approval again; returns the exact rows written |
+| `MarkSentAsync` | Campaigns screen | Owner or Tenant Admin, approved, after an export; re-checks consent, sets `Sent` + `SentVia = "manual"`, skips withdrawn consent as `Skipped` with reason "consent withdrawn", then sets the campaign to `Sent` |
+| `CancelAsync` | Campaigns screen | Owner or Tenant Admin; Draft/PendingApproval/Approved only |
+| `LoadMessagesAsync` | Campaigns screen | The export/send log for one campaign |
+| `LoadContactMessagesAsync` | Contact screens | A short promo + payment-reminder list for one contact |
+
+Audience rules (`CampaignAudience`, pure): `ContactType.Customer` or `Client` only; optional
+temperature list, parcel list, lead source, plus the campaign's own parcel; consent and an address on
+the campaign channel are required; one row per contact. Temperature is computed with the same
+`LeadScoreCalculator` the pipeline uses, so an audience cannot disagree with the lead's badge.
+
+Export file (`CampaignCsv`, pure): header `Name,Address`, one row per recipient, nothing about the
+lead. A cell beginning with `=`, `+`, `-`, `@`, tab or carriage return is prefixed with an apostrophe
+so it is read as text.
+
+A campaign raises `CampaignChanged` on every status change. It never writes an `Interaction` and never
+touches `Lead.LastActivityAtUtc`, so no lead score, band or quiet-lead reminder changes because of a
+promo.
+
+### Payment reminder text (`MessageService`)
+
+| Method | Caller | Rule |
+| --- | --- | --- |
+| `TextPermission()` | Actions screen | `Actions` in the plan and a role that may mutate; the same sentence mutes the buttons |
+| `PreparePaymentReminderAsync(signature)` | Actions detail card | The reminder must be a payment reminder the caller can currently see; SMS consent and a phone are required; returns the words to copy |
+| `MarkPaymentReminderTextedAsync(signature)` | Actions detail card | Same checks; writes one `MessageLog` (`Kind = PaymentReminder`, `Sent`, `SentVia = "manual"`); the reminder is not dismissed |
+
+The Actions card says the app prepares the text and records it; it does not send anything.

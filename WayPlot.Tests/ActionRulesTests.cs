@@ -243,6 +243,8 @@ public sealed class ActionRulesTests
         public ILandownerPayoutRepository LandownerPayouts => throw new NotSupportedException();
         public ICommissionRepository Commissions => throw new NotSupportedException();
         public IReferralBonusRepository ReferralBonuses => throw new NotSupportedException();
+        public ICampaignRepository Campaigns => throw new NotSupportedException();
+        public IMessageLogRepository MessageLogs => throw new NotSupportedException();
     }
 
     private sealed class FakeSettingRepository : ISettingRepository

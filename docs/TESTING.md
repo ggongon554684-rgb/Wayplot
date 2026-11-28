@@ -282,3 +282,15 @@ Shell at the minimum window
       only for customer replies and viewings.
 - [ ] As another Agent, a Branch Manager and a Super Admin: no quick-log buttons on this lead, and
       direct service calls are refused.
+## Promo campaigns checklist (`copilot/p2-promos`)
+
+- [ ] As `ana.b`, build a promo for Warm and Hot leads on one parcel. The count excludes people without consent and shows how many were removed, with no names.
+- [ ] Submit. As `admin.b`, reject with a note: it returns to Draft. Resubmit and approve.
+- [ ] Export the CSV: only names and the SMS number or email for consenting recipients. Open it and confirm no formulas run.
+- [ ] Export again: no duplicate rows. Clear one contact's consent, then Mark as sent: that recipient shows Skipped, the rest Sent.
+- [ ] Edit an approved campaign: it returns to Draft and needs approval again.
+- [ ] Let ValidTo pass: export is refused and the campaign shows Expired.
+- [ ] Confirm sending the promo changed no lead's score or quiet-lead reminder.
+- [ ] As `ben.b`, Ana's campaign and audience are not visible. A Branch Manager sees the list read-only. A Super Admin is refused.
+- [ ] On a payment reminder, Copy text and Mark as texted are muted without consent or for another agent's deal, and otherwise write one log row without dismissing the reminder.
+- [ ] Start the API and verify every tenant reaches `SchemaVersion` 11 after `Campaigns`.

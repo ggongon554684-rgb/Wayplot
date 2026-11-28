@@ -64,6 +64,14 @@ public static class StatusStyleRegistry
         Register("LeadTemperature", "Cold", Neutral);
         Register("LeadTemperature", "Warm", Amber);
         Register("LeadTemperature", "Hot", Green);
+
+        // Campaign status words exactly as the campaign service writes them.
+        Register("CampaignStatus", "Draft", Neutral);
+        Register("CampaignStatus", "Waiting for approval", Amber);
+        Register("CampaignStatus", "Approved", Blue);
+        Register("CampaignStatus", "Sent", Green);
+        Register("CampaignStatus", "Cancelled", Neutral);
+        Register("CampaignStatus", "Expired", Red);
     }
 
     /// <summary>Adds or replaces one mapping with an explicit tint/text pair.</summary>
