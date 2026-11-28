@@ -29,7 +29,14 @@ public sealed record LeadScoreFacts(
     int ParcelCount,
     bool ViewingRequested,
     bool ViewingAttended,
-    DateTime LastActivityAtUtc);
+    DateTime LastActivityAtUtc)
+{
+    /// <summary>
+    /// How many of <see cref="ReplyCount"/> were logged before interactions had a direction. They still
+    /// count, so no lead changes band, but the breakdown says why they count.
+    /// </summary>
+    public int LegacyReplyCount { get; init; }
+}
 
 /// <summary>A score and the band it falls in.</summary>
 public sealed record LeadScore(int Score, LeadTemperature Temperature);
@@ -94,11 +101,20 @@ public static class LeadScoreCalculator
             new("Lead captured", rules.Captured)
         };
 
-        if (facts.ReplyCount > 0)
+        var customerReplies = facts.ReplyCount - facts.LegacyReplyCount;
+        if (customerReplies > 0)
         {
             contributions.Add(new(
-                facts.ReplyCount == 1 ? "Customer reply" : $"Customer replies ({facts.ReplyCount})",
-                rules.Replied * facts.ReplyCount));
+                customerReplies == 1 ? "Customer replied" : $"Customer replied ({customerReplies})",
+                rules.Replied * customerReplies));
+        }
+        if (facts.LegacyReplyCount > 0)
+        {
+            contributions.Add(new(
+                facts.LegacyReplyCount == 1
+                    ? "Customer replied (logged before direction existed)"
+                    : $"Customer replies ({facts.LegacyReplyCount}) (logged before direction existed)",
+                rules.Replied * facts.LegacyReplyCount));
         }
         if (facts.ParcelCount > 1)
             contributions.Add(new($"Asked about {facts.ParcelCount} parcels", rules.MultipleParcels));
@@ -124,10 +140,11 @@ public static class LeadScoreCalculator
     }
 
     /// <summary>
-    /// Reads the facts from the records Tier A already writes. A reply is a logged call, SMS or
-    /// email; a viewing was requested when the lead reached the Viewing stage; it was attended when
-    /// a Viewing interaction exists or the lead moved out of Viewing anywhere but Lost. Parcels are
-    /// counted by the caller from the contact's own leads.
+    /// Reads the facts from the records Tier A already writes. A reply is a logged call, SMS or email
+    /// that came from the customer; an outbound one earns nothing, and a row from before the direction
+    /// existed still counts so no existing lead changes band. A viewing was requested when the lead
+    /// reached the Viewing stage; it was attended when a Viewing interaction exists or the lead moved
+    /// out of Viewing anywhere but Lost. Parcels are counted by the caller from the contact's own leads.
     /// </summary>
     public static LeadScoreFacts Facts(
         IReadOnlyList<Interaction> interactions,
@@ -139,8 +156,22 @@ public static class LeadScoreCalculator
         ArgumentNullException.ThrowIfNull(interactions);
         ArgumentNullException.ThrowIfNull(history);
 
-        var replies = interactions.Count(item => item.Channel is InteractionChannel.Call
-            or InteractionChannel.Sms or InteractionChannel.Email);
+        var replies = 0;
+        var legacyReplies = 0;
+        foreach (var interaction in interactions)
+        {
+            if (interaction.Channel is not (InteractionChannel.Call
+                or InteractionChannel.Sms or InteractionChannel.Email))
+                continue;
+
+            if (interaction.Direction == InteractionDirection.CustomerToUs)
+                replies++;
+            else if (interaction.Direction == InteractionDirection.Unknown)
+            {
+                replies++;
+                legacyReplies++;
+            }
+        }
         var viewingRequested = stage == LeadStage.Viewing
             || history.Any(item => item.ToStage == LeadStage.Viewing);
         var viewingAttended = interactions.Any(item => item.Channel == InteractionChannel.Viewing)
@@ -148,7 +179,7 @@ public static class LeadScoreCalculator
                 && item.ToStage is not (LeadStage.Viewing or LeadStage.Lost));
 
         return new LeadScoreFacts(replies, Math.Max(1, parcelCount), viewingRequested, viewingAttended,
-            lastActivityAtUtc);
+            lastActivityAtUtc) { LegacyReplyCount = legacyReplies };
     }
 
     /// <summary>Cold below WarmAt, Warm below HotAt, Hot at or above HotAt. Both edges are inclusive.</summary>

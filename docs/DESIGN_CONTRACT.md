@@ -217,3 +217,38 @@ Code walk: `DealScheduleBuilder` emits reservation, down payment, and one full-p
 
 - The shell's content panel sets `AutoScroll = true`. A hosted screen that cannot work in less than its designed height sets `MinimumSize`; the panel then scrolls it instead of squeezing fixed-height rows. A screen without a `MinimumSize` still fills exactly, so business intelligence, which scrolls its own page, never grows a second scrollbar.
 - `CommissionsView` opts in with a 700px minimum height, which is what the earlier minimum-window check found clipped (tiles and recipient cards left the grid off-window at 700px).
+
+## Interaction direction and honest lead scoring (`copilot/direction`)
+
+Before this change a logged Call, SMS or Email counted as a customer reply simply because it existed,
+so an agent logging an outbound call earned the lead reply points for something the customer did not do.
+
+- `InteractionDirection` (`Common/Enums.cs`): `Unknown`, `CustomerToUs`, `UsToCustomer`, `NotApplicable`.
+  Stored as text with a 30-character limit through the tenant context conventions.
+- `Interaction.Direction` is required and defaults to `Unknown`. Rows that existed before the column
+  keep `Unknown` through the migration default, so no lead changes band.
+- `LogInteractionRequest.Direction` is optional and defaults to `Unknown`.
+- `InteractionService.LogAsync` decides the stored direction:
+  - `Call`, `Sms`, `Email`: the caller must pass `CustomerToUs` or `UsToCustomer`. `Unknown` and
+    `NotApplicable` are refused with "Choose who made contact: Customer to us, or Us to customer."
+  - `WalkIn`, `Viewing`, `Note`: the service stores `NotApplicable` and ignores whatever was passed.
+  - Closed and Lost leads still refuse new interactions, and Agent ownership is unchanged.
+- Scoring (`LeadScoreCalculator.Facts`): a reply is a Call, SMS or Email whose direction is
+  `CustomerToUs`, or `Unknown` for a legacy row. `UsToCustomer` earns nothing. No other rule, point
+  value or band changes.
+- Breakdown lines: "Customer replied" (or "Customer replied (n)" when counted) for inbound replies,
+  and "Customer replied (logged before direction existed)" for legacy rows, so the lines still add up
+  to the score.
+- `Lead.LastActivityAtUtc` is unchanged: any logged interaction still resets the quiet-lead clock,
+  including an outbound one. Changing that is a separate decision.
+- `QuickLogPresets` (`Services/DataCollection/QuickLogPresets.cs`) holds the four one-click actions:
+
+| Preset | What it writes | Scoring effect |
+| --- | --- | --- |
+| Customer replied (Call, Text or Email) | Interaction with `CustomerToUs` | +15 reply |
+| We contacted the customer (Call, Text or Email) | Interaction with `UsToCustomer` | none |
+| Viewing attended | Viewing interaction (`NotApplicable`) | attendance rule |
+| Viewing requested | Moves the lead to the `Viewing` stage | request rule |
+
+`Viewing requested` moves the lead because the request rule reads the stage and its history, not the
+appointment date. `SetAppointmentAsync` only sets `AppointmentAtUtc`, which scoring does not read.

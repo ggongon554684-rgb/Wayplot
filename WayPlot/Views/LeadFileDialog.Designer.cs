@@ -21,12 +21,19 @@ namespace WayPlot.Views
         private ListView listInteractions;
         private ColumnHeader colInteractionType;
         private ColumnHeader colInteractionChannel;
+        private ColumnHeader colInteractionDirection;
         private ColumnHeader colInteractionDate;
         private ColumnHeader colInteractionNote;
         private Label lblMove;
         private StyledButton btnMoveStage;
         private StyledButton btnRequestClosed;
         private StyledButton btnLogInteraction;
+        private StyledButton btnQuickReplied;
+        private StyledButton btnQuickContacted;
+        private StyledButton btnQuickViewingAttended;
+        private StyledButton btnQuickViewingRequested;
+        private ComboBox cboQuickChannel;
+        private TextBox txtQuickNote;
         private Label lblStatus;
         private StyledButton btnClose;
 

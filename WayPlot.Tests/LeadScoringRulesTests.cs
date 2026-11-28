@@ -207,7 +207,7 @@ public sealed class LeadScoringRulesTests
         var breakdown = LeadScoreCalculator.Breakdown(facts, LeadScoringRules.Default, Now);
 
         Assert.Equal(breakdown.Score, breakdown.Contributions.Sum(item => item.Points));
-        Assert.Contains(breakdown.Contributions, item => item.Rule.StartsWith("Customer replies", StringComparison.Ordinal));
+        Assert.Contains(breakdown.Contributions, item => item.Rule.StartsWith("Customer replied", StringComparison.Ordinal));
         Assert.Contains(breakdown.Contributions, item => item.Points < 0);
         Assert.Equal(LeadScoreCalculator.Calculate(facts, LeadScoringRules.Default, Now).Score, breakdown.Score);
     }

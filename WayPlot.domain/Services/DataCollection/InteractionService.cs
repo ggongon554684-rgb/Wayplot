@@ -32,6 +32,10 @@ public sealed class InteractionService(
             return ServiceResult<InteractionListItem>.Fail(
                 "Choose a valid interaction type and channel.");
 
+        var direction = ResolveDirection(channel, request.Direction, out var directionError);
+        if (directionError is not null)
+            return ServiceResult<InteractionListItem>.Fail(directionError);
+
         if (request.Kind == InteractionLogKinds.Feedback)
         {
             if (request.Rating is null)
@@ -66,6 +70,7 @@ public sealed class InteractionService(
             Lead = lead,
             Type = type,
             Channel = channel,
+            Direction = direction,
             OccurredAtUtc = occurredAtUtc,
             Note = note,
             Rating = request.Rating,
@@ -187,6 +192,26 @@ public sealed class InteractionService(
                selectedChannel == channel;
     }
 
+    /// <summary>
+    /// A Call, SMS or Email must say who made contact, so an outbound message can never be scored as a
+    /// customer reply. The other channels have no direction and always store <c>NotApplicable</c>.
+    /// </summary>
+    private static InteractionDirection ResolveDirection(
+        InteractionChannel channel,
+        InteractionDirection requested,
+        out string? error)
+    {
+        error = null;
+        if (channel is not (InteractionChannel.Call or InteractionChannel.Sms or InteractionChannel.Email))
+            return InteractionDirection.NotApplicable;
+
+        if (requested is InteractionDirection.CustomerToUs or InteractionDirection.UsToCustomer)
+            return requested;
+
+        error = "Choose who made contact: Customer to us, or Us to customer.";
+        return InteractionDirection.Unknown;
+    }
+
     private static InteractionListItem ToListItem(Interaction interaction) => new(
         interaction.Id,
         interaction.LeadId,
@@ -197,5 +222,6 @@ public sealed class InteractionService(
         interaction.Channel,
         interaction.Note,
         interaction.Rating,
-        interaction.ComplaintStatus);
+        interaction.ComplaintStatus,
+        interaction.Direction);
 }

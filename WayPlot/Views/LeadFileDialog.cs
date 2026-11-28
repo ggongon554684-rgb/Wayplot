@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Globalization;
 using WayPlot.domain.Common;
 using WayPlot.domain.Contracts;
+using WayPlot.domain.Services.DataCollection;
 using WayPlot.UI;
 
 namespace WayPlot.Views;
@@ -52,10 +53,12 @@ public partial class LeadFileDialog : DialogBase
 
         colInteractionType = new ColumnHeader { Text = "Type", Width = 130 };
         colInteractionChannel = new ColumnHeader { Text = "Channel", Width = 140 };
+        colInteractionDirection = new ColumnHeader { Text = "Direction", Width = 130 };
         colInteractionDate = new ColumnHeader { Text = "Occurred", Width = 180 };
         colInteractionNote = new ColumnHeader { Text = "Note", Width = 360 };
         listInteractions = NewList([
-            colInteractionType, colInteractionChannel, colInteractionDate, colInteractionNote
+            colInteractionType, colInteractionChannel, colInteractionDirection, colInteractionDate,
+            colInteractionNote
         ]);
 
 
@@ -72,6 +75,35 @@ public partial class LeadFileDialog : DialogBase
         interactionHeader.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         interactionHeader.Controls.Add(lblInteractions, 0, 0);
         interactionHeader.Controls.Add(btnLogInteraction, 1, 0);
+
+        // Quick log: the presets live in the domain, so these buttons only choose one and hand it over.
+        cboQuickChannel = new ComboBox
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            Width = LogicalToDeviceUnits(90)
+        };
+        cboQuickChannel.Items.AddRange(["Call", "Text", "Email"]);
+        cboQuickChannel.SelectedIndex = 0;
+        txtQuickNote = new TextBox
+        {
+            PlaceholderText = "Note (optional)",
+            Width = LogicalToDeviceUnits(220)
+        };
+        btnQuickReplied = new StyledButton { Text = "Customer replied", Primary = false };
+        btnQuickContacted = new StyledButton { Text = "We contacted", Primary = false };
+        btnQuickViewingAttended = new StyledButton { Text = "Viewing attended", Primary = false };
+        btnQuickViewingRequested = new StyledButton { Text = "Viewing requested", Primary = false };
+        var quickLayout = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            WrapContents = true,
+            Margin = Padding.Empty
+        };
+        quickLayout.Controls.AddRange([
+            cboQuickChannel, btnQuickReplied, btnQuickContacted, btnQuickViewingAttended,
+            btnQuickViewingRequested, txtQuickNote
+        ]);
 
         btnMoveStage = new StyledButton { Text = "Move stage...", Primary = true };
         btnRequestClosed = new StyledButton { Text = "Request Closed", Primary = false };
@@ -100,7 +132,8 @@ public partial class LeadFileDialog : DialogBase
             new FieldRow(lblScore) { LabelText = "Score" },
             new FieldRow(lblScoreWhy) { LabelText = "Why" },
             new FieldRow(lblHistory),
-            new FieldRow(interactionHeader)
+            new FieldRow(interactionHeader),
+            new FieldRow(quickLayout) { LabelText = "Quick log" }
         ]);
         AddFillingListRow(section, listHistory, "Stage history");
         AddFillingListRow(section, listInteractions, "Interactions");
@@ -116,6 +149,18 @@ public partial class LeadFileDialog : DialogBase
         btnRequestClosed.Click += (_, _) => AsyncUiEvent.Run(this, OpenRequestClosedDialogAsync,
             "Could not open the Closed request. Try again.");
         btnLogInteraction.Click += (_, _) => AsyncUiEvent.Run(this, LogInteractionAsync, "Could not log the interaction. Try again.");
+        btnQuickReplied.Click += (_, _) => AsyncUiEvent.Run(this,
+            () => QuickLogAsync(QuickLogPresets.CustomerReplied(QuickChannel())),
+            "Could not save the quick log. Try again.");
+        btnQuickContacted.Click += (_, _) => AsyncUiEvent.Run(this,
+            () => QuickLogAsync(QuickLogPresets.WeContacted(QuickChannel())),
+            "Could not save the quick log. Try again.");
+        btnQuickViewingAttended.Click += (_, _) => AsyncUiEvent.Run(this,
+            () => QuickLogAsync(QuickLogPresets.ViewingAttended()),
+            "Could not save the quick log. Try again.");
+        btnQuickViewingRequested.Click += (_, _) => AsyncUiEvent.Run(this,
+            () => QuickLogAsync(QuickLogPresets.ViewingRequested()),
+            "Could not save the quick log. Try again.");
         btnClose.Click += (_, _) => Close();
         ApplyTheme();
         ShowFile(_file);
@@ -493,6 +538,85 @@ public partial class LeadFileDialog : DialogBase
         ShowStatus(saved.Message, false);
     }
 
+    private InteractionChannel QuickChannel() => cboQuickChannel.SelectedIndex switch
+    {
+        1 => InteractionChannel.Sms,
+        2 => InteractionChannel.Email,
+        _ => InteractionChannel.Call
+    };
+
+    private static string KindFor(InteractionChannel channel) => channel switch
+    {
+        InteractionChannel.Sms => InteractionLogKinds.Text,
+        InteractionChannel.Email => InteractionLogKinds.Email,
+        InteractionChannel.Viewing => InteractionLogKinds.Viewing,
+        _ => InteractionLogKinds.Call
+    };
+
+    /// <summary>
+    /// One click on a preset. A preset that logs an interaction goes through the same service the dialog
+    /// uses; the viewing request moves the lead, because the stage is what scoring reads for it.
+    /// </summary>
+    private async Task QuickLogAsync(QuickLogPreset preset)
+    {
+        var note = string.IsNullOrWhiteSpace(txtQuickNote.Text) ? preset.Label : txtQuickNote.Text.Trim();
+
+        if (preset.TargetStage is { } stage)
+        {
+            if (MoveHandler is null || LoadHandler is null)
+            {
+                ShowStatus("Quick log is unavailable.", true);
+                return;
+            }
+
+            var moved = await MoveHandler(new MoveStageRequest(_file.Id, stage, note));
+            if (IsDisposed) return;
+            if (!moved.Ok)
+            {
+                ShowStatus(moved.Message, true);
+                return;
+            }
+
+            txtQuickNote.Clear();
+            await RefreshAsync(moved.Message);
+            return;
+        }
+
+        if (InteractionSaveHandler is null || LoadHandler is null || preset.Channel is not { } channel)
+        {
+            ShowStatus("Quick log is unavailable.", true);
+            return;
+        }
+
+        var saved = await InteractionSaveHandler(new LogInteractionRequest(
+            _file.Id, KindFor(channel), channel, DateTime.Now, note, null, preset.Direction));
+        if (IsDisposed) return;
+        if (!saved.Ok)
+        {
+            ShowStatus(saved.Message, true);
+            return;
+        }
+
+        txtQuickNote.Clear();
+        await RefreshAsync(saved.Message);
+    }
+
+    private async Task RefreshAsync(string message)
+    {
+        if (LoadHandler is null) return;
+        var refreshed = await LoadHandler(_file.Id);
+        if (IsDisposed) return;
+        if (!refreshed.Ok || refreshed.Value is null)
+        {
+            ShowStatus(refreshed.Message, true);
+            return;
+        }
+
+        _file = refreshed.Value;
+        ShowFile(_file);
+        ShowStatus(message, false);
+    }
+
     private void ShowFile(LeadFileDto file)
     {
         if (IsDisposed) return;
@@ -532,6 +656,7 @@ public partial class LeadFileDialog : DialogBase
         {
             var item = new ListViewItem(EnumText.Pretty(row.Type));
             item.SubItems.Add(EnumText.Pretty(row.Channel));
+            item.SubItems.Add(Dash(InteractionDirectionText.Describe(row.Direction)));
             item.SubItems.Add(row.OccurredAtUtc.ToLocalTime().ToString("g", CultureInfo.CurrentCulture));
             item.SubItems.Add(Dash(row.Note));
             listInteractions.Items.Add(item);
@@ -551,7 +676,15 @@ public partial class LeadFileDialog : DialogBase
                 _actionToolTip);
         ButtonStyle.ApplyAvailability(
             [new ButtonAvailability(btnLogInteraction, CanLogInteraction, CanLogInteraction,
-                CanLogInteraction ? null : MutationUnavailableReason, Primary: false)],
+                CanLogInteraction ? null : MutationUnavailableReason, Primary: false),
+             new ButtonAvailability(btnQuickReplied, CanLogInteraction, CanLogInteraction,
+                CanLogInteraction ? null : MutationUnavailableReason, Primary: false),
+             new ButtonAvailability(btnQuickContacted, CanLogInteraction, CanLogInteraction,
+                CanLogInteraction ? null : MutationUnavailableReason, Primary: false),
+             new ButtonAvailability(btnQuickViewingAttended, CanLogInteraction, CanLogInteraction,
+                CanLogInteraction ? null : MutationUnavailableReason, Primary: false),
+             new ButtonAvailability(btnQuickViewingRequested, CanMoveStage, CanMoveStage,
+                CanMoveStage ? null : MutationUnavailableReason, Primary: false)],
             _actionToolTip);
         ApplyRequestClosedAvailability();
     }

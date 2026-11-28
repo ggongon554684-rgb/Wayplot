@@ -56,6 +56,7 @@ public class TenantDbContext : DbContext
         c.Properties<LeadStage>().HaveConversion<string>().HaveMaxLength(30);
         c.Properties<InteractionType>().HaveConversion<string>().HaveMaxLength(30);
         c.Properties<InteractionChannel>().HaveConversion<string>().HaveMaxLength(30);
+        c.Properties<InteractionDirection>().HaveConversion<string>().HaveMaxLength(30);
         c.Properties<ComplaintStatus>().HaveConversion<string>().HaveMaxLength(30);
         c.Properties<DealStatus>().HaveConversion<string>().HaveMaxLength(30);
         c.Properties<DealMoneyOutcome>().HaveConversion<string>().HaveMaxLength(30);

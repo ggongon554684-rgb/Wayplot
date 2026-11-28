@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Security;
 using WayPlot.domain.Common;
 using WayPlot.domain.Contracts;
+using WayPlot.domain.Services.DataCollection;
 using WayPlot.Presenters;
 using WayPlot.UI;
 
@@ -18,9 +19,17 @@ public partial class PipelineView : UserControl, IPipelineView
     private IReadOnlyDictionary<string, LeadMoveOptionDto> _dragMoves =
         new Dictionary<string, LeadMoveOptionDto>();
 
+    // Quick-log presets share the domain definitions with the lead file dialog.
+    private ComboBox cboQuickChannel = null!;
+    private StyledButton btnQuickReplied = null!;
+    private StyledButton btnQuickContacted = null!;
+    private StyledButton btnQuickViewingAttended = null!;
+    private StyledButton btnQuickViewingRequested = null!;
+
     public PipelineView()
     {
         InitializeComponent();
+        BuildQuickLogRow();
         splitDetail.Panel2Collapsed = false;
         splitDetail.SplitterDistance = 420;
         splitDetail.Panel1MinSize = 420;
@@ -414,6 +423,75 @@ public partial class PipelineView : UserControl, IPipelineView
         await ReloadAsync();
     }
 
+    private void BuildQuickLogRow()
+    {
+        cboQuickChannel = new ComboBox
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            Width = LogicalToDeviceUnits(90)
+        };
+        cboQuickChannel.Items.AddRange(["Call", "Text", "Email"]);
+        cboQuickChannel.SelectedIndex = 0;
+        btnQuickReplied = new StyledButton { Text = "Customer replied", Primary = false, AutoSize = true };
+        btnQuickContacted = new StyledButton { Text = "We contacted", Primary = false, AutoSize = true };
+        btnQuickViewingAttended = new StyledButton { Text = "Viewing attended", Primary = false, AutoSize = true };
+        btnQuickViewingRequested = new StyledButton { Text = "Viewing requested", Primary = false, AutoSize = true };
+        detailButtons.Controls.Add(cboQuickChannel);
+        detailButtons.Controls.Add(btnQuickReplied);
+        detailButtons.Controls.Add(btnQuickContacted);
+        detailButtons.Controls.Add(btnQuickViewingAttended);
+        detailButtons.Controls.Add(btnQuickViewingRequested);
+
+        btnQuickReplied.Click += (_, _) => _ = RunUiAsync(
+            () => QuickLogAsync(QuickLogPresets.CustomerReplied(QuickChannel())));
+        btnQuickContacted.Click += (_, _) => _ = RunUiAsync(
+            () => QuickLogAsync(QuickLogPresets.WeContacted(QuickChannel())));
+        btnQuickViewingAttended.Click += (_, _) => _ = RunUiAsync(
+            () => QuickLogAsync(QuickLogPresets.ViewingAttended()));
+        btnQuickViewingRequested.Click += (_, _) => _ = RunUiAsync(
+            () => QuickLogAsync(QuickLogPresets.ViewingRequested()));
+    }
+
+    private InteractionChannel QuickChannel() => cboQuickChannel.SelectedIndex switch
+    {
+        1 => InteractionChannel.Sms,
+        2 => InteractionChannel.Email,
+        _ => InteractionChannel.Call
+    };
+
+    private static string QuickKind(InteractionChannel channel) => channel switch
+    {
+        InteractionChannel.Sms => InteractionLogKinds.Text,
+        InteractionChannel.Email => InteractionLogKinds.Email,
+        InteractionChannel.Viewing => InteractionLogKinds.Viewing,
+        _ => InteractionLogKinds.Call
+    };
+
+    private async Task QuickLogAsync(QuickLogPreset preset)
+    {
+        if (_presenter is null || _selectedLeadId is not { } leadId) return;
+        var card = _board?.Columns.SelectMany(column => column.Cards)
+            .FirstOrDefault(item => item.LeadId == leadId);
+
+        if (preset.TargetStage is { } stage)
+        {
+            var moved = await _presenter.MoveAsync(
+                new MoveStageRequest(leadId, stage, preset.Label));
+            ShowStatus(moved.Message, !moved.Ok);
+            if (!moved.Ok) return;
+        }
+        else if (preset.Channel is { } channel)
+        {
+            var saved = await _presenter.LogAsync(new LogInteractionRequest(
+                leadId, QuickKind(channel), channel, DateTime.Now, preset.Label, null, preset.Direction));
+            ShowStatus(saved.Message, !saved.Ok);
+            if (!saved.Ok) return;
+        }
+
+        await ReloadAsync();
+        await SelectCardAsync(card);
+    }
+
     private async Task LogAsync(string kind)
     {
         if (_presenter is null || _selectedLeadId is not { } leadId) return;
@@ -460,8 +538,10 @@ public partial class PipelineView : UserControl, IPipelineView
         }
 
         var kind = channel == InteractionChannel.Sms ? InteractionLogKinds.Text : InteractionLogKinds.Email;
+        // Opening the app is us contacting the customer, so it never counts as a customer reply.
         var logged = await _presenter.LogAsync(new LogInteractionRequest(
-            leadId, kind, channel, DateTime.Now, "Opened in the user's app", null));
+            leadId, kind, channel, DateTime.Now, "Opened in the user's app", null,
+            InteractionDirection.UsToCustomer));
         if (!logged.Ok)
         {
             ShowStatus(logged.Message, true);
@@ -604,6 +684,10 @@ public partial class PipelineView : UserControl, IPipelineView
             new ButtonAvailability(btnLogEmail, _presenter.CanSendContactMessages, canSendEmail, emailReason, false),
             new ButtonAvailability(btnLogViewing, canMutate, canMutate, _presenter.MutationUnavailableReason, false),
             new ButtonAvailability(btnAddNote, canMutate, canMutate, _presenter.MutationUnavailableReason, false),
+            new ButtonAvailability(btnQuickReplied, canMutate, canMutate, _presenter.MutationUnavailableReason, false),
+            new ButtonAvailability(btnQuickContacted, canMutate, canMutate, _presenter.MutationUnavailableReason, false),
+            new ButtonAvailability(btnQuickViewingAttended, canMutate, canMutate, _presenter.MutationUnavailableReason, false),
+            new ButtonAvailability(btnQuickViewingRequested, canMutate, canMutate, _presenter.MutationUnavailableReason, false),
             new ButtonAvailability(btnRequestClosed, canMutate, canMutate && canRequestClosed, requestClosedReason, false),
             new ButtonAvailability(btnSwitchLot, canMutate, canMutate, _presenter.MutationUnavailableReason, false),
             new ButtonAvailability(btnSaveViewingDate, _presenter.CanActOnLeads,
