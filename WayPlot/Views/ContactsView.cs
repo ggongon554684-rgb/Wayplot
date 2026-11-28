@@ -163,7 +163,7 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
         grid.DataSource = _rows;
         grid.Columns.AddRange(
             GridColumn("colName", "Name", nameof(PeopleListItemDto.Name), 210),
-            GridColumn("colKind", "Kind", nameof(PeopleListItemDto.Kind), 90),
+            GridColumn("colKind", "Kind", nameof(PeopleListItemDto.Kind), 104),
             GridColumn("colPhone", "Phone", nameof(PeopleListItemDto.Phone), 130),
             GridColumn("colEmail", "Email", nameof(PeopleListItemDto.Email), 220),
             GridColumn("colAgent", "Agent", nameof(PeopleListItemDto.AssignedAgentName), 140),
@@ -278,6 +278,14 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
         }.Select(button => new ButtonAvailability(
             button, true, true, null, ReferenceEquals(button, selected)));
         ButtonStyle.ApplyAvailability(availability, actionToolTip);
+
+        // The chosen filter reads as a softly tinted chip instead of a second solid primary
+        // button: on this row the only primary action is "New contact".
+        selected.BackColor = Theme.PrimaryTint;
+        selected.ForeColor = Theme.Primary;
+        selected.FlatAppearance.BorderColor = Theme.Primary;
+        selected.FlatAppearance.MouseOverBackColor = Theme.PillBlueBack;
+        selected.FlatAppearance.MouseDownBackColor = Theme.PillBlueBack;
     }
 
     // Incremented while the combo is being populated so the handler ignores programmatic changes.

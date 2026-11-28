@@ -191,7 +191,7 @@ No `pipeline` key is registered; `PipelineView` is legacy/unreferenced by the sh
 | Parcel map | `WayPlot/Views/ParcelMapView.cs`, `.Designer.cs`; map host `WayPlot/UI/LeafletMapControl.cs`, `.Designer.cs`; interface `WayPlot/UI/IParcelMapControl.cs` | `WayPlot/Presenters/ParcelMapPresenter.cs` | `IParcelMapView` in `WayPlot/Presenters/ParcelMapPresenter.cs:10` | WebView2 confirmed at `LeafletMapControl.cs:3,148,181`; assets mapped from `assets` folder. M5 rebuilt the parcel information pane inside the existing view; the protected map host, WebView2 and assets are unchanged. |
 | Contacts list | `WayPlot/Views/ContactsView.cs`, `.Designer.cs` | `WayPlot/Presenters/ContactsPresenter.cs` | `IContactsView` in `WayPlot/Presenters/ContactsPresenter.cs:10-15` | Active screen. |
 | Contact detail | Same `ContactsView` right-hand detail panel; `ContactsView.cs:416+`, `AddLeadCard` at `:767+` | Same `ContactsPresenter` | Same `IContactsView` | No separate detail form/presenter/interface. |
-| Pipeline board (active) | `WayPlot/Views/PipelineSummaryView.cs`, `.Designer.cs` | `WayPlot/Presenters/PipelineSummaryPresenter.cs` | `IPipelineSummaryView` in `WayPlot/Presenters/PipelineSummaryPresenter.cs:9-14` | Registered as `pipeline-summary` and shown as "Pipeline summary". |
+| Pipeline board (active) | `WayPlot/Views/PipelineSummaryView.cs`, `.Designer.cs` | `WayPlot/Presenters/PipelineSummaryPresenter.cs` | `IPipelineSummaryView` in `WayPlot/Presenters/PipelineSummaryPresenter.cs:9-14` | Registered as `pipeline-summary` and shown as "Pipeline summary". Each lead card carries a Cold/Warm/Hot pill (`LeadCardDto.Temperature`, `CreateLeadRow`) only when `ITenantFeatures.BusinessIntelligence` is on; the score itself is computed in `LeadService.GetPipelineBoardAsync` by `LeadScoreCalculator`. |
 | Pipeline board (legacy) | `WayPlot/Views/PipelineView.cs`, `.Designer.cs`; `WayPlot/UI/PipelineColumnControl.cs`, `.Designer.cs`; `WayPlot/UI/LeadCardControl.cs`, `.Designer.cs` | `WayPlot/Presenters/PipelinePresenter.cs` | `IPipelineView` in `WayPlot/Presenters/PipelinePresenter.cs:10-15` | Not registered in `Program.cs`; do not restyle unless instructed. |
 | Capture lead | `WayPlot/Views/AddLeadDialog.cs`, `.Designer.cs` | NOT FOUND | NOT FOUND | Handler-driven dialog: `SaveHandler`-style data returned via properties; no presenter interface. |
 | CSV import | `WayPlot/Views/ContactImportDialog.cs`, `.Designer.cs` | Handlers supplied by `ContactsPresenter` (`ReadImportColumns`, `PreviewImportAsync`, `ImportCsvAsync`); domain service `ContactImportService` | NOT FOUND for the dialog itself | Opened from `ContactsView.ImportCsvAsync` (`ContactsView.cs:308-323`). |
@@ -823,3 +823,35 @@ muted with "Branch management is not available for this workspace." when the fea
 No `PillTabBar`, `ComingNextView`, removed-control lookup or dangling designer control reference was
 found. Absolute `Location`/`Size` matches were all Dock/Fill seeds, anchored control sizes, logical
 measurement probes or computed positions; none was a real layout violation.
+
+## M10 — Tier B business intelligence
+
+`intelligence` module files: `WayPlot/Views/BusinessIntelligenceView.cs` and `.Designer.cs`,
+`WayPlot/Views/BiDrilldownDialog.cs` and `.Designer.cs`, `WayPlot/UI/BiKpiCard.cs`,
+`WayPlot/UI/BiChartControl.cs`, `WayPlot/Presenters/BusinessIntelligencePresenter.cs`,
+`WayPlot.domain/Services/Intelligence/BiCalculator.cs`, `BusinessIntelligenceService.cs` and
+`WayPlot.domain/Contracts/BiContracts.cs`. Six KPI cards, six charts (line, column, donut, funnel,
+horizontal bar, stacked column), one period and one agent filter, and a click-through table with a
+description. Tier B only; Tier A hides it and an Agent is role-denied. Visual review still deferred
+(S16).
+
+Drilldown shape: there are exactly two levels. A KPI card or a chart bar/slice/point says what it
+counts, and clicking it opens `BiDrilldownDialog` with that one-line description above a table of the
+records behind the number, plus an optional total line. Rows inside the dialog are **not** clickable;
+there is no per-row detail view. Adding one would mean a third level (row to record), which does not
+exist today.
+
+Layout rule (2026-11-27): the card grids reflow from the window width. KPI cards are six across at
+>= 1500 px, three by two at the 1100 px minimum and two across below 1000 px; charts are three
+columns when wide, two at the minimum and one when narrow. Row heights are recalculated from those
+counts and the page scrolls, so no tile, title or axis label is clipped at the minimum window.
+
+Pending-payout rule (2026-11-27): the `pending-commissions` card and its drilldown count
+`CommissionStatus.Pending` **and** `CommissionStatus.Approved` rows, for commissions and referral
+bonuses alike, which is the same definition as `CommissionPresentation.PendingTooltip` and the
+Commissions cards. A Paid row is never counted.
+
+Closed value and conversion rule (2026-11-27, answers OBS-B02): a deal counts as closed when it was
+confirmed inside the period, so a deal that was **cancelled** is excluded but one that was later
+**defaulted** still counts. The KPI tooltip and the closed-deals drilldown now say so. Reversing the
+rule is one filter in `BiCalculator.closedDeals` plus the two descriptions.

@@ -106,7 +106,7 @@ public partial class LandownerPayoutsDialog : DialogBase
         {
             _deal = value;
             if (value is not null)
-                lblDeal.Text = $"{value.ContactName} Ã¢â‚¬â€ {value.ParcelLabel}";
+                lblDeal.Text = $"{value.ContactName} — {value.ParcelLabel}";
         }
     }
 
@@ -155,7 +155,7 @@ public partial class LandownerPayoutsDialog : DialogBase
             item.SubItems.Add(payout.PaidAtLocal.ToString("d", PhilippineCulture));
             item.SubItems.Add(Peso(payout.Amount));
             item.SubItems.Add(payout.Reference);
-            item.SubItems.Add(payout.RecordedByName ?? "Ã¢â‚¬â€");
+            item.SubItems.Add(payout.RecordedByName ?? "—");
             listPayouts.Items.Add(item);
         }
         listPayouts.EndUpdate();
@@ -222,5 +222,5 @@ public partial class LandownerPayoutsDialog : DialogBase
     }
 
     private static string Peso(decimal amount) =>
-        "Ã¢â€šÂ±" + amount.ToString("N2", PhilippineCulture);
+        "₱" + amount.ToString("N2", PhilippineCulture);
 }

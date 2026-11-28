@@ -9,37 +9,37 @@ namespace WayPlot.UI;
 /// </summary>
 public static class Theme
 {
-    // ---- Palette: M1 navy/white bento ----------------------------------------------
-    public static readonly Color Primary = Hex("#1F3C88");
-    public static readonly Color PrimaryDark = Hex("#162C66");
-    public static readonly Color PrimaryTint = Hex("#E8EDFA");
-    public static readonly Color Background = Hex("#F3F5FA");   // Canvas (window/page background)
+    // ---- Palette: navy chrome + slate canvas, blue actions (EstateCRM reference) -----
+    public static readonly Color Primary = Hex("#2563EB");
+    public static readonly Color PrimaryDark = Hex("#1D4ED8");
+    public static readonly Color PrimaryTint = Hex("#EFF6FF");
+    public static readonly Color Background = Hex("#F8FAFC");   // Canvas (window/page background)
     /// <summary>The page/canvas surface. An explicit name for Background.</summary>
     public static readonly Color Canvas = Background;
     public static readonly Color Surface = Hex("#FFFFFF");
     /// <summary>Foreground on dark/navy surfaces and primary buttons.</summary>
     public static readonly Color OnDark = Hex("#FFFFFF");
-    public static readonly Color Border = Hex("#E4E9F3");
-    public static readonly Color TextPrimary = Hex("#0F1B33");
-    public static readonly Color TextMuted = Hex("#66738F");
-    public static readonly Color DisabledBack = Hex("#EDF0F6");
-    public static readonly Color DisabledText = Hex("#A3ADC2");
-    public static readonly Color Success = Hex("#1E8E5A");
-    public static readonly Color Warning = Hex("#B7791F");
-    public static readonly Color Danger = Hex("#C0392B");
-    public static readonly Color Info = Hex("#3F7DD8");
+    public static readonly Color Border = Hex("#E2E8F0");
+    public static readonly Color TextPrimary = Hex("#1E293B");
+    public static readonly Color TextMuted = Hex("#64748B");
+    public static readonly Color DisabledBack = Hex("#F1F5F9");
+    public static readonly Color DisabledText = Hex("#94A3B8");
+    public static readonly Color Success = Hex("#16A34A");
+    public static readonly Color Warning = Hex("#D97706");
+    public static readonly Color Danger = Hex("#DC2626");
+    public static readonly Color Info = Hex("#2563EB");
 
     /// <summary>The Viewing stage colour. It is a stage colour, not a semantic message tone.</summary>
-    public static readonly Color Viewing = Hex("#7A5BC7");
+    public static readonly Color Viewing = Hex("#7C3AED");
 
-    // ---- Sidebar (new M1 tokens) ---------------------------------------------------
-    public static readonly Color Navy = Hex("#0B1D3F");         // sidebar background
-    public static readonly Color SidebarActive = Hex("#1B3A78"); // active nav item
-    public static readonly Color SidebarText = Hex("#D6DEEF");
-    public static readonly Color SidebarTextMuted = Hex("#8EA0C4");
+    // ---- Sidebar (navy rail) -------------------------------------------------------
+    public static readonly Color Navy = Hex("#172554");         // sidebar background
+    public static readonly Color SidebarActive = Hex("#1E3A8A"); // active nav item
+    public static readonly Color SidebarText = Hex("#CBD5E1");
+    public static readonly Color SidebarTextMuted = Hex("#94A3B8");
 
     // ---- Error / status text (migrated from the pre-existing #8F2A1B literal) ------
-    public static readonly Color ErrorText = Hex("#8F2A1B");
+    public static readonly Color ErrorText = Hex("#B91C1C");
 
     // Derived tints: the semantic colour blended towards white for pill/list backgrounds.
     public static readonly Color SuccessTint = Mix(Success, Surface, 0.88f);
@@ -49,24 +49,24 @@ public static class Theme
     public static readonly Color ViewingTint = Mix(Viewing, Surface, 0.88f);
 
     // ---- Pill tint pairs (P1.6): tinted fill + matching text, never an outline ----
-    public static readonly Color PillGreenBack = Hex("#E3F4EC");
-    public static readonly Color PillGreenText = Hex("#17704A");
-    public static readonly Color PillAmberBack = Hex("#FBF1DC");
-    public static readonly Color PillAmberText = Hex("#8A5A0B");
-    public static readonly Color PillRedBack = Hex("#FBE7E4");
-    public static readonly Color PillRedText = Hex("#A93226");
-    public static readonly Color PillBlueBack = Hex("#E6EEFB");
-    public static readonly Color PillBlueText = Hex("#2A5CB0");
-    public static readonly Color PillPurpleBack = Hex("#EEE9FA");
-    public static readonly Color PillPurpleText = Hex("#5B3FA8");
-    public static readonly Color PillNeutralBack = Hex("#EEF1F6");
-    public static readonly Color PillNeutralText = Hex("#55607A");
+    public static readonly Color PillGreenBack = Hex("#DCFCE7");
+    public static readonly Color PillGreenText = Hex("#15803D");
+    public static readonly Color PillAmberBack = Hex("#FEF3C7");
+    public static readonly Color PillAmberText = Hex("#B45309");
+    public static readonly Color PillRedBack = Hex("#FEE2E2");
+    public static readonly Color PillRedText = Hex("#B91C1C");
+    public static readonly Color PillBlueBack = Hex("#DBEAFE");
+    public static readonly Color PillBlueText = Hex("#1D4ED8");
+    public static readonly Color PillPurpleBack = Hex("#EDE9FE");
+    public static readonly Color PillPurpleText = Hex("#6D28D9");
+    public static readonly Color PillNeutralBack = Hex("#F1F5F9");
+    public static readonly Color PillNeutralText = Hex("#475569");
     public static readonly Color PillNavyBack = PrimaryTint;
     public static readonly Color PillNavyText = Primary;
 
     // ---- Semantic tokens: new features use these names, never raw hex -------------
     // Surface, TextPrimary and TextMuted already existed in Phase 1 and are reused here.
-    public static readonly Color SurfaceAlt = Hex("#F8FAFD");
+    public static readonly Color SurfaceAlt = Hex("#F8FAFC");
     public static readonly Color Accent = Primary;
     public static readonly Color Positive = Success;
     public static readonly Color Negative = Danger;
@@ -88,8 +88,12 @@ public static class Theme
     public const int SpaceXl = 24;
 
     public const int ControlHeight = 32;
-    public const int GridRowHeight = 36;
-    public const int NavItemHeight = 44;
+    /// <summary>Horizontal padding of a button in a crowded action row (denser than a form button).</summary>
+    public const int ToolbarButtonPad = SpaceSm;
+    public const int GridRowHeight = 38;
+    public const int NavItemHeight = 40;
+    /// <summary>Width of the accent bar marking the active nav item.</summary>
+    public const int NavAccentBar = 3;
     public const int SidebarWidth = 240;
     public const int TopBarHeight = 64;
     public const int StatusStripHeight = 28;
@@ -97,20 +101,20 @@ public static class Theme
     public const int MinWindowHeight = 700;
 
     public const int ButtonHeight = ControlHeight;
-    public const int CardRadius = 16;
-    public const int ButtonRadius = 10;
-    public const int InputRadius = 8;
+    public const int CardRadius = 8;
+    public const int ButtonRadius = 6;
+    public const int InputRadius = 6;
     public const int TileRadius = 8;
 
     // ---- Typography --------------------------------------------------------------
-    public static readonly Font Body = new("Segoe UI", 9.5f);
-    public static readonly Font BodyBold = new("Segoe UI", 9.5f, FontStyle.Bold);
-    public static readonly Font Small = new("Segoe UI", 8.5f);
-    public static readonly Font SmallBold = new("Segoe UI", 8.5f, FontStyle.Bold);
-    public static readonly Font Heading = SemiBold(12f);
-    public static readonly Font Title = SemiBold(18f);
+    public static readonly Font Body = new("Segoe UI", 10f);
+    public static readonly Font BodyBold = new("Segoe UI", 10f, FontStyle.Bold);
+    public static readonly Font Small = new("Segoe UI", 9f);
+    public static readonly Font SmallBold = new("Segoe UI", 9f, FontStyle.Bold);
+    public static readonly Font Heading = SemiBold(13f);
+    public static readonly Font Title = SemiBold(20f);
     public static readonly Font Nav = SemiBold(10f);
-    public static readonly Font Stat = SemiBold(22f);
+    public static readonly Font Stat = SemiBold(24f);
 
     // ---- Stage colours -----------------------------------------------------------
     /// <summary>

@@ -3,8 +3,8 @@ using System.ComponentModel;
 namespace WayPlot.UI;
 
 /// <summary>
-/// A card with a heading and a two-column key/value grid. Long values wrap; the key column
-/// keeps exactly 35% of the width. No domain type is referenced.
+/// A card with a heading and a two-column key/value grid. Long values wrap; the key column is
+/// sized to its widest key so two-word keys never break mid-word. No domain type is referenced.
 /// </summary>
 public sealed class DetailSection : Card
 {
@@ -18,10 +18,12 @@ public sealed class DetailSection : Card
         BackColor = Theme.Surface
     };
 
+    private int _keyWidth = -1;
+
     public DetailSection()
     {
-        _rows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 35F));
-        _rows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 65F));
+        _rows.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, LogicalToDeviceUnits(96)));
+        _rows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
 
         // The rows must contribute their height to the card. A Fill-docked content panel does
         // not, which is why the card used to keep a large empty area under its last row.
@@ -72,6 +74,8 @@ public sealed class DetailSection : Card
             Text = label ?? string.Empty
         };
 
+        WidenKeyColumn(key);
+
         _rows.RowCount++;
         _rows.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         _rows.Controls.Add(key, 0, _rows.RowCount - 1);
@@ -86,6 +90,30 @@ public sealed class DetailSection : Card
         _rows.PerformLayout();
         Content.PerformLayout();
         PerformLayout();
+    }
+
+    /// <summary>
+    /// An AutoSize table measures percent columns against its default 180 px width, which broke
+    /// two-word keys ("Down / payment"). An absolute key column of the widest measured key keeps
+    /// every label on one line at any pane width.
+    /// </summary>
+    private void WidenKeyColumn(Label key)
+    {
+        var measured = TextRenderer.MeasureText(
+            key.Text,
+            key.Font,
+            new Size(int.MaxValue, int.MaxValue),
+            TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix).Width;
+        // The label's 3 px margin on each side is not part of the measured text, so leave a
+        // full SpaceLg of slack; otherwise the newest key still breaks on its last word.
+        var needed = Math.Min(
+            measured + LogicalToDeviceUnits(Theme.SpaceLg + 6),
+            LogicalToDeviceUnits(160));
+        if (needed <= _keyWidth) return;
+
+        _keyWidth = needed;
+        _rows.ColumnStyles[0] = new ColumnStyle(SizeType.Absolute, _keyWidth);
+        _rows.PerformLayout();
     }
 
     /// <summary>Removes all rows. Removed value controls are disposed.</summary>

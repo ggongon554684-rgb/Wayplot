@@ -23,6 +23,8 @@ public partial class CommissionsView : UserControl, ICommissionsView, IScreenVie
     private IReadOnlyList<PayoutListItem> _payouts = Array.Empty<PayoutListItem>();
     private IReadOnlyList<CommissionRecipient> _cardData = Array.Empty<CommissionRecipient>();
     private string _selectedRecipientName = CommissionPresentation.AllRecipientsName;
+    private bool _onLoadFired;
+    private bool _initialLoadStarted;
 
     public CommissionsView()
     {
@@ -57,6 +59,9 @@ public partial class CommissionsView : UserControl, ICommissionsView, IScreenVie
             RenderCards();
             RenderDetail();
             UpdateActions();
+            // OnLoad can run before the presenter is handed over; start the one-time load either way.
+            if (_onLoadFired && value is not null)
+                _ = EnsureInitialLoadAsync();
         }
     }
 
@@ -64,11 +69,30 @@ public partial class CommissionsView : UserControl, ICommissionsView, IScreenVie
     {
         try
         {
+            _onLoadFired = true;
             base.OnLoad(e);
-            if (DesignMode || _presenter is null) return;
-            await _presenter.LoadAsync();
+            if (DesignMode) return;
+            await EnsureInitialLoadAsync();
         }
         catch (Exception)
+        {
+            if (!IsDisposed) ShowStatus("Could not load commissions. Try again.", true);
+        }
+    }
+
+    /// <summary>
+    /// Runs the first load once, whether the presenter arrived before or after this view's handle
+    /// was created. WinsForms raises OnLoad on handle creation, which can precede the setter.
+    /// </summary>
+    private async Task EnsureInitialLoadAsync()
+    {
+        if (_initialLoadStarted || _presenter is null || DesignMode || IsDisposed) return;
+        _initialLoadStarted = true;
+        try
+        {
+            await _presenter.LoadAsync();
+        }
+        catch
         {
             if (!IsDisposed) ShowStatus("Could not load commissions. Try again.", true);
         }
@@ -93,8 +117,6 @@ public partial class CommissionsView : UserControl, ICommissionsView, IScreenVie
         screen.Grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
         actionToolTip.SetToolTip(tilePending, CommissionFigures.PendingTooltip);
         actionToolTip.SetToolTip(tilePaid, CommissionFigures.PaidTooltip);
-        actionToolTip.SetToolTip(tileDetailPending, CommissionFigures.PendingTooltip);
-        actionToolTip.SetToolTip(tileDetailPaid, CommissionFigures.PaidTooltip);
         UpdateActions();
     }
 
@@ -226,22 +248,26 @@ public partial class CommissionsView : UserControl, ICommissionsView, IScreenVie
     private CommissionRecipient? SelectedRecipient =>
         _cardData.FirstOrDefault(item => item.Name == _selectedRecipientName);
 
+    /// <summary>
+    /// One compact card replaces the old card plus two duplicate figure tiles. The recipient name,
+    /// its role caption and the payout counts already sit on the selected card, so this card only
+    /// repeats the two totals the cards show in smaller type.
+    /// </summary>
     private void RenderDetail()
     {
         detailSection.Clear();
         var selected = SelectedRecipient;
         if (selected is null)
         {
-            tileDetailPending.Value = "—";
-            tileDetailPaid.Value = "—";
+            detailSection.AddRow("Recipient", "Select a recipient card to see its figures.");
             return;
         }
 
-        detailSection.AddRow("Recipient", selected.Name);
-        detailSection.AddRow("Recipient type", selected.Caption);
-        detailSection.AddRow("Payouts", selected.Rows.Count.ToString(CultureInfo.InvariantCulture));
-        detailSection.AddRow("Pending payouts", selected.Figures.PendingCount.ToString(CultureInfo.InvariantCulture));
-        detailSection.AddRow("Paid payouts", selected.Figures.PaidCount.ToString(CultureInfo.InvariantCulture));
+        detailSection.AddRow("Recipient", $"{selected.Name} · {selected.Caption}");
+        detailSection.AddRow("Pending",
+            $"{Peso(selected.Figures.PendingSum)} · {selected.Figures.PendingCount} pending");
+        detailSection.AddRow("Paid",
+            $"{Peso(selected.Figures.PaidSum)} · {selected.Figures.PaidCount} paid");
         if (selected.Figures.PaidNeedsReviewCount > 0)
         {
             var pill = new StatusPill();
@@ -249,9 +275,8 @@ public partial class CommissionsView : UserControl, ICommissionsView, IScreenVie
                 $"{selected.Figures.PaidNeedsReviewCount} paid — review");
             detailSection.AddRow("Needs review", pill);
         }
-        tileDetailPending.Value = Peso(selected.Figures.PendingSum);
-        tileDetailPaid.Value = Peso(selected.Figures.PaidSum);
     }
+
 
     private void BindGrid()
     {
@@ -454,9 +479,11 @@ public partial class CommissionsView : UserControl, ICommissionsView, IScreenVie
         colAmount.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
         colAmount.HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleRight;
         colStatus.Width = LogicalToDeviceUnits(120);
-        // Date columns size to their full short-form text so they are never truncated.
-        colCreated.AutoSizeMode = DataGridViewAutoSizeColumnMode.DisplayedCells;
-        colPaid.AutoSizeMode = DataGridViewAutoSizeColumnMode.DisplayedCells;
+        // A date is wider than its header ("Nov 24, 2026 5:00 PM" vs "Created"). DisplayedCells
+        // measured only the header while the grid was hidden, so both columns elided to
+        // "Nov 24, …"; AllCells measures every cell and needs no visible grid.
+        colCreated.AutoSizeMode = DataGridViewAutoSizeColumnMode.AllCells;
+        colPaid.AutoSizeMode = DataGridViewAutoSizeColumnMode.AllCells;
     }
 
     // ------------------------------------------------------------------- dialog handlers

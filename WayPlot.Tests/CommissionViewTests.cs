@@ -104,11 +104,12 @@ public sealed class CommissionViewTests
         using var view = new CommissionsView { Size = new Size(1366, 768) };
         view.Presenter = PresenterFor(Roles.TenantAdmin);
         AssertNoField(view, "tileCurrent");
-        AssertNoField(view, "tileDetailCurrent");
+        // The duplicate detail tiles were removed; one compact Selected recipient card carries
+        // the same totals as rows, so no second pair of tiles is left to drift out of date.
+        AssertNoField(view, "tileDetailPending");
+        AssertNoField(view, "tileDetailPaid");
         Assert.Equal(CommissionFigures.PendingTooltip, ToolTip(view, Field<SummaryTile>(view, "tilePending")));
         Assert.Equal(CommissionFigures.PaidTooltip, ToolTip(view, Field<SummaryTile>(view, "tilePaid")));
-        Assert.Equal(CommissionFigures.PendingTooltip, ToolTip(view, Field<SummaryTile>(view, "tileDetailPending")));
-        Assert.Equal(CommissionFigures.PaidTooltip, ToolTip(view, Field<SummaryTile>(view, "tileDetailPaid")));
     }
 
     [Fact]

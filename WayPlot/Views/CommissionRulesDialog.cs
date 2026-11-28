@@ -340,12 +340,12 @@ public partial class CommissionRulesDialog : DialogBase
         var type = EnumText.Pretty(version.CommissionType);
         var amount = version.CommissionType == CommissionCalculationType.Percent
             ? $"{version.CommissionAmount.ToString("N2", CultureInfo.InvariantCulture)}%"
-            : $"Ã¢â€šÂ±{version.CommissionAmount.ToString("N2", CultureInfo.InvariantCulture)}";
+            : $"₱{version.CommissionAmount.ToString("N2", CultureInfo.InvariantCulture)}";
         var referralType = EnumText.Pretty(version.ReferralType);
         var referralAmount = version.ReferralType == CommissionCalculationType.Percent
             ? $"{version.ReferralAmount.ToString("N2", CultureInfo.InvariantCulture)}%"
-            : $"Ã¢â€šÂ±{version.ReferralAmount.ToString("N2", CultureInfo.InvariantCulture)}";
-        return $"v{version.Version} Ã¢â‚¬â€ {version.ChangedAtUtc.ToLocalTime():g} Ã¢â‚¬â€ {version.ChangedBy} Ã¢â‚¬â€ " +
+            : $"₱{version.ReferralAmount.ToString("N2", CultureInfo.InvariantCulture)}";
+        return $"v{version.Version} — {version.ChangedAtUtc.ToLocalTime():g} — {version.ChangedBy} — " +
             $"{type} {amount}; shares A/C/BM {version.AgentSharePercent:N2}/{version.CompanySharePercent:N2}/{version.BranchManagerSharePercent:N2}; " +
             $"referral {referralType} {referralAmount}; {EnumText.Pretty(version.PayableTiming)}";
     }

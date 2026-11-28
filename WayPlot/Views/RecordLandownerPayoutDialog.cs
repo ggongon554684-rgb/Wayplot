@@ -67,7 +67,7 @@ public partial class RecordLandownerPayoutDialog : DialogBase
         {
             _deal = value;
             if (value is not null)
-                lblDeal.Text = $"{value.ContactName} Ã¢â‚¬â€ {value.ParcelLabel}";
+                lblDeal.Text = $"{value.ContactName} — {value.ParcelLabel}";
         }
     }
 
@@ -87,7 +87,7 @@ public partial class RecordLandownerPayoutDialog : DialogBase
             var maximum = Math.Min(Math.Max(0, value), LandownerPayoutRules.MaximumAmount);
             nudAmount.Maximum = maximum;
             nudAmount.Value = maximum;
-            lblRemaining.Text = $"Remaining payable: Ã¢â€šÂ±{value.ToString("N2", PhilippineCulture)}";
+            lblRemaining.Text = $"Remaining payable: ₱{value.ToString("N2", PhilippineCulture)}";
         }
     }
 

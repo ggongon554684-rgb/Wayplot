@@ -80,7 +80,7 @@ public sealed class StyledButton : Button
                 break;
             case ButtonKind.Secondary:
                 button.BackColor = Theme.Surface;
-                button.ForeColor = Theme.Primary;
+                button.ForeColor = Theme.TextPrimary;
                 button.FlatAppearance.BorderColor = Theme.Border;
                 button.FlatAppearance.MouseOverBackColor = Theme.PrimaryTint;
                 button.FlatAppearance.MouseDownBackColor = Theme.PrimaryTint;

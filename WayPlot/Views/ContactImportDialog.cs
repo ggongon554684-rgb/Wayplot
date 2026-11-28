@@ -448,9 +448,9 @@ public partial class ContactImportDialog : DialogBase
             var item = new ListViewItem(row.RowNumber.ToString());
             item.SubItems.Add(EnumText.Pretty(row.Status));
             item.SubItems.Add(row.Name);
-            item.SubItems.Add(row.Phone ?? "Ã¢â‚¬â€");
-            item.SubItems.Add(row.Email ?? "Ã¢â‚¬â€");
-            item.SubItems.Add(row.Parcel ?? "Ã¢â‚¬â€");
+            item.SubItems.Add(row.Phone ?? "—");
+            item.SubItems.Add(row.Email ?? "—");
+            item.SubItems.Add(row.Parcel ?? "—");
             item.SubItems.Add(row.LeadCreated ? "Created" : row.WillCreateLead ? "Will create" : "No");
             item.SubItems.Add(row.Reason ?? string.Empty);
             item.SubItems.Add(row.Warning ?? string.Empty);

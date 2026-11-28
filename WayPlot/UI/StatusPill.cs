@@ -35,7 +35,7 @@ public sealed class StatusPill : Control
                  ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw |
                  ControlStyles.SupportsTransparentBackColor, true);
         BackColor = Color.Transparent;
-        Font = Theme.Small;
+        Font = Theme.SmallBold;
         Margin = new Padding(Theme.SpaceXs, 0, Theme.SpaceXs, 0);
         TabStop = false;
         FitToText();
@@ -174,9 +174,12 @@ public sealed class StatusPill : Control
         if (bounds.Width <= 0 || bounds.Height <= 0 || graphics is null) return;
 
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        // Contract (docs/UI_MASTER_PROMPT.md section 2): pill radius is FULL, so a badge is a
+        // capsule at any height. Keep the antialiased path, never a Region.
+        var radius = Math.Max(1, bounds.Height / 2);
         using var path = Theme.RoundedPath(
             new Rectangle(bounds.Left, bounds.Top, bounds.Width - 1, bounds.Height - 1),
-            bounds.Height / 2);
+            radius);
         using var brush = new SolidBrush(style.Back);
         graphics.FillPath(brush, path);
 

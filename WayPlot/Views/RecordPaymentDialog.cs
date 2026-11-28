@@ -68,8 +68,8 @@ public partial class RecordPaymentDialog : DialogBase
             _deal = value;
             if (value is null) return;
 
-            lblDeal.Text = $"{value.ContactName} Ã¢â‚¬â€ {value.ParcelLabel}";
-            lblBalance.Text = $"Remaining balance: Ã¢â€šÂ±{value.RemainingBalance.ToString("N2", CultureInfo.InvariantCulture)}";
+            lblDeal.Text = $"{value.ContactName} — {value.ParcelLabel}";
+            lblBalance.Text = $"Remaining balance: ₱{value.RemainingBalance.ToString("N2", CultureInfo.InvariantCulture)}";
             nudAmount.Value = Math.Min(value.RemainingBalance, nudAmount.Maximum);
         }
     }

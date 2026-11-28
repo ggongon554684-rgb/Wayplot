@@ -190,14 +190,25 @@ public sealed class NavSidebar : UserControl
                     Margin = new Padding(inset, 0, inset, 0),
                     Padding = Padding.Empty
                 };
+                // The active marker: a thin accent bar at the left edge of the inset cell. The cell
+                // keeps its 12 px inset, so the bar never touches the sidebar edge.
+                var bar = new Panel
+                {
+                    Dock = DockStyle.Left,
+                    Width = LogicalToDeviceUnits(Theme.NavAccentBar),
+                    BackColor = Theme.Primary,
+                    Visible = false
+                };
+
                 cell.Controls.Add(button);
+                cell.Controls.Add(bar);
                 if (!visible && item.Reason is not null)
                     _tip.SetToolTip(cell, item.Reason);
 
                 _groups.RowStyles.Add(new RowStyle(SizeType.Absolute, LogicalToDeviceUnits(Theme.NavItemHeight)));
                 _groups.RowCount++;
                 _groups.Controls.Add(cell, 0, row++);
-                _buttons.Add(new NavButton(item, button));
+                _buttons.Add(new NavButton(item, button, bar));
 
                 button.Click += (_, _) => SelectKey(item.Key);
             }
@@ -261,6 +272,7 @@ public sealed class NavSidebar : UserControl
 
             entry.Button.BackColor = active ? Theme.SidebarActive : Theme.Navy;
             entry.Button.ForeColor = active ? Theme.OnDark : Theme.SidebarText;
+            entry.Bar.Visible = active;
             if (active) _focusIndex = index;
         }
     }
@@ -280,5 +292,5 @@ public sealed class NavSidebar : UserControl
         _buttons[_focusIndex].Button.Focus();
     }
 
-    private sealed record NavButton(NavItem Item, StyledButton Button);
+    private sealed record NavButton(NavItem Item, StyledButton Button, Panel Bar);
 }

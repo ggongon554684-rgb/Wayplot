@@ -94,12 +94,12 @@ public static class PipelineSummaryPresentation
     }
 
     /// <summary>
-    /// True when the four fixed summary tiles (Total, Open, Closed, Lost) fit on one measured row;
-    /// below that width they stack as 2x2.
+    /// True when the fixed summary tiles fit on one measured row; below that width they stack two
+    /// per row. The Closed and Lost tiles are absent while their cards are hidden.
     /// </summary>
-    public static bool UseSingleTileRow(int availableWidth, int tileWidth, int gap) =>
-        tileWidth > 0 && gap >= 0 &&
-        availableWidth >= 4 * tileWidth + 3 * gap;
+    public static bool UseSingleTileRow(int availableWidth, int tileWidth, int gap, int tileCount = 4) =>
+        tileCount > 0 && tileWidth > 0 && gap >= 0 &&
+        availableWidth >= tileCount * tileWidth + (tileCount - 1) * gap;
 }
 
 /// <summary>Counts derived only from the leads already loaded for the screen.</summary>

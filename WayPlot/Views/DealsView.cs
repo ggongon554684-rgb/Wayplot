@@ -21,8 +21,8 @@ public partial class DealsView : UserControl, IDealsView, IScreenView
     private DealsPresenter? _presenter;
     private IReadOnlyList<DealListItem> _deals = Array.Empty<DealListItem>();
     private IReadOnlyList<PaymentListItem> _payments = Array.Empty<PaymentListItem>();
-    private Guid? _lastRenderedDealId;
-    private bool _hasRenderedDealSelection;
+    private Guid? _renderedDealId;
+    private bool _hasRenderedDeal;
 
     public DealsView()
     {
@@ -55,6 +55,8 @@ public partial class DealsView : UserControl, IDealsView, IScreenView
 
         FitColumns();
         FitPaymentColumns();
+        RefreshTileLayout();
+        leftPane.SizeChanged += (_, _) => RefreshTileLayout();
     }
 
     public string Title => "Deals & payments";
@@ -76,6 +78,14 @@ public partial class DealsView : UserControl, IDealsView, IScreenView
     [Browsable(false)]
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Func<DocumentsDialog>? DocumentsDialogFactory { get; set; }
+
+    /// <summary>
+    /// A deal the shell wants opened on arrival, from a payment reminder. It is consumed by the first
+    /// bind that has rows: the presenter binds once before the deals load, and that pass must not eat it.
+    /// </summary>
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Guid? ShowDealSelection { get; set; }
 
     protected override async void OnLoad(EventArgs e)
     {
@@ -222,18 +232,24 @@ public partial class DealsView : UserControl, IDealsView, IScreenView
     {
         if (IsDisposed) return;
         var selectedId = SelectedDealId;
-        if (_hasRenderedDealSelection && _lastRenderedDealId == selectedId) return;
-        _hasRenderedDealSelection = true;
-        _lastRenderedDealId = selectedId;
+        if (_hasRenderedDeal && _renderedDealId == selectedId) return;
 
+        // The same guarded render serves the detail pane and the payments panel, so a deal whose
+        // detail says "Payment activity: Yes" always lists its payments, even when the grid
+        // settles a row without raising a selection event.
+        _hasRenderedDeal = true;
+        _renderedDealId = selectedId;
         RenderDetail();
         UpdateActionButtons();
         ApplyExtensionSlots();
+
         if (_presenter is null) return;
-        if (selectedId is { } dealId)
-            await _presenter.LoadPaymentsAsync(dealId);
-        else
+        if (selectedId is not { } dealId)
+        {
             _presenter.ClearPayments("Select a deal to see its payments.");
+            return;
+        }
+        await _presenter.LoadPaymentsAsync(dealId);
     }
 
     private async Task RecordPaymentAsync()
@@ -365,7 +381,9 @@ public partial class DealsView : UserControl, IDealsView, IScreenView
     private void BindDeals()
     {
         if (IsDisposed) return;
-        var selectedId = SelectedDealId;
+        var requested = _deals.Count > 0 ? ShowDealSelection : null;
+        if (requested is not null) ShowDealSelection = null;
+        var selectedId = requested ?? SelectedDealId;
         var search = screen.SearchText;
         var shown = string.IsNullOrWhiteSpace(search)
             ? _deals
@@ -388,10 +406,26 @@ public partial class DealsView : UserControl, IDealsView, IScreenView
             if (selectedId == deal.Id)
                 screen.Grid.Rows[row].Selected = true;
         }
+
+        // Selecting a row does not move the current cell, and only the current row is rendered in the
+        // detail pane. A deal the shell asked for has to become current, or the pane shows another one.
+        if (requested is { } wanted)
+        {
+            foreach (DataGridViewRow row in screen.Grid.Rows)
+            {
+                if (row.Tag is not DealListItem deal || deal.Id != wanted) continue;
+                screen.Grid.CurrentCell = row.Cells[0];
+                break;
+            }
+        }
+
         UpdateTiles(_deals);
-        RenderDetail();
-        UpdateActionButtons();
-        ApplyExtensionSlots();
+        // A rebuilt grid can settle its current row without raising a selection event, so the
+        // detail pane and payments are re-rendered here through the same guarded handler every
+        // other grid event uses.
+        _hasRenderedDeal = false;
+        AsyncUiEvent.Run(this, DealSelectionChangedAsync,
+            "Could not load the deal's payments. Try again.");
     }
 
     private void BindPayments()
@@ -543,16 +577,34 @@ public partial class DealsView : UserControl, IDealsView, IScreenView
             actions.LandownerPayouts.Enabled, actions.LandownerPayouts.DisabledReason, readOnly));
         Apply(btnDocuments, DealActionPresentation.Documents(actions.Documents.Visible,
             actions.Documents.Enabled, actions.Documents.DisabledReason, readOnly));
+        ApplyCompactActionPadding();
         screen.RefreshFilterLayout();
+    }
+
+    /// <summary>
+    /// Deals carries the widest action toolbar in the app: its eight visible actions are about
+    /// 30 px too wide for one row at the standard button padding, which left "Documents" alone on
+    /// a line of its own. The compact padding is applied here, for this screen only, so no other
+    /// toolbar changes. ButtonStyle resets padding on every availability pass, hence a re-run.
+    /// </summary>
+    private void ApplyCompactActionPadding()
+    {
+        var pad = LogicalToDeviceUnits(Theme.ToolbarButtonPad);
+        foreach (Control control in screen.ActionsPanel.Controls)
+        {
+            if (control is not Button button) continue;
+            if (button.Padding.Left == pad && button.Padding.Right == pad) continue;
+            button.Padding = new Padding(pad, button.Padding.Top, pad, button.Padding.Bottom);
+        }
     }
 
     private void Apply(Button button, DealActionView view)
     {
+        // A disabled button receives no mouse events, so its reason is shown by the parent's
+        // disabled-button tooltip tracker that ApplyAvailability registers.
         ButtonStyle.ApplyAvailability(
             [new ButtonAvailability(button, view.Visible, view.Enabled, view.Reason, view.Kind)],
             actionToolTip);
-        if (!view.Enabled && !string.IsNullOrWhiteSpace(view.Reason))
-            actionToolTip.SetToolTip(button, view.Reason);
     }
 
     // ----------------------------------------------------------------- extension slots
@@ -672,12 +724,34 @@ public partial class DealsView : UserControl, IDealsView, IScreenView
     {
         colContact.Width = LogicalToDeviceUnits(140);
         colParcel.Width = LogicalToDeviceUnits(120);
+        // Money cells are wider than the header: "₱2,500,000.00" was rendering as "₱2,500,000....".
+        colPrice.AutoSizeMode = DataGridViewAutoSizeColumnMode.AllCells;
         colPrice.Width = LogicalToDeviceUnits(110);
-        colDownPayment.Width = LogicalToDeviceUnits(110);
+        // "Down payment" is the widest header on this grid; sizing to the header and cells keeps
+        // it from rendering as "Down .".
+        colDownPayment.AutoSizeMode = DataGridViewAutoSizeColumnMode.AllCells;
         colReservationDue.Width = LogicalToDeviceUnits(120);
         colRemaining.Width = LogicalToDeviceUnits(150);
         colStatus.Width = LogicalToDeviceUnits(140);
         colCreated.AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
+    }
+
+    /// <summary>
+    /// Three tiles each need the 180 px card minimum, which the 1100x700 minimum window cannot
+    /// give three tiles inside the left pane. The tiles keep their one row and let their minimum
+    /// width shrink to a share of the pane, so no tile is clipped and the list keeps its height.
+    /// </summary>
+    private void RefreshTileLayout()
+    {
+        if (IsDisposed) return;
+        var available = leftPane.ClientSize.Width;
+        if (available <= 0) return;
+        var width = Math.Max(LogicalToDeviceUnits(96), available / 3 - tileOpen.Margin.Horizontal);
+        var minimum = new Size(width, LogicalToDeviceUnits(96));
+        // Assigning the MinimumSize a tile already has is a no-op, so a layout this triggers
+        // cannot recurse into another resize.
+        foreach (var tile in new[] { tileOpen, tileOverdue, tilePaid })
+            tile.MinimumSize = minimum;
     }
 
     private void FitPaymentColumns()

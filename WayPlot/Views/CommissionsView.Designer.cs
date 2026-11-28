@@ -22,12 +22,7 @@ namespace WayPlot.Views
             tilePending = new WayPlot.UI.SummaryTile();
             tilePaid = new WayPlot.UI.SummaryTile();
             recipientGrid = new WayPlot.UI.BentoGrid();
-            figuresCard = new WayPlot.UI.Card();
-            figuresBody = new TableLayoutPanel();
             detailSection = new WayPlot.UI.DetailSection();
-            detailTiles = new TableLayoutPanel();
-            tileDetailPending = new WayPlot.UI.SummaryTile();
-            tileDetailPaid = new WayPlot.UI.SummaryTile();
             screen = new WayPlot.UI.ListScreenLayout();
 
             btnRules = new Button();
@@ -45,9 +40,6 @@ namespace WayPlot.Views
 
             root.SuspendLayout();
             tiles.SuspendLayout();
-            figuresCard.SuspendLayout();
-            figuresBody.SuspendLayout();
-            detailTiles.SuspendLayout();
             SuspendLayout();
 
             // ------------------------------------------------------------------ root
@@ -55,11 +47,11 @@ namespace WayPlot.Views
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             root.Controls.Add(tiles, 0, 0);
             root.Controls.Add(recipientGrid, 0, 1);
-            root.Controls.Add(figuresCard, 0, 2);
+            root.Controls.Add(detailSection, 0, 2);
             root.Controls.Add(screen, 0, 3);
             root.Dock = DockStyle.Fill;
             root.Name = "root";
-            root.Padding = new Padding(WayPlot.UI.Theme.SpaceMd);
+            root.Padding = new Padding(WayPlot.UI.Theme.SpaceLg);
             root.RowCount = 4;
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -96,46 +88,12 @@ namespace WayPlot.Views
             recipientGrid.Margin = new Padding(0, 0, 0, WayPlot.UI.Theme.SpaceSm);
             recipientGrid.Name = "recipientGrid";
 
-            // ----------------------------------------------------------- figures card
-            figuresCard.Controls.Add(figuresBody);
-            figuresCard.Dock = DockStyle.Top;
-            figuresCard.Name = "figuresCard";
-            figuresCard.Title = "Selected recipient";
-
-            figuresBody.ColumnCount = 1;
-            figuresBody.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            figuresBody.Controls.Add(detailSection, 0, 0);
-            figuresBody.Controls.Add(detailTiles, 0, 1);
-            figuresBody.Dock = DockStyle.Fill;
-            figuresBody.Name = "figuresBody";
-            figuresBody.RowCount = 2;
-            figuresBody.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            figuresBody.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-
+            // ------------------------------------------------- selected recipient card
             detailSection.AutoSize = true;
             detailSection.Dock = DockStyle.Top;
-            detailSection.Heading = "Summary";
+            detailSection.Heading = "Selected recipient";
+            detailSection.Margin = new Padding(0, 0, 0, WayPlot.UI.Theme.SpaceSm);
             detailSection.Name = "detailSection";
-
-            detailTiles.ColumnCount = 2;
-            detailTiles.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
-            detailTiles.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
-            detailTiles.Controls.Add(tileDetailPending, 0, 0);
-            detailTiles.Controls.Add(tileDetailPaid, 1, 0);
-            detailTiles.Dock = DockStyle.Top;
-            detailTiles.Margin = new Padding(0, WayPlot.UI.Theme.SpaceSm, 0, 0);
-            detailTiles.Name = "detailTiles";
-            detailTiles.RowCount = 1;
-            detailTiles.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-
-            tileDetailPending.Dock = DockStyle.Fill;
-            tileDetailPending.Label = "Pending commission";
-            tileDetailPending.Name = "tileDetailPending";
-            tileDetailPending.Value = "₱0.00";
-            tileDetailPaid.Dock = DockStyle.Fill;
-            tileDetailPaid.Label = "Paid commission";
-            tileDetailPaid.Name = "tileDetailPaid";
-            tileDetailPaid.Value = "₱0.00";
 
             // --------------------------------------------------------------- the list
             screen.Dock = DockStyle.Fill;
@@ -189,9 +147,6 @@ namespace WayPlot.Views
 
             root.ResumeLayout(false);
             tiles.ResumeLayout(false);
-            figuresCard.ResumeLayout(false);
-            figuresBody.ResumeLayout(false);
-            detailTiles.ResumeLayout(false);
             ResumeLayout(false);
         }
 
@@ -200,12 +155,7 @@ namespace WayPlot.Views
         private WayPlot.UI.SummaryTile tilePending;
         private WayPlot.UI.SummaryTile tilePaid;
         private WayPlot.UI.BentoGrid recipientGrid;
-        private WayPlot.UI.Card figuresCard;
-        private TableLayoutPanel figuresBody;
         private WayPlot.UI.DetailSection detailSection;
-        private TableLayoutPanel detailTiles;
-        private WayPlot.UI.SummaryTile tileDetailPending;
-        private WayPlot.UI.SummaryTile tileDetailPaid;
         private WayPlot.UI.ListScreenLayout screen;
         private Button btnRules;
         private Button btnCompanyProfile;

@@ -25,10 +25,23 @@ public class Card : RoundedPanel
             BackColor = Theme.Surface,
             TextAlign = ContentAlignment.MiddleLeft,
             AutoSize = false,
+            // A long title ellipsizes instead of being cut mid-glyph in a narrow card.
+            AutoEllipsis = true,
             Height = LogicalToDeviceUnits(40),
             Visible = false
         };
         _content = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Surface };
+
+        // A titled card carries a hairline rule along the bottom of its heading band. It is drawn
+        // on the heading label because the content panel's opaque fill would cover a line drawn by
+        // the card itself, and it uses no extra control, so no existing layout offset moves.
+        _titleLabel.Paint += (_, e) =>
+        {
+            if (string.IsNullOrWhiteSpace(_titleLabel.Text)) return;
+            using var pen = new Pen(Theme.Border);
+            e.Graphics.DrawLine(
+                pen, 0, _titleLabel.Height - 1, _titleLabel.Width, _titleLabel.Height - 1);
+        };
 
         Controls.Add(_content);
         Controls.Add(_titleLabel);

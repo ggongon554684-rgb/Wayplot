@@ -88,7 +88,7 @@ public partial class CreateDealDialog : DialogBase
             _candidates = value;
             cboLead.Items.Clear();
             foreach (var candidate in _candidates)
-                cboLead.Items.Add($"{candidate.ContactName} Ã¢â‚¬â€ {candidate.ParcelLabel}");
+                cboLead.Items.Add($"{candidate.ContactName} — {candidate.ParcelLabel}");
             cboLead.SelectedIndex = _candidates.Count == 0 ? -1 : 0;
             _leadRow.LabelText = _candidates.Count == 0
                 ? "Eligible lead"

@@ -120,7 +120,9 @@ namespace WayPlot.Views
             screen.ErrorRetry = null;
 
             // ------------------------------------------------------------ detail card
-            detailCard.Controls.Add(detailBody);
+            // The Card's own Content panel is docked over anything added to the Card directly, so
+            // the detail body belongs inside Content or the whole right-hand pane stays hidden.
+            detailCard.Content.Controls.Add(detailBody);
             detailCard.Dock = DockStyle.Fill;
             detailCard.Name = "detailCard";
             detailCard.Title = "Deal details";
@@ -148,23 +150,31 @@ namespace WayPlot.Views
             detailSection.Heading = "Summary";
             detailSection.Name = "detailSection";
 
-            detailTiles.ColumnCount = 2;
-            detailTiles.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
-            detailTiles.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            // One column: the detail pane is 380 px wide, so two 180 px tiles wrap the balance.
+            detailTiles.ColumnCount = 1;
+            detailTiles.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             detailTiles.Controls.Add(tileBalance, 0, 0);
-            detailTiles.Controls.Add(tileNext, 1, 0);
+            detailTiles.Controls.Add(tileNext, 0, 1);
+            // AutoSize is required: a Dock=Top panel inside an AutoSize row keeps its default
+            // 100 px height otherwise, so the second tile drew underneath the Payments block.
+            detailTiles.AutoSize = true;
+            detailTiles.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             detailTiles.Dock = DockStyle.Top;
             detailTiles.Name = "detailTiles";
-            detailTiles.RowCount = 1;
+            detailTiles.RowCount = 2;
+            detailTiles.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             detailTiles.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
             tileBalance.Dock = DockStyle.Fill;
             tileBalance.Label = "Balance";
             tileBalance.Name = "tileBalance";
+            // The detail pane is 380 px wide: a 24 pt amount wraps here, 20 pt fits.
+            tileBalance.ValueFont = WayPlot.UI.Theme.Title;
             tileBalance.Value = "₱0.00";
             tileNext.Dock = DockStyle.Fill;
             tileNext.Label = "Next due";
             tileNext.Name = "tileNext";
+            tileNext.ValueFont = WayPlot.UI.Theme.Title;
             tileNext.Value = "None";
 
             paymentHeader.ColumnCount = 2;
@@ -172,6 +182,8 @@ namespace WayPlot.Views
             paymentHeader.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             paymentHeader.Controls.Add(lblPayments, 0, 0);
             paymentHeader.Controls.Add(paymentActions, 1, 0);
+            paymentHeader.AutoSize = true;
+            paymentHeader.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             paymentHeader.Dock = DockStyle.Top;
             paymentHeader.Name = "paymentHeader";
             paymentHeader.RowCount = 1;

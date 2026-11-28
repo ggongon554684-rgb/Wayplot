@@ -60,7 +60,11 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
             this, ConfigureStagesAsync, "Could not open pipeline stage settings. Reload and try again.");
         chkClosed.CheckedChanged += (_, _) =>
         {
-            if (_board is not null) BuildStageCards();
+            if (_board is not null)
+            {
+                BuildTiles();
+                BuildStageCards();
+            }
             AsyncUiEvent.Run(this, () => RunWithBusyState(ReloadAsync),
                 "Could not refresh the pipeline summary. Try again.");
         };
@@ -272,13 +276,11 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
         txtSearch.Width = FilterCardLayout.Scale(160, dpi);
         cboParcel.Width = FilterCardLayout.Scale(140, dpi);
         cboAgent.Width = FilterCardLayout.Scale(130, dpi);
+        // Labels and the checkbox stay AutoSize: their text must never be clipped, and a fixed
+        // width is what pushed the agent label away from its combo at the minimum window.
         foreach (var label in new[] { lblSearch, lblParcel, lblAgent })
-        {
-            label.AutoSize = false;
-            label.TextAlign = ContentAlignment.MiddleLeft;
-        }
-        chkClosed.AutoSize = false;
-        chkClosed.TextAlign = ContentAlignment.MiddleLeft;
+            label.AutoSize = true;
+        chkClosed.AutoSize = true;
         foreach (var control in new Control[]
                  { txtSearch, cboParcel, cboAgent, chkClosed, lblSearch, lblParcel, lblAgent })
             FilterCardLayout.ApplyLogicalHeight(control, dpi);
@@ -522,14 +524,20 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
             oldTile.Dispose();
         tileGrid.Controls.Clear();
 
-        var counts = PipelineSummaryPresentation.Counts(_groups);
+        // The tiles describe what the cards show. Unchecking "Include closed and lost leads"
+        // removes those two cards, so their tiles go with them and the totals recount.
+        var showClosed = chkClosed.Checked;
+        var counts = PipelineSummaryPresentation.Counts(
+            PipelineSummaryPresentation.ForDisplay(_groups, showClosed));
+        var fixedTiles = showClosed ? 4 : 2;
         var availableWidth = Math.Max(tileGrid.Width, root.ClientSize.Width - root.Padding.Horizontal);
         var tileWidth = LogicalToDeviceUnits(174);
         var gap = LogicalToDeviceUnits(Theme.SpaceSm);
-        var singleRow = PipelineSummaryPresentation.UseSingleTileRow(availableWidth, tileWidth, gap);
-        var totalTiles = 4 + _extensionTiles.Count;
-        var columns = singleRow ? 4 : 2;
-        if (_extensionTiles.Count > 0) columns = Math.Max(columns, Math.Min(4, totalTiles));
+        var singleRow = PipelineSummaryPresentation.UseSingleTileRow(
+            availableWidth, tileWidth, gap, fixedTiles);
+        var totalTiles = fixedTiles + _extensionTiles.Count;
+        var columns = singleRow ? totalTiles : Math.Min(2, totalTiles);
+        if (columns < 1) columns = 1;
         var rows = Math.Max(singleRow ? 1 : 2, (int)Math.Ceiling(totalTiles / (double)columns));
 
         tileGrid.ColumnCount = columns;
@@ -549,13 +557,16 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
 
         AddTile("Total leads", counts.Total.ToString(), 0, 0);
         AddTile("Open leads", counts.Open.ToString(), 1, 0);
-        AddTile("Closed", counts.Closed.ToString(), 2, singleRow ? 0 : 1);
-        AddTile("Lost", counts.Lost.ToString(), singleRow ? 3 : 1, singleRow ? 0 : 1);
+        if (showClosed)
+        {
+            AddTile("Closed", counts.Closed.ToString(), 2, singleRow ? 0 : 1);
+            AddTile("Lost", counts.Lost.ToString(), singleRow ? 3 : 1, singleRow ? 0 : 1);
+        }
 
         for (var index = 0; index < _extensionTiles.Count; index++)
         {
             var item = _extensionTiles[index];
-            var ordinal = index + 4;
+            var ordinal = index + fixedTiles;
             var tile = AddTile(
                 item.Contribution.Label,
                 item.Muted ? "—" : item.Contribution.Value(),
@@ -762,6 +773,9 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
             pills.Controls.Add(Pill("ClosedRequest", "Requested", "Closed request requested"));
         if (card.DealStatus is { } deal)
             pills.Controls.Add(Pill("DealStatus", deal.ToString(), EnumText.Pretty(deal)));
+        // Tier B only: the service leaves this null in a workspace without business intelligence.
+        if (card.Temperature is { } temperature)
+            pills.Controls.Add(Pill("LeadTemperature", temperature.ToString(), EnumText.Pretty(temperature)));
         foreach (var badge in _badges)
             pills.Controls.Add(Pill(badge.Contribution.Category, badge.Contribution.Value,
                 badge.Contribution.Value, badge.Muted, badge.Reason, card.LeadId));

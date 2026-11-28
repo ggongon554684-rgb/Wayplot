@@ -18,7 +18,7 @@ public partial class LeadFileDialog : DialogBase
         Text = "Lead file";
 
         lblContactName = new Label { AutoSize = true, Text = "Contact", UseMnemonic = false };
-        lblContactInfo = new Label { AutoSize = true, Text = "Phone Ã‚Â· Email", UseMnemonic = false };
+        lblContactInfo = new Label { AutoSize = true, Text = "Phone · Email", UseMnemonic = false };
         lblParcel = new Label { AutoSize = true, Text = "Parcel", UseMnemonic = false };
         lblStage = new Label { AutoSize = true, Text = "Stage", UseMnemonic = false };
         lblOffer = new Label { AutoSize = true, Text = "Offer", UseMnemonic = false };
@@ -452,7 +452,7 @@ public partial class LeadFileDialog : DialogBase
         using var dialog = new LogInteractionDialog
         {
             InitialLeadId = _file.Id,
-            InitialLeadText = $"{_file.ContactName} Ã¢â‚¬â€ {_file.ParcelLabel}",
+            InitialLeadText = $"{_file.ContactName} — {_file.ParcelLabel}",
             LeadLocked = true,
             LeadSearchHandler = LeadSearchHandler,
             SaveHandler = InteractionSaveHandler
@@ -477,19 +477,19 @@ public partial class LeadFileDialog : DialogBase
     {
         if (IsDisposed) return;
         lblContactName.Text = file.ContactName;
-        lblContactInfo.Text = $"Phone: {Dash(file.ContactPhone)} Ã‚Â· Email: {Dash(file.ContactEmail)}";
+        lblContactInfo.Text = $"Phone: {Dash(file.ContactPhone)} · Email: {Dash(file.ContactEmail)}";
         lblParcel.Text = "Parcel: " + file.ParcelLabel;
         lblStage.Text = "Stage: " + file.StageName;
         lblOffer.Text = file.OfferAmount is { } offer
-            ? "Offer: Ã¢â€šÂ±" + offer.ToString("N0", CultureInfo.CurrentCulture)
-            : "Offer: Ã¢â‚¬â€";
+            ? "Offer: ₱" + offer.ToString("N0", CultureInfo.CurrentCulture)
+            : "Offer: —";
 
         listHistory.BeginUpdate();
         listHistory.Items.Clear();
         foreach (var row in file.History)
         {
             var from = row.FromStage is not null ? row.FromStageName : "Start";
-            var item = new ListViewItem($"{from} Ã¢â€ â€™ {row.ToStageName}");
+            var item = new ListViewItem($"{from} → {row.ToStageName}");
             item.SubItems.Add(row.ChangedAtUtc.ToLocalTime().ToString("g", CultureInfo.CurrentCulture));
             item.SubItems.Add(Dash(row.Note));
             listHistory.Items.Add(item);
@@ -573,5 +573,5 @@ public partial class LeadFileDialog : DialogBase
         lblStatus.ForeColor = isError ? Theme.ErrorText : Theme.Muted;
     }
 
-    private static string Dash(string? text) => string.IsNullOrWhiteSpace(text) ? "Ã¢â‚¬â€" : text;
+    private static string Dash(string? text) => string.IsNullOrWhiteSpace(text) ? "—" : text;
 }

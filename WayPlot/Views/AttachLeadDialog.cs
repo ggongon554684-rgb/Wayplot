@@ -188,7 +188,7 @@ public partial class AttachLeadDialog : DialogBase
         lblStatus.ForeColor = isError ? Theme.ErrorText : Theme.TextMuted;
     }
 
-    private static string Dash(string? text) => string.IsNullOrWhiteSpace(text) ? "Ã¢â‚¬â€" : text;
+    private static string Dash(string? text) => string.IsNullOrWhiteSpace(text) ? "—" : text;
 
     private void txtSearch_TextChanged(object? sender, EventArgs e)
     {

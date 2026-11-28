@@ -45,8 +45,8 @@ public sealed class StatTile : Control
         const TextFormatFlags flags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter |
                                       TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding;
 
-        TextRenderer.DrawText(g, _caption, Theme.Small, new Rectangle(16, 12, Width - 32, 18), Theme.Muted, flags);
-        TextRenderer.DrawText(g, _value, Theme.Stat, new Rectangle(16, 30, Width - 32, 38), Theme.Navy, flags);
-        TextRenderer.DrawText(g, _note, Theme.Small, new Rectangle(16, Height - 30, Width - 32, 18), Theme.Muted, flags);
+        TextRenderer.DrawText(g, _caption, Theme.Small, new Rectangle(16, 10, Width - 32, 16), Theme.Muted, flags);
+        TextRenderer.DrawText(g, _value, Theme.Stat, new Rectangle(16, 26, Width - 32, 44), Theme.Navy, flags);
+        TextRenderer.DrawText(g, _note, Theme.Small, new Rectangle(16, Height - 26, Width - 32, 16), Theme.Muted, flags);
     }
 }

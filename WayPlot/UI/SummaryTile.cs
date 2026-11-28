@@ -12,7 +12,8 @@ public sealed class SummaryTile : Card
     {
         AutoSize = true,
         Font = Theme.Small,
-        ForeColor = Theme.TextMuted
+        ForeColor = Theme.TextMuted,
+        Margin = Padding.Empty
     };
     private readonly Label _value = new()
     {
@@ -25,6 +26,8 @@ public sealed class SummaryTile : Card
         AutoSize = true,
         Font = Theme.Small,
         ForeColor = Theme.TextMuted,
+        Anchor = AnchorStyles.Right,
+        Margin = Padding.Empty,
         Visible = false
     };
     private readonly FlowLayoutPanel _pillHost = new()
@@ -41,23 +44,29 @@ public sealed class SummaryTile : Card
         AutoSize = true;
         AutoSizeMode = AutoSizeMode.GrowAndShrink;
         MinimumSize = new Size(LogicalToDeviceUnits(180), LogicalToDeviceUnits(96));
-        Padding = new Padding(LogicalToDeviceUnits(Theme.SpaceMd));
+        Padding = new Padding(LogicalToDeviceUnits(Theme.SpaceLg));
 
+        // Caption left and secondary note right on the same line, then the value, then the pill.
+        // Three rows keep the tile inside its fixed 96 px height; a stacked note would push the
+        // 24 pt value past the bottom padding.
         var host = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
             AutoSize = true,
-            ColumnCount = 1,
-            RowCount = 4,
+            ColumnCount = 2,
+            RowCount = 3,
             BackColor = Theme.Surface
         };
         host.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        for (var i = 0; i < 4; i++) host.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        host.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        for (var i = 0; i < 3; i++) host.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         host.Controls.Add(_label, 0, 0);
+        host.Controls.Add(_secondary, 1, 0);
         host.Controls.Add(_value, 0, 1);
-        host.Controls.Add(_secondary, 0, 2);
+        host.SetColumnSpan(_value, 2);
         _pillHost.Controls.Add(_pill);
-        host.Controls.Add(_pillHost, 0, 3);
+        host.Controls.Add(_pillHost, 0, 2);
+        host.SetColumnSpan(_pillHost, 2);
         Content.Controls.Add(host);
     }
 
@@ -84,6 +93,17 @@ public sealed class SummaryTile : Card
             _secondary.Text = value ?? string.Empty;
             _secondary.Visible = !string.IsNullOrWhiteSpace(_secondary.Text);
         }
+    }
+
+    /// <summary>
+    /// Font of the large value. Defaults to Theme.Stat; narrow tiles pass a smaller token so a
+    /// long amount ("₱2,500,000.00") cannot wrap past the tile's bottom padding.
+    /// </summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Visible)]
+    public Font ValueFont
+    {
+        get => _value.Font;
+        set => _value.Font = value ?? Theme.Stat;
     }
 
     /// <summary>Adds a pill whose colour comes from StatusStyleRegistry.</summary>
