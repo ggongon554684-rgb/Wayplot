@@ -63,7 +63,7 @@ partial class CampaignsView
         _content.BackColor = Theme.Canvas;
         _content.Margin = Padding.Empty;
         _content.Name = "_content";
-        _content.RowStyles.Add(new RowStyle(SizeType.Absolute, 76F));
+        _content.RowStyles.Add(new RowStyle(SizeType.Absolute, 112F));
         _content.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
         _content.RowStyles.Add(new RowStyle(SizeType.Absolute, 28F));
 
@@ -116,7 +116,8 @@ partial class CampaignsView
         _toolbar.Controls.Add(_noteLabel);
         _toolbar.Controls.Add(_noteBox);
 
-        _toolbarCard.Controls.Add(_toolbar);
+        // Card hosts its children in Content; adding to the card itself puts them behind that panel.
+        _toolbarCard.Content.Controls.Add(_toolbar);
 
         // _listCard
         _listCard.Dock = DockStyle.Fill;
@@ -149,7 +150,7 @@ partial class CampaignsView
         colNote.Text = "Review note";
         colNote.Width = 240;
 
-        _listCard.Controls.Add(_list);
+        _listCard.Content.Controls.Add(_list);
 
         // _statusLabel
         _statusLabel.AutoSize = true;
