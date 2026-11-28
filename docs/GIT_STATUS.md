@@ -158,3 +158,16 @@ See `docs/GIT_SECRET_CLEANUP.md` — that is a humans-only runbook and has not b
 `WayPlot.api/WayPlot.api.csproj.user` was removed from the index with `git rm --cached` (the file
 stays on disk). `AGENTS.md` states that enums are stored as text, never numbers, and carries the
 standing rules for agents.
+
+## How the tree was consolidated
+
+Done on `integration/consolidate`, after the Part 1 hygiene commit (`bed3a59`) and the docs commit
+(`2987e35`). Both merges were `--no-ff` with no conflicts.
+
+| Order | Merge commit | Branch merged | Build | Tests |
+| --- | --- | --- | --- | --- |
+| 1 | `e3b89d5` | `copilot/ui-overhaul` | 0 warnings, 0 errors | 546 passed, 0 failed |
+| 2 | (see `git log`) | `copilot/p1-tier-b-rules` | 0 warnings, 0 errors | 593 passed, 0 failed |
+
+No migration or model snapshot conflict occurred: neither branch adds or edits a migration, and the
+tenant chain stayed linear with one snapshot. `master` was not modified and nothing was pushed.
