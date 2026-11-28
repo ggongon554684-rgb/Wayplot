@@ -340,7 +340,8 @@ public sealed record LeadInteractionRow(
     InteractionType Type,
     InteractionChannel Channel,
     DateTime OccurredAtUtc,
-    string Note);
+    string Note,
+    InteractionDirection Direction = InteractionDirection.Unknown);
 
 public sealed record LogInteractionRequest(
     Guid LeadId,
@@ -348,7 +349,8 @@ public sealed record LogInteractionRequest(
     InteractionChannel Channel,
     DateTime OccurredAtUtc,
     string Note,
-    int? Rating);
+    int? Rating,
+    InteractionDirection Direction = InteractionDirection.Unknown);
 
 public sealed record InteractionListItem(
     Guid Id,
@@ -360,7 +362,8 @@ public sealed record InteractionListItem(
     InteractionChannel Channel,
     string Note,
     int? Rating,
-    ComplaintStatus? ComplaintStatus);
+    ComplaintStatus? ComplaintStatus,
+    InteractionDirection Direction = InteractionDirection.Unknown);
 
 public static class InteractionLogKinds
 {

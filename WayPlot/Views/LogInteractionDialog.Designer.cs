@@ -11,6 +11,7 @@ namespace WayPlot.Views
         private Label lblLeadStatus;
         private ComboBox cboType;
         private ComboBox cboChannel;
+        private ComboBox cboDirection;
         private DateTimePicker dtpOccurredAt;
         private TextBox txtNote;
         private TableLayoutPanel ratingLayout;

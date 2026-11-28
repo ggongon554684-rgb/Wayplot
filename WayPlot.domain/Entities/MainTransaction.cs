@@ -24,6 +24,8 @@ public class Interaction : BaseEntity
     public Lead Lead { get; set; } = null!;
     public InteractionType Type { get; set; }
     public InteractionChannel Channel { get; set; }
+    /// <summary>Who made contact. Scoring counts only <c>CustomerToUs</c>, and legacy <c>Unknown</c> rows.</summary>
+    public InteractionDirection Direction { get; set; } = InteractionDirection.Unknown;
     public DateTime OccurredAtUtc { get; set; }
     public string Note { get; set; } = string.Empty;
     /// <summary>1 to 5, Feedback only.</summary>

@@ -270,3 +270,15 @@ Agent dashboard
 Shell at the minimum window
 - Resize to 1100x700 and open Commissions: the shell scrolls the screen instead of leaving the grid off-window.
 - Open Business intelligence at the same size: it still scrolls its own page and shows one scrollbar, not two.
+
+## Interaction direction checklist (`copilot/direction`)
+
+- [ ] Log an outbound call: the score does not change. Log an inbound call: +15.
+- [ ] Open a lead that had logged calls before this change: its score and band are unchanged, and the
+      breakdown marks them as logged before direction existed.
+- [ ] Try to save a call without choosing a direction: refused. The Direction choice is hidden for
+      Note, Walk-in and Viewing.
+- [ ] Use each quick-log button on one lead: the timeline shows the right direction and the score moves
+      only for customer replies and viewings.
+- [ ] As another Agent, a Branch Manager and a Super Admin: no quick-log buttons on this lead, and
+      direct service calls are refused.

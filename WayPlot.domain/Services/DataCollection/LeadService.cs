@@ -214,7 +214,8 @@ public sealed class LeadService(
                 h.Note,
                 h.FromStage is { } fromStage ? pipelineStages.GetDisplayName(fromStage) : null,
                 pipelineStages.GetDisplayName(h.ToStage))).ToList(),
-            interactions.Select(i => new LeadInteractionRow(i.Type, i.Channel, i.OccurredAtUtc, i.Note)).ToList(),
+            interactions.Select(i => new LeadInteractionRow(
+                i.Type, i.Channel, i.OccurredAtUtc, i.Note, i.Direction)).ToList(),
             score));
     }
 
@@ -575,8 +576,10 @@ public sealed class LeadService(
         foreach (var row in interactions)
         {
             var name = row.LoggedByStaffId is { } id && names.TryGetValue(id, out var staffName) ? staffName : null;
+            var directionText = InteractionDirectionText.Describe(row.Direction);
             items.Add(new TimelineItemDto(row.OccurredAtUtc.ToLocalTime(), DealTimelineKind.Interaction,
-                row.Type.ToString(), row.Note, name));
+                directionText is null ? row.Type.ToString() : $"{row.Type} — {directionText}",
+                row.Note, name));
         }
         var deals = await uow.Deals.ListByLeadAsync(leadId);
         foreach (var deal in deals)

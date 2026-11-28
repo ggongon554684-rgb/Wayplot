@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using WayPlot.domain.Common;
 using WayPlot.domain.Contracts;
+using WayPlot.domain.Services.DataCollection;
 using WayPlot.UI;
 
 namespace WayPlot.Views;
@@ -9,8 +10,10 @@ public partial class LogInteractionDialog : DialogBase
 {
     private readonly InteractionChannel[] _channels = Enum.GetValues<InteractionChannel>();
     private readonly FieldRow _errorRow;
+    private readonly FieldRow _directionRow;
     private readonly List<Guid> _leadIds = [];
     private int _searchTicket;
+    private bool _updatingFields;
 
     public LogInteractionDialog()
     {
@@ -25,6 +28,7 @@ public partial class LogInteractionDialog : DialogBase
         lblLeadStatus = new Label { AutoSize = true, ForeColor = Theme.TextMuted };
         cboType = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
         cboChannel = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
+        cboDirection = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
         dtpOccurredAt = new DateTimePicker
         {
             Dock = DockStyle.Fill,
@@ -51,6 +55,7 @@ public partial class LogInteractionDialog : DialogBase
         ratingLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
         ratingLayout.Controls.Add(cboRating, 0, 0);
         _errorRow = new FieldRow(new Label { AutoSize = true }) { LabelText = "Message" };
+        _directionRow = new FieldRow(cboDirection) { LabelText = "Direction", Required = true };
 
         components = new System.ComponentModel.Container();
         searchTimer = new System.Windows.Forms.Timer(components) { Interval = 300 };
@@ -59,6 +64,10 @@ public partial class LogInteractionDialog : DialogBase
             cboType.Items.Add(kind);
         foreach (var channel in _channels)
             cboChannel.Items.Add(EnumText.Pretty(channel));
+        // No default: the person logging a call, text or email has to say who made contact.
+        cboDirection.Items.Add(InteractionDirectionText.CustomerToUs);
+        cboDirection.Items.Add(InteractionDirectionText.UsToCustomer);
+        cboDirection.SelectedIndex = -1;
         cboRating.Items.Add("No rating");
         for (var rating = 1; rating <= 5; rating++)
             cboRating.Items.Add(rating.ToString());
@@ -74,6 +83,7 @@ public partial class LogInteractionDialog : DialogBase
             new FieldRow(lblLeadStatus) { LabelText = "Search result" },
             new FieldRow(cboType) { LabelText = "Type", Required = true },
             new FieldRow(cboChannel) { LabelText = "Channel", Required = true },
+            _directionRow,
             new FieldRow(dtpOccurredAt) { LabelText = "When", Required = true },
             new FieldRow(txtNote) { LabelText = "Note" },
             new FieldRow(ratingLayout) { LabelText = "Rating" },
@@ -88,6 +98,7 @@ public partial class LogInteractionDialog : DialogBase
         CancelButton = btnCancel;
 
         cboType.SelectedIndexChanged += (_, _) => UpdateInteractionFields();
+        cboChannel.SelectedIndexChanged += (_, _) => UpdateInteractionFields();
         txtLeadSearch.TextChanged += (_, _) => { searchTimer.Stop(); searchTimer.Start(); };
         searchTimer.Tick += (_, _) => AsyncUiEvent.Run(this, async () =>
         {
@@ -181,7 +192,21 @@ public partial class LogInteractionDialog : DialogBase
 
     private void UpdateInteractionFields()
     {
+        if (_updatingFields) return;
         if (cboType.SelectedItem is not string kind) return;
+        _updatingFields = true;
+        try
+        {
+            UpdateInteractionFieldsCore(kind);
+        }
+        finally
+        {
+            _updatingFields = false;
+        }
+    }
+
+    private void UpdateInteractionFieldsCore(string kind)
+    {
 
         var requiredChannel = kind switch
         {
@@ -208,6 +233,29 @@ public partial class LogInteractionDialog : DialogBase
         cboRating.Enabled = isFeedback;
         if (!isFeedback)
             cboRating.SelectedIndex = 0;
+
+        // Only a call, text or email has a direction. The other channels always store NotApplicable,
+        // so the choice is hidden there instead of being shown and ignored.
+        var needsDirection = cboChannel.SelectedIndex >= 0 && IsMessageChannel(_channels[cboChannel.SelectedIndex]);
+        cboDirection.Enabled = needsDirection;
+        _directionRow.Visible = needsDirection;
+        if (!needsDirection)
+            cboDirection.SelectedIndex = -1;
+    }
+
+    private static bool IsMessageChannel(InteractionChannel channel) =>
+        channel is InteractionChannel.Call or InteractionChannel.Sms or InteractionChannel.Email;
+
+    /// <summary>The chosen direction, or <c>Unknown</c> when the channel has no direction.</summary>
+    private InteractionDirection SelectedDirection(InteractionChannel channel)
+    {
+        if (!IsMessageChannel(channel)) return InteractionDirection.NotApplicable;
+        return cboDirection.SelectedIndex switch
+        {
+            0 => InteractionDirection.CustomerToUs,
+            1 => InteractionDirection.UsToCustomer,
+            _ => InteractionDirection.Unknown
+        };
     }
 
     private async Task SaveAsync()
@@ -233,13 +281,22 @@ public partial class LogInteractionDialog : DialogBase
                       int.TryParse(cboRating.SelectedItem?.ToString(), out var parsedRating)
             ? parsedRating
             : null;
+        var channel = _channels[cboChannel.SelectedIndex];
+        var direction = SelectedDirection(channel);
+        if (IsMessageChannel(channel) && direction == InteractionDirection.Unknown)
+        {
+            ShowError("Choose who made contact: Customer to us, or Us to customer.");
+            return;
+        }
+
         var request = new LogInteractionRequest(
             _leadIds[cboLead.SelectedIndex],
             kind,
-            _channels[cboChannel.SelectedIndex],
+            channel,
             dtpOccurredAt.Value.ToUniversalTime(),
             txtNote.Text,
-            rating);
+            rating,
+            direction);
 
         _errorRow.ClearError();
         btnSave.Enabled = false;
