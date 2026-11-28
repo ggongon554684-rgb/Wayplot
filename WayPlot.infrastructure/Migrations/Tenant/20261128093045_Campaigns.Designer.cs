@@ -12,7 +12,7 @@ using WayPlot.infrastructure.Data;
 namespace WayPlot.infrastructure.Migrations.Tenant
 {
     [DbContext(typeof(TenantDbContext))]
-    [Migration("20261128090932_Campaigns")]
+    [Migration("20261128093045_Campaigns")]
     partial class Campaigns
     {
         /// <inheritdoc />
@@ -734,6 +734,11 @@ namespace WayPlot.infrastructure.Migrations.Tenant
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Direction")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
 
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
