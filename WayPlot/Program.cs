@@ -6,6 +6,7 @@ using WayPlot.domain.Interfaces;
 using WayPlot.infrastructure;
 using WayPlot.Presenters;
 using WayPlot.Views;
+using WayPlot.domain.Services.Actions;
 using WayPlot.domain.Services.DataCollection;
 using WayPlot.domain.Services.MainTransaction;
 using WayPlot.domain.Services.Admin;
@@ -61,7 +62,7 @@ internal static class Program
                 modules,
                 sp.GetRequiredService<ITenantFeatures>());
             var views = modules.ToDictionary(module => module.Key, module => module.Factory);
-            return new MainShell(presenter, views);
+            return new MainShell(presenter, views, sp.GetRequiredService<ActionInboxService>());
         });
 
         builder.Services.AddTransient<LoginForm>();

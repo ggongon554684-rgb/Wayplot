@@ -131,7 +131,9 @@ public sealed record LeadCardDto(
     DealStatus? DealStatus,
     DateTime? AppointmentAtUtc = null,
     bool CanText = false,
-    bool CanEmail = false);
+    bool CanEmail = false,
+    // Tier B only: null when the workspace has no business intelligence, so the card shows no pill.
+    LeadTemperature? Temperature = null);
 
 public sealed record LeadMoveOption(
     LeadStage ToStage,

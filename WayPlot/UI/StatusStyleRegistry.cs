@@ -59,6 +59,11 @@ public static class StatusStyleRegistry
         Register("CommissionStatus", "PaidNeedsReview", Amber);
 
         Register("ContactTag", "Client", Navy);
+
+        // Tier B lead temperature: the band word is always shown, so the tint is never the only meaning.
+        Register("LeadTemperature", "Cold", Neutral);
+        Register("LeadTemperature", "Warm", Amber);
+        Register("LeadTemperature", "Hot", Green);
     }
 
     /// <summary>Adds or replaces one mapping with an explicit tint/text pair.</summary>

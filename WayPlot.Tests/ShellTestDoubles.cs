@@ -7,9 +7,10 @@ using WayPlot.UI;
 namespace WayPlot.Tests;
 
 /// <summary>Test-only session. It is never registered in Program.cs or any real DI container.</summary>
-internal sealed class FakeCurrentUser(string role, Tier? tier, bool readOnly = false) : ICurrentUser
+internal sealed class FakeCurrentUser(
+    string role, Tier? tier, bool readOnly = false, Guid? userId = null) : ICurrentUser
 {
-    public Guid? UserId { get; } = Guid.NewGuid();
+    public Guid? UserId { get; } = userId ?? Guid.NewGuid();
     public string UserName { get; } = "test.user";
     public Guid? TenantId { get; } = Guid.NewGuid();
     public Guid? BranchId { get; }

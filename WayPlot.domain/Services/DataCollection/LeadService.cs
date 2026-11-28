@@ -4,6 +4,7 @@ using WayPlot.domain.Entities;
 using WayPlot.domain.Events;
 using WayPlot.domain.Interfaces;
 using WayPlot.domain.Repositories;
+using WayPlot.domain.Services.Intelligence;
 using WayPlot.domain.Services.MainTransaction;
 using LeadResult = WayPlot.domain.Common.ServiceResult<WayPlot.domain.Contracts.LeadDto>;
 
@@ -372,6 +373,14 @@ public sealed class LeadService(
                 && !activeStages.Contains(lead.Stage))
             .Select(lead => lead.Stage)
             .ToHashSet();
+
+        // Lead scoring is a Tier B read. Rules come from the tenant Setting, and nothing is queried
+        // for scoring at all when the workspace has no business intelligence.
+        var scoringRules = features.BusinessIntelligence
+            ? LeadScoringRulesJson.Read(
+                (await uow.Settings.GetForDisplayAsync(LeadScoringRulesJson.SettingKey))?.Value)
+            : null;
+        var contactParcelCounts = new Dictionary<Guid, int>();
         foreach (var stageInfo in PipelineStageDefinition.GetStagesForBoard(configuration, inactiveStagesWithLeads))
         {
             if (!Enum.TryParse<LeadStage>(stageInfo.Key, out var stage))
@@ -387,6 +396,11 @@ public sealed class LeadService(
                 var days = Math.Max(0, (timeProvider.GetLocalNow().UtcDateTime - (lastChange?.ChangedAtUtc ?? lead.LastActivityAtUtc)).Days);
                 var deals = await uow.Deals.ListByLeadAsync(lead.Id);
                 var latestDeal = deals.FirstOrDefault();
+
+                var temperature = scoringRules is null
+                    ? (LeadTemperature?)null
+                    : await ScoreAsync(uow, lead, history, scoringRules, contactParcelCounts, scope.Value);
+
                 cards.Add(new LeadCardDto(
                     lead.Id, lead.ContactId, lead.Contact.FullName, lead.ParcelId, lead.Parcel.Label,
                     lead.AssignedStaffId is { } id && staffNames.TryGetValue(id, out var name) ? name : null,
@@ -395,7 +409,8 @@ public sealed class LeadService(
                     latestDeal?.Status,
                     lead.AppointmentAtUtc,
                     lead.Contact.ConsentSms && !string.IsNullOrWhiteSpace(lead.Contact.Phone),
-                    lead.Contact.ConsentEmail && !string.IsNullOrWhiteSpace(lead.Contact.Email)));
+                    lead.Contact.ConsentEmail && !string.IsNullOrWhiteSpace(lead.Contact.Email),
+                    temperature));
             }
             columns.Add(new PipelineColumnDto(stageInfo.Key, stageInfo.Name,
                 leads.Count(lead => lead.Stage == stage), cards));
@@ -403,6 +418,31 @@ public sealed class LeadService(
         TimingLog.Info?.Invoke($"LeadService.GetPipelineBoardAsync: columns={columns.Count}, " +
             $"cards={columns.Sum(column => column.Cards.Count)}");
         return ServiceResult<PipelineBoardDto>.Success(new PipelineBoardDto(columns));
+    }
+
+    /// <summary>
+    /// The Tier B temperature for one card. Parcels are counted once per contact and cached for the
+    /// rest of the board, because a contact usually has several leads across the stages.
+    /// </summary>
+    private async Task<LeadTemperature> ScoreAsync(
+        ITenantUnitOfWork uow,
+        Lead lead,
+        IReadOnlyList<StageHistory> history,
+        LeadScoringRules rules,
+        Dictionary<Guid, int> parcelCounts,
+        TenantDataScope scope)
+    {
+        if (!parcelCounts.TryGetValue(lead.ContactId, out var parcelCount))
+        {
+            var contactLeads = await uow.Leads.ListByContactAsync(lead.ContactId, scope);
+            parcelCount = contactLeads.Select(item => item.ParcelId).Distinct().Count();
+            parcelCounts[lead.ContactId] = parcelCount;
+        }
+
+        var interactions = await uow.Interactions.ListByLeadAsync(lead.Id, scope);
+        var facts = LeadScoreCalculator.Facts(
+            interactions, history, lead.Stage, parcelCount, lead.LastActivityAtUtc);
+        return LeadScoreCalculator.Calculate(facts, rules, clock.UtcNow).Temperature;
     }
 
     public async Task<ServiceResult<IReadOnlyList<LeadMoveOptionDto>>> GetAllowedMovesAsync(Guid leadId)

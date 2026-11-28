@@ -4,8 +4,10 @@ using WayPlot.domain.Contracts;
 using WayPlot.domain.Events;
 using WayPlot.domain.Interfaces;
 using WayPlot.domain.Repositories;
+using WayPlot.domain.Services.Actions;
 using WayPlot.domain.Services.Admin;
 using WayPlot.domain.Services.DataCollection;
+using WayPlot.domain.Services.Intelligence;
 using WayPlot.domain.Services.MainTransaction;
 using WayPlot.infrastructure.Common;
 using WayPlot.infrastructure.Data.Seed;
@@ -37,9 +39,10 @@ public static class TenantClientExtensions
         services.AddSingleton<IDomainEventDispatcher, DomainEventDispatcher>();
         services.AddSingleton<SessionStarter>();
 
-        // The plan's feature switches. Transient, so every resolve after login reads the signed-in tenant's tier.
+        // The plan's feature switches. Bound to the live session, so the tier is read on every access
+        // instead of being captured when a singleton service is constructed (before or after login).
         services.AddTransient<ITenantFeatures>(sp =>
-            new TenantFeatures(sp.GetRequiredService<SessionContext>().Tier ?? Tier.A));
+            new TenantFeatures(sp.GetRequiredService<ICurrentUser>()));
 
         // The services keep no state: each operation opens its own unit of work.
         services.AddSingleton<ContactService>();
@@ -55,6 +58,9 @@ public static class TenantClientExtensions
         services.AddSingleton<DealService>();
         services.AddSingleton<StaffService>();
         services.AddSingleton<CompanyProfileService>();
+        services.AddSingleton<IBusinessIntelligenceQueries, BusinessIntelligenceQueries>();
+        services.AddSingleton<BusinessIntelligenceService>();
+        services.AddSingleton<ActionInboxService>();
         services.AddSingleton<TenantSeeder>();
         return services;
     }

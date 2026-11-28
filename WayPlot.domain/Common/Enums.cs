@@ -22,3 +22,6 @@ public enum CommissionCalculationType { Fixed, Percent }
 public enum CommissionPayableTiming { OnConfirmation, AfterDownPayment }
 public enum PayoutKind { Commission, ReferralBonus, LandownerPayout }
 public enum DocumentType { Contract, DeedOfSale, Title, TaxDeclaration, BuyerId, Receipt }
+
+/// <summary>Tier B lead-scoring band. Computed on read and never stored, so it needs no column.</summary>
+public enum LeadTemperature { Cold, Warm, Hot }

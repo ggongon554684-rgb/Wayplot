@@ -14,7 +14,8 @@ public sealed class ShellVisibilityCharacterizationTests
 {
     private static readonly string[] ModuleOrder =
     [
-        "parcel-map", "contacts", "pipeline-summary", "deals", "commissions", "team", "review"
+        "parcel-map", "contacts", "pipeline-summary", "deals", "commissions", "intelligence", "actions",
+        "team", "review"
     ];
 
     public static TheoryData<string, Tier?> RoleAndTierCases()
@@ -32,8 +33,8 @@ public sealed class ShellVisibilityCharacterizationTests
             { "DataCollection", ["parcel-map", "contacts", "team"] },
             { "MainTransaction", ["pipeline-summary"] },
             { "DealsPayments", ["deals", "commissions", "review"] },
-            { "BusinessIntelligence", [] },
-            { "Actions", [] },
+            { "BusinessIntelligence", ["intelligence"] },
+            { "Actions", ["actions"] },
             { "Branching", [] }
         };
 
@@ -44,7 +45,6 @@ public sealed class ShellVisibilityCharacterizationTests
         var items = ShellTestData.Presenter(role, tier, new FakeTenantFeatures()).BuildShellItems();
 
         Assert.Equal(ModuleOrder, items.Select(item => item.Key));
-        Assert.DoesNotContain(items, item => item.Key == "intelligence");
 
         var expected = ExpectedStates(role, tier);
         foreach (var item in items)
@@ -71,7 +71,7 @@ public sealed class ShellVisibilityCharacterizationTests
             default: throw new ArgumentOutOfRangeException(nameof(feature), feature, "Unknown feature");
         }
 
-        var items = ShellTestData.Presenter(Roles.TenantAdmin, Tier.A, features).BuildShellItems();
+        var items = ShellTestData.Presenter(Roles.TenantAdmin, Tier.B, features).BuildShellItems();
 
         foreach (var item in items)
         {
@@ -89,9 +89,25 @@ public sealed class ShellVisibilityCharacterizationTests
     }
 
     [Fact]
-    public void Only_tier_a_modules_are_registered()
+    public void Only_tier_a_modules_and_the_two_tier_b_modules_are_registered()
     {
-        Assert.All(ShellTestData.Modules(), module => Assert.Equal(Tier.A, module.RequiredTier));
+        Assert.All(ShellTestData.Modules(), module =>
+            Assert.Equal(module.Key is "intelligence" or "actions" ? Tier.B : Tier.A, module.RequiredTier));
+    }
+
+    [Fact]
+    public void Tier_a_hides_business_intelligence_and_tier_b_shows_it()
+    {
+        var tierA = ShellTestData.Presenter(Roles.TenantAdmin, Tier.A, new FakeTenantFeatures()).BuildShellItems();
+        var tierB = ShellTestData.Presenter(Roles.TenantAdmin, Tier.B, new FakeTenantFeatures()).BuildShellItems();
+
+        var hidden = Assert.Single(tierA, item => item.Key == "intelligence");
+        Assert.Equal(ModuleVisibility.Hidden, hidden.State);
+        Assert.Equal(ModuleAccess.TierTooLowReason, hidden.Reason);
+
+        var shown = Assert.Single(tierB, item => item.Key == "intelligence");
+        Assert.Equal(ModuleVisibility.Visible, shown.State);
+        Assert.Null(shown.Reason);
     }
 
     [Theory]
@@ -125,9 +141,15 @@ public sealed class ShellVisibilityCharacterizationTests
         if (tier is null || role == Roles.SuperAdmin)
             return ModuleOrder.ToDictionary(key => key, _ => ModuleVisibility.Hidden);
 
+        // The two Tier B screens (intelligence and actions) are the only ones whose visibility
+        // also depends on the tier.
+        var tierB = tier is Tier.B or Tier.C;
+        var tiered = tierB ? ModuleVisibility.Visible : ModuleVisibility.Hidden;
+
         return role switch
         {
-            Roles.TenantAdmin => ModuleOrder.ToDictionary(key => key, _ => ModuleVisibility.Visible),
+            Roles.TenantAdmin => ModuleOrder.ToDictionary(key => key, key =>
+                key is "intelligence" or "actions" ? tiered : ModuleVisibility.Visible),
             Roles.BranchManager => new Dictionary<string, ModuleVisibility>
             {
                 ["parcel-map"] = ModuleVisibility.Visible,
@@ -135,6 +157,8 @@ public sealed class ShellVisibilityCharacterizationTests
                 ["pipeline-summary"] = ModuleVisibility.Visible,
                 ["deals"] = ModuleVisibility.Visible,
                 ["commissions"] = ModuleVisibility.Visible,
+                ["intelligence"] = tiered,
+                ["actions"] = tiered,
                 ["team"] = ModuleVisibility.Hidden,
                 ["review"] = ModuleVisibility.Hidden
             },
@@ -145,6 +169,8 @@ public sealed class ShellVisibilityCharacterizationTests
                 ["pipeline-summary"] = ModuleVisibility.Visible,
                 ["deals"] = ModuleVisibility.Hidden,
                 ["commissions"] = ModuleVisibility.Visible,
+                ["intelligence"] = ModuleVisibility.Hidden,
+                ["actions"] = tiered,
                 ["team"] = ModuleVisibility.Hidden,
                 ["review"] = ModuleVisibility.Hidden
             },

@@ -7,6 +7,7 @@ using WayPlot.domain.Contracts;
 using WayPlot.domain.Interfaces;
 using WayPlot.domain.Services.Admin;
 using WayPlot.domain.Services.DataCollection;
+using WayPlot.domain.Services.Intelligence;
 using WayPlot.domain.Services.MainTransaction;
 using WayPlot.UI;
 using WayPlot.Views;
@@ -50,7 +51,7 @@ public sealed class StructuralSmokeTests
     {
         var keys = Screens.Value.Select(item => item.Key).ToHashSet(StringComparer.Ordinal);
         foreach (var expected in new[] { "parcel-map", "contacts", "pipeline-summary", "deals",
-                     "commissions", "team", "review" })
+                     "commissions", "intelligence", "team", "review" })
             Assert.Contains(expected, keys);
 
         var names = Dialogs.Value.Select(type => type.Name).ToHashSet(StringComparer.Ordinal);
@@ -223,7 +224,8 @@ public sealed class StructuralSmokeTests
             typeof(InteractionService), typeof(ParcelPhotoService), typeof(DocumentService),
             typeof(ContactImportService), typeof(StaffService), typeof(DealService),
             typeof(PipelineConfigService), typeof(LandownerPayoutService), typeof(CommissionService),
-            typeof(CompanyProfileService)
+            typeof(CompanyProfileService), typeof(BusinessIntelligenceService),
+            typeof(WayPlot.domain.Services.Actions.ActionInboxService)
         })
             services[type] = RuntimeHelpers.GetUninitializedObject(type);
         return new DictionaryServices(services);

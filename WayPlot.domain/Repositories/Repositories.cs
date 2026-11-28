@@ -130,6 +130,11 @@ public interface ILeadRepository
     Task<Lead?> GetForDisplayAsync(Guid id, TenantDataScope? scope = null);
     /// <summary>Leads matching the optional stage and contact/parcel search, newest activity first.</summary>
     Task<IReadOnlyList<Lead>> ListAsync(LeadStage? stage, string? search, Guid? assignedStaffId = null, TenantDataScope? scope = null);
+    /// <summary>
+    /// Every open lead in scope for the reminder inbox, with Contact and Parcel loaded, quietest first.
+    /// Never page-capped: the quietest leads are the ones the inbox exists to show.
+    /// </summary>
+    Task<IReadOnlyList<Lead>> ListForRemindersAsync(TenantDataScope scope);
     Task<int> CountOpenByStageAsync(LeadStage stage);
     /// <summary>Leads on the parcel with Contact and Parcel loaded, newest activity first.</summary>
     Task<IReadOnlyList<Lead>> ListByParcelAsync(Guid parcelId, TenantDataScope? scope = null);
@@ -168,6 +173,11 @@ public interface IDealRepository
     Task<Deal?> GetForDocumentMutationAsync(Guid id);
     /// <summary>Deals for the deal-management screen, without tracking.</summary>
     Task<IReadOnlyList<Deal>> ListAsync(Guid? agentStaffId, Guid? branchId);
+    /// <summary>
+    /// Every confirmed Current/Overdue deal in scope for the reminder inbox, with its lead, contact,
+    /// parcel and payments loaded. Never page-capped: the oldest unpaid deals must not fall off the end.
+    /// </summary>
+    Task<IReadOnlyList<Deal>> ListForRemindersAsync(TenantDataScope scope);
     /// <summary>Confirmed FullyPaid deals without any commission rows, for idempotent backfill.</summary>
     Task<IReadOnlyList<Deal>> ListFullyPaidMissingCommissionAsync();
     /// <summary>True when a deal already holds the parcel.</summary>

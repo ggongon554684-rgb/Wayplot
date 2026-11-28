@@ -380,6 +380,7 @@ public sealed class Fix2L1Tests
         public Task<DealDocumentAccess?> GetDocumentAccessAsync(Guid id) => throw new NotSupportedException();
         public Task<Deal?> GetForDocumentMutationAsync(Guid id) => throw new NotSupportedException();
         public Task<IReadOnlyList<Deal>> ListAsync(Guid? agentStaffId, Guid? branchId) => throw new NotSupportedException();
+        public Task<IReadOnlyList<Deal>> ListForRemindersAsync(TenantDataScope scope) => throw new NotSupportedException();
         public Task<IReadOnlyList<Deal>> ListFullyPaidMissingCommissionAsync() => throw new NotSupportedException();
         public Task<bool> ActiveForParcelExistsAsync(Guid parcelId) => throw new NotSupportedException();
         public Task<Deal?> GetActiveForParcelAsync(Guid parcelId) => throw new NotSupportedException();

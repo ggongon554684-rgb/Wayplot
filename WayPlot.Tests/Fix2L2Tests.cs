@@ -406,6 +406,8 @@ public sealed class Fix2L2Tests
             Task.FromResult(store.Deals.FirstOrDefault(item => item.Id == id));
         public Task<IReadOnlyList<Deal>> ListAsync(Guid? agentStaffId, Guid? branchId) =>
             Task.FromResult<IReadOnlyList<Deal>>(store.Deals);
+        public Task<IReadOnlyList<Deal>> ListForRemindersAsync(TenantDataScope scope) =>
+            Task.FromResult<IReadOnlyList<Deal>>(store.Deals);
         public Task<IReadOnlyList<Deal>> ListFullyPaidMissingCommissionAsync() =>
             Task.FromResult<IReadOnlyList<Deal>>(Array.Empty<Deal>());
         public Task<DealDocumentAccess?> GetDocumentAccessAsync(Guid id) => throw new NotSupportedException();

@@ -1,4 +1,5 @@
-﻿using WayPlot.Presenters;
+﻿using WayPlot.domain.Services.Actions;
+using WayPlot.Presenters;
 using WayPlot.UI;
 
 namespace WayPlot.Views;
@@ -8,6 +9,17 @@ public partial class MainShell : Form
 {
     private readonly MainShellPresenter _presenter;
     private readonly IReadOnlyDictionary<string, Func<Control>> _views;
+    private static readonly TimeSpan ReminderRefreshInterval = TimeSpan.FromSeconds(30);
+
+    private readonly ActionInboxService? _reminders;
+    private readonly ToolTip _reminderTip = new();
+    private ReminderBell? _reminderBell;
+    private ReminderPopup? _reminderPopup;
+    private ActionInbox? _reminderInbox;
+    private ActionsView? _actionsView;
+    private string? _pendingReminderSignature;
+    private DateTime _reminderCountAtUtc = DateTime.MinValue;
+    private DateTime _bellPopupClosedAtUtc = DateTime.MinValue;
 
     private readonly TableLayoutPanel _root = new()
     {
@@ -75,11 +87,17 @@ public partial class MainShell : Form
 
     private Guid? _pendingParcelId;
     private Guid? _pendingContactId;
+    private Guid? _pendingDealId;
+    private IReadOnlySet<string> _visibleKeys = new HashSet<string>();
 
-    public MainShell(MainShellPresenter presenter, IReadOnlyDictionary<string, Func<Control>>? views = null)
+    public MainShell(
+        MainShellPresenter presenter,
+        IReadOnlyDictionary<string, Func<Control>>? views = null,
+        ActionInboxService? reminders = null)
     {
         _presenter = presenter;
         _views = views ?? new Dictionary<string, Func<Control>>();
+        _reminders = reminders;
 
         InitializeComponent();
         BuildLayout();
@@ -95,6 +113,10 @@ public partial class MainShell : Form
         _sidebar.SelectedKeyChanged += (_, _) => ShowView(_sidebar.SelectedKey);
 
         var items = _presenter.BuildShellItems();
+        _visibleKeys = items
+            .Where(item => item.State == ModuleVisibility.Visible)
+            .Select(item => item.Key)
+            .ToHashSet(StringComparer.Ordinal);
         _sidebar.SetItems(items, items.FirstOrDefault(item => item.State == ModuleVisibility.Visible)?.Key);
 
         var barHeight = LogicalToDeviceUnits(Theme.ControlHeight);
@@ -112,6 +134,19 @@ public partial class MainShell : Form
             + LogicalToDeviceUnits(Theme.SpaceSm);
         _displayNameToolTip.SetToolTip(_displayName, _displayName.Text);
         AddTopBarItem(_displayName, 10);
+
+        // The reminder bell sits in the header for anyone who can see the Actions screen, so a
+        // follow-up is visible without opening the inbox.
+        if (_reminders is not null
+            && items.Any(item => item.Key == "actions" && item.State == ModuleVisibility.Visible))
+        {
+            _reminderBell = new ReminderBell { Name = "reminderBell" };
+            _reminderBell.Margin = new Padding(0,
+                (barHeight - _reminderBell.Height) / 2, LogicalToDeviceUnits(Theme.SpaceMd), 0);
+            _reminderBell.Click += (_, _) => ToggleReminderPanel();
+            _reminderTip.SetToolTip(_reminderBell, "Reminders");
+            AddTopBarItem(_reminderBell, 15);
+        }
 
         var role = new StatusPill { Text = _presenter.RoleName, Tone = PillTone.Neutral };
         role.Margin = new Padding(
@@ -159,6 +194,105 @@ public partial class MainShell : Form
     {
         base.OnLayout(e);
         FitDisplayName();
+    }
+
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        RefreshReminders(force: true);
+    }
+
+    /// <summary>
+    /// Refreshes the badge and the panel's rows together, from one read. Navigation throttles it,
+    /// because it runs the same uncapped reminder query the Actions screen does; a dismissal on that
+    /// screen forces it through.
+    /// </summary>
+    private void RefreshReminders(bool force = false)
+    {
+        if (_reminderBell is null || _reminders is null) return;
+        if (!force && DateTime.UtcNow - _reminderCountAtUtc < ReminderRefreshInterval) return;
+        AsyncUiEvent.Run(this, ReloadRemindersAsync, "The reminders could not be refreshed.");
+    }
+
+    private async Task ReloadRemindersAsync()
+    {
+        if (_reminders is not { } service) return;
+        _reminderCountAtUtc = DateTime.UtcNow;
+
+        var result = await service.LoadAsync();
+        if (IsDisposed) return;
+
+        var inbox = result.Ok ? result.Value : null;
+        _reminderInbox = inbox;
+        if (_reminderBell is not { IsDisposed: false } bell) return;
+
+        bell.Count = inbox?.Items.Count ?? 0;
+        _reminderTip.SetToolTip(bell, inbox is null
+            ? result.Message
+            : bell.Count == 0 ? "Reminders: none" : $"Reminders: {bell.Count}. Click to see them.");
+    }
+
+    /// <summary>
+    /// The bell drops the reminder panel down instead of jumping to the screen, so the newest reminders
+    /// can be read where the person already is. The short guard swallows the click that dismissed an
+    /// open panel; without it that same click would reopen it and the bell would feel unresponsive.
+    /// </summary>
+    private void ToggleReminderPanel()
+    {
+        if (_reminderBell is null) return;
+        if (DateTime.UtcNow - _bellPopupClosedAtUtc < TimeSpan.FromMilliseconds(250)) return;
+        if (_reminderPopup is { IsDisposed: false } open)
+        {
+            open.Close();
+            return;
+        }
+
+        AsyncUiEvent.Run(this, OpenReminderPanelAsync, "The reminders could not be opened.");
+    }
+
+    private async Task OpenReminderPanelAsync()
+    {
+        if (_reminderBell is not { IsDisposed: false } bell || _reminders is null) return;
+        if (DateTime.UtcNow - _reminderCountAtUtc >= ReminderRefreshInterval)
+            await ReloadRemindersAsync();
+        if (IsDisposed || bell.IsDisposed) return;
+
+        // Before the first read lands there is nothing to list, so fall back to the screen itself.
+        if (_reminderInbox is not { } inbox)
+        {
+            _sidebar.SelectKey("actions");
+            return;
+        }
+
+        var popup = new ReminderPopup(inbox) { Name = "reminderPanel" };
+        popup.ReminderChosen += (_, item) => OpenReminder(item.Signature);
+        popup.OpenActionsRequested += (_, _) => _sidebar.SelectKey("actions");
+        popup.FormClosed += (_, _) =>
+        {
+            _bellPopupClosedAtUtc = DateTime.UtcNow;
+            if (ReferenceEquals(_reminderPopup, popup)) _reminderPopup = null;
+        };
+
+        _reminderPopup = popup;
+        popup.ShowBelow(bell, this);
+    }
+
+    private void OpenReminder(string signature)
+    {
+        _pendingReminderSignature = signature;
+        _sidebar.SelectKey("actions");
+        ApplyPendingReminder();
+    }
+
+    /// <summary>
+    /// Selects the reminder the panel asked for as soon as the screen has rows. The screen loads after it
+    /// is shown, so the first attempt can arrive before the list exists; InboxChanged brings it back.
+    /// </summary>
+    private void ApplyPendingReminder()
+    {
+        if (_pendingReminderSignature is not { } signature) return;
+        if (_actionsView is not { IsDisposed: false } view) return;
+        if (view.SelectReminder(signature)) _pendingReminderSignature = null;
     }
 
     /// <summary>
@@ -223,6 +357,12 @@ public partial class MainShell : Form
     {
         _pendingContactId = contactId;
         _sidebar.SelectKey("contacts");
+    }
+
+    public void ShowDeal(Guid dealId)
+    {
+        _pendingDealId = dealId;
+        _sidebar.SelectKey("deals");
     }
 
     private void BuildLayout()
@@ -334,6 +474,7 @@ public partial class MainShell : Form
     {
         if (key is null) return;
 
+        _actionsView = null;
         foreach (var old in _content.Controls.Cast<Control>().ToList())
         {
             _content.Controls.Remove(old);
@@ -360,9 +501,30 @@ public partial class MainShell : Form
             mapView.PendingParcelId = parcelId;
             _pendingParcelId = null;
         }
+        if (view is DealsView dealsView && _pendingDealId is { } dealId)
+        {
+            dealsView.ShowDealSelection = dealId;
+            _pendingDealId = null;
+        }
+
+        if (view is ActionsView actionsView)
+        {
+            _actionsView = actionsView;
+            // A hand-off exists only where its screen does: an Agent has no Deals module, so the row
+            // says so instead of offering a link that cannot open.
+            actionsView.ShowContactRequested = _visibleKeys.Contains("contacts") ? ShowContact : null;
+            actionsView.ShowDealRequested = _visibleKeys.Contains("deals") ? ShowDeal : null;
+            actionsView.ShowParcelRequested = _visibleKeys.Contains("parcel-map") ? ShowParcelOnMap : null;
+            actionsView.InboxChanged += (_, _) =>
+            {
+                RefreshReminders(force: true);
+                ApplyPendingReminder();
+            };
+        }
 
         _screenTitle.Text = _presenter.TitleFor(key);
         _content.Controls.Add(view);
         _overlay.SetContent();
+        RefreshReminders();
     }
 }

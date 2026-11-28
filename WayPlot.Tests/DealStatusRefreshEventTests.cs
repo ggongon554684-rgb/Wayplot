@@ -218,6 +218,8 @@ public sealed class DealStatusRefreshEventTests
             public Task<DealDocumentAccess?> GetDocumentAccessAsync(Guid id) => throw new NotImplementedException();
             public Task<Deal?> GetForDocumentMutationAsync(Guid id) => throw new NotImplementedException();
             public Task<IReadOnlyList<Deal>> ListAsync(Guid? agentStaffId, Guid? branchId) => Task.FromResult(deals);
+            public Task<IReadOnlyList<Deal>> ListForRemindersAsync(
+                WayPlot.domain.Services.DataCollection.TenantDataScope scope) => Task.FromResult(deals);
             public Task<IReadOnlyList<Deal>> ListFullyPaidMissingCommissionAsync() => throw new NotImplementedException();
             public Task<bool> ActiveForParcelExistsAsync(Guid parcelId) => throw new NotImplementedException();
             public Task<Deal?> GetActiveForParcelAsync(Guid parcelId) => throw new NotImplementedException();

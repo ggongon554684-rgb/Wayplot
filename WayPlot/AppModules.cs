@@ -2,8 +2,10 @@ using Microsoft.Extensions.DependencyInjection;
 using WayPlot.domain.Common;
 using WayPlot.domain.Contracts;
 using WayPlot.domain.Interfaces;
+using WayPlot.domain.Services.Actions;
 using WayPlot.domain.Services.Admin;
 using WayPlot.domain.Services.DataCollection;
+using WayPlot.domain.Services.Intelligence;
 using WayPlot.domain.Services.MainTransaction;
 using WayPlot.infrastructure;
 using WayPlot.Presenters;
@@ -121,6 +123,32 @@ public static class AppModules
                 },
                 Roles.TenantAdmin, Roles.BranchManager, Roles.Agent)
             .WithFeature(features => features.DealsPayments),
+
+        AppModuleDescriptor.Create(
+                "intelligence", "Business intelligence", NavSection.Intelligence, 10, Tier.B,
+                () =>
+                {
+                    var view = new BusinessIntelligenceView();
+                    view.Presenter = new BusinessIntelligencePresenter(
+                        view,
+                        services.GetRequiredService<BusinessIntelligenceService>());
+                    return view;
+                },
+                Roles.TenantAdmin, Roles.BranchManager)
+            .WithFeature(features => features.BusinessIntelligence),
+
+        AppModuleDescriptor.Create(
+                "actions", "Actions", NavSection.Actions, 10, Tier.B,
+                () =>
+                {
+                    var view = new ActionsView();
+                    view.Presenter = new ActionInboxPresenter(
+                        view,
+                        services.GetRequiredService<ActionInboxService>());
+                    return view;
+                },
+                Roles.TenantAdmin, Roles.BranchManager, Roles.Agent)
+            .WithFeature(features => features.Actions),
 
         AppModuleDescriptor.Create(
                 "team", "Team", NavSection.Admin, 10, Tier.A,

@@ -435,6 +435,8 @@ public sealed class Fix2L4Tests
         public Task<IReadOnlyList<Lead>> ListAsync(
             LeadStage? stage, string? search, Guid? assignedStaffId = null, TenantDataScope? scope = null) =>
             throw new NotSupportedException();
+        public Task<IReadOnlyList<Lead>> ListForRemindersAsync(TenantDataScope scope) =>
+            throw new NotSupportedException();
         public Task<int> CountOpenByStageAsync(LeadStage stage) => throw new NotSupportedException();
         public Task<IReadOnlyList<Lead>> ListByParcelAsync(Guid parcelId, TenantDataScope? scope = null) =>
             throw new NotSupportedException();
