@@ -240,3 +240,33 @@
 - Sign in as a Branch Manager; verify no move, log, switch or Request Closed controls appear, while the drawer and timeline remain readable.
 - Reassign a lead and verify Days in Stage is not reset.
 - Sign out and in as a different user; verify the pipeline contains only that user's scoped leads.
+
+## Phase 1 (Tier B rules, score visibility, Agent dashboard) — manual checklist
+
+Reminder rules
+- As `admin.b`, open Actions, edit the rules, save valid values: the rules line updates, the list re-derives, the bell reflects it within 30 seconds.
+- Try values outside the ranges: refused, nothing saved.
+- As an Agent and a Branch Manager: the edit button is muted with a reason and a direct service call is refused.
+- In two sessions, save at the same time: one succeeds, the other shows the refresh message.
+- A hand-edited legacy row still loads.
+- With an empty queue the Actions list shows no horizontal scrollbar.
+
+Scoring rules
+- Edit the points and thresholds, save, and confirm pill bands on the Pipeline change at the new thresholds.
+- Save Hot threshold at or below Warm: refused.
+- Agent and Branch Manager cannot edit; Tier A has no scoring controls.
+- Confirm an outbound-only interaction adds no reply points.
+
+Score visibility
+- Open a Hot lead and verify the breakdown adds up to the total.
+- As `ben.a`, Ana's lead breakdown is not reachable.
+- Filter the Pipeline by Temperature; verify Hot-first ordering.
+
+Agent dashboard
+- As `ana.b`, open My performance: only her numbers, no agent filter, no Top agents chart.
+- Direct service call for another agent's scope: refused.
+- Tenant Admin and Branch Manager BI is unchanged.
+
+Shell at the minimum window
+- Resize to 1100x700 and open Commissions: the shell scrolls the screen instead of leaving the grid off-window.
+- Open Business intelligence at the same size: it still scrolls its own page and shows one scrollbar, not two.

@@ -181,3 +181,39 @@ Code walk: `DealScheduleBuilder` emits reservation, down payment, and one full-p
 - Six charts, each a different visual: line (collections vs commissions paid), column (deals by status), donut (lead sources), funnel (leads per stage), horizontal bar (top agents by closed value), stacked column (collections by payment method). Clicking a bar, slice or month opens the matching drilldown.
 - KPI and drilldown keys are stable: `pipeline`, `collections`, `closed`, `pending-commissions`, `conversion`, `open-leads`, `trend`, `deals-status`, `lead-source`, `funnel`, `agents`, `methods`.
 - `BiCalculator` is pure: records plus filter plus the current time produce the snapshot. `BiChartControl` draws all six kinds with GDI+; no chart package was added.
+
+## Reminder rules editor (Tier B, Phase 1.1)
+
+- `ActionRulesService.GetAsync()` reads `action-reminder-rules.v1` through the tenant's read scope, so every role that can see Actions can read the periods. `ActionRulesService.SaveAsync(ActionRulesRequest)` is Tenant Admin only: it runs `TenantAccessPolicy.RequireDataMutation` first (so a Branch Manager is refused as read-only, not as a role), then refuses any other role with `NotTenantAdminMessage`, then validates the ranges and writes nothing on failure.
+- Both methods refuse with `NotInPlanMessage` when `ITenantFeatures.Actions` is false. `CanEdit` and `EditUnavailableReason` show the same answers to the screen, so the muted button and the service cannot disagree.
+- Ranges: quiet-lead days 1 to 90, viewing lead days 0 to 60, payment lead days 0 to 60, whole numbers. A viewing or payment period of 0 means "flag it on the day itself".
+- The JSON contract is unchanged: the three documented field names (`ViewingLeadDays`, `QuietDays`, `PaymentLeadDays`) keep their spelling, and `Version`, `ChangedAtUtc`, `ChangedBy` are additive. Both readers ignore unknown properties, so an older build loads a new row and this build still loads a hand-typed one with per-field fallback to defaults.
+- Writing follows the CompanyProfile pattern: tracked read, expected-version check, transaction, `SettingConcurrencyConflictException` mapped to "The reminder rules changed at the same time. Refresh and try again.", then `TenantSettingChanged(ActionRulesJson.SettingKey)`.
+- `ActionsView` carries a secondary `Reminder rules` button, visible to everyone and muted for a role or plan that cannot save, with the service's reason in the tooltip. `ActionInboxPresenter` exposes `CanEditRules`, `EditRulesUnavailableReason`, `GetRulesAsync` and `SaveRulesAsync`; `ActionRulesDialog` (DialogBase) takes the snapshot and a save handler and closes only after the service answers.
+- Saving reloads the inbox, so the rules line and the derived list change at once; the shell's bell picks the new periods up on its next 30-second poll because it reads the same setting.
+- The empty queue no longer shows a horizontal scrollbar: `FitColumns` drops the vertical-scrollbar lane when there is no scrollbar and gives the reminder column exactly the width that is left, instead of flooring it at 200px.
+
+## Scoring rules editor (Tier B, Phase 1.2)
+
+- `LeadScoringRules.Default` is the documented table and is asserted by test: captured +10, reply +15, more than one parcel +10, viewing requested +25, viewing attended +20, -10 per inactive period of 14 days, Warm at 25, Hot at 60. No documented rule is missing from the code.
+- `LeadScoringRulesService.GetAsync()` / `SaveAsync(LeadScoringRulesRequest)` mirror the reminder editor, gated by `ITenantFeatures.BusinessIntelligence` and Tenant Admin only, on the `lead-scoring-rules.v1` key with the same version metadata, ranges (each point value 0 to 100, inactive days 1 to 365, Warm above 0, Hot above Warm), conflict message and `TenantSettingChanged` dispatch.
+- Scores are computed on read (`LeadService.ScoreAsync` and `GetFileAsync`), never stored, so a saved change applies to the next board load; there is no cache and no recompute step.
+- A reply is a logged interaction on the Call, SMS or Email channel. `Note`, `WalkIn` and `Viewing` do not count as replies, and messages the app sends are not written as Interaction rows at all, so an app-sent text or promo earns no points. A staff-logged call or text does count: `Interaction` has no direction column, so outbound-versus-inbound cannot be told apart from the record.
+- Entry point: a `Scoring rules` button in the Pipeline summary filter card, shown only to a Tenant Admin on a plan that scores leads, using `LeadScoringRulesDialog` (DialogBase) with the same save-handler shape. The board reloads after a save so the pills re-derive at the new thresholds.
+
+## Score visibility (Phase 1.3)
+
+- `LeadScoreCalculator.Breakdown(facts, rules, nowUtc)` returns `LeadScoreBreakdown(Score, Temperature, Contributions)` where each `LeadScoreContribution` is a rule, its points and an optional timestamp. The lines always add up to `Score`, and the total never falls below zero even when the penalty lines are negative.
+- `LeadFileDto.Score` carries the breakdown for the lead file; `ContactLeadCardDto.Temperature` carries the band for the contacts detail rows. Both are null unless the workspace has business intelligence, so a Tier A workspace draws no score and no pill anywhere.
+- `PipelineFilter` gains `Temperature` and `HotFirst`. A band filter narrows each column and the column count follows the filter; `HotFirst` is a stable ordering of Hot before Warm before Cold inside each column. The band filter and the Hot-first checkbox are hidden in a workspace without scoring.
+
+## Agent performance and the BI guard (Phase 1.4)
+
+- `BusinessIntelligenceService` now takes `ICurrentUser` and refuses to rely on navigation: when the role is Agent it forces `BiFilter.AgentStaffId` to the caller's staff ID and refuses any other ID with `OwnPerformanceOnlyMessage`. A session with no staff ID is refused rather than read. Super Admin and a Branch Manager without a branch are still refused by `TenantAccessPolicy` before any query runs.
+- `IsPersonalScope` is true for an Agent. `BiCalculator` drops the `agents` (Top agents) chart whenever an agent filter is set, because one person has nobody to rank.
+- `my-performance` ("My performance") is registered in `NavSection.Intelligence` at `Tier.B`, allows Agent only, and mutes on `ITenantFeatures.BusinessIntelligence`. It hosts the same view with `Personal = true`, which hides the agent filter. Tenant Admin and Branch Manager keep the unchanged `intelligence` screen.
+
+## Shell scrolling (Phase 1.5)
+
+- The shell's content panel sets `AutoScroll = true`. A hosted screen that cannot work in less than its designed height sets `MinimumSize`; the panel then scrolls it instead of squeezing fixed-height rows. A screen without a `MinimumSize` still fills exactly, so business intelligence, which scrolls its own page, never grows a second scrollbar.
+- `CommissionsView` opts in with a 700px minimum height, which is what the earlier minimum-window check found clipped (tiles and recipient cards left the grid off-window at 700px).
