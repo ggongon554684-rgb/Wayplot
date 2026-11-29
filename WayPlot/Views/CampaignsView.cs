@@ -14,6 +14,7 @@ namespace WayPlot.Views;
 public partial class CampaignsView : UserControl, ICampaignsView
 {
     private readonly Dictionary<Guid, CampaignListItem> _rows = [];
+    private bool _fittingToolbar;
 
     public CampaignsView()
     {
@@ -30,6 +31,9 @@ public partial class CampaignsView : UserControl, ICampaignsView
         _list.SelectedIndexChanged += (_, _) => ApplyAvailability();
         // The last column takes the leftover width, so the list never grows a horizontal scrollbar.
         _list.ClientSizeChanged += (_, _) => FitColumns();
+        // The toolbar wraps as the window narrows, so its card is measured rather than fixed.
+        _toolbar.ClientSizeChanged += (_, _) => FitToolbar();
+        SizeChanged += (_, _) => FitToolbar();
         Load += async (_, _) => await RefreshAsync();
     }
 
@@ -80,6 +84,28 @@ public partial class CampaignsView : UserControl, ICampaignsView
         if (IsDisposed) return;
         _statusLabel.Text = text;
         _statusLabel.ForeColor = isError ? Theme.ErrorText : Theme.TextMuted;
+    }
+
+    /// <summary>
+    /// Gives the toolbar card exactly the height its wrapped buttons need, so a narrow window
+    /// reflows to a second row instead of clipping the buttons it pushed down. The row is the
+    /// measured content plus the card's own padding and margin.
+    /// </summary>
+    private void FitToolbar()
+    {
+        if (_fittingToolbar || IsDisposed || _toolbar.ClientSize.Width <= 0) return;
+        _fittingToolbar = true;
+        try
+        {
+            var content = _toolbar.GetPreferredSize(new Size(_toolbar.ClientSize.Width, 0)).Height;
+            var needed = content + _toolbarCard.Padding.Vertical + _toolbarCard.Margin.Vertical;
+            if (_content.RowStyles.Count > 0 && Math.Abs(_content.RowStyles[0].Height - needed) > 0.5f)
+                _content.RowStyles[0].Height = needed;
+        }
+        finally
+        {
+            _fittingToolbar = false;
+        }
     }
 
     /// <summary>
