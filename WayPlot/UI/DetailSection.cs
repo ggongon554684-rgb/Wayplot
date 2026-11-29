@@ -32,6 +32,9 @@ public sealed class DetailSection : Card
         Content.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         Content.Margin = Padding.Empty;
         _rows.Margin = Padding.Empty;
+        // A value wraps at the column it actually has, not at a fixed width: in a narrow detail
+        // pane a 360 px wrap left the last words clipped instead of on a second line.
+        _rows.ClientSizeChanged += (_, _) => FitValueWidths();
         AutoSize = true;
         AutoSizeMode = AutoSizeMode.GrowAndShrink;
         Content.Controls.Add(_rows);
@@ -87,9 +90,37 @@ public sealed class DetailSection : Card
     /// <summary>Lets the AutoSize chain measure the new rows so the card ends at the last row.</summary>
     private void SizeToRows()
     {
+        FitValueWidths();
         _rows.PerformLayout();
         Content.PerformLayout();
         PerformLayout();
+    }
+
+    /// <summary>Caps every wrapping value label at the width its table column really has.</summary>
+    private void FitValueWidths()
+    {
+        if (_rows.Width <= 0 || _rows.ColumnCount < 2)
+            return;
+        var widths = _rows.GetColumnWidths();
+        if (widths.Length < 2)
+            return;
+        var available = widths[1];
+        if (available <= 0)
+            return;
+
+        foreach (Control control in _rows.Controls)
+        {
+            if (control is not Label { AutoSize: true } label)
+                continue;
+            if (_rows.GetPositionFromControl(control).Column != 1)
+                continue;
+
+            // Never wider than the original 360 px reading measure, and never wider than the column.
+            var target = Math.Max(LogicalToDeviceUnits(80), Math.Min(LogicalToDeviceUnits(360),
+                available - label.Margin.Horizontal));
+            if (label.MaximumSize.Width != target)
+                label.MaximumSize = new Size(target, 0);
+        }
     }
 
     /// <summary>

@@ -81,22 +81,29 @@ public sealed class InquiryHeatMap : Control
         var lngSpan = Math.Max(0.0001, maxLng - minLng);
         var max = Math.Max(1, placed.Max(point => point.Inquiries));
         var minRadius = LogicalToDeviceUnits(6);
-        var maxRadius = LogicalToDeviceUnits(22);
+        var maxRadius = LogicalToDeviceUnits(18);
+
+        // The corner parcels sit exactly on the plot edge, so the plot is inset by the largest
+        // radius: a bubble is drawn whole instead of being sliced by the card.
+        var plot = Rectangle.Inflate(bounds, -maxRadius, -maxRadius);
+        if (plot.Width < maxRadius * 2 || plot.Height < maxRadius * 2)
+            plot = bounds;
 
         // A faint grid gives the eye a sense of place without pretending to be a street map.
         using var grid = new Pen(Theme.Border) { DashStyle = DashStyle.Dot };
         for (var step = 1; step < 4; step++)
         {
-            var x = bounds.Left + bounds.Width * step / 4;
-            var y = bounds.Top + bounds.Height * step / 4;
-            g.DrawLine(grid, x, bounds.Top, x, bounds.Bottom);
-            g.DrawLine(grid, bounds.Left, y, bounds.Right, y);
+            var x = plot.Left + plot.Width * step / 4;
+            var y = plot.Top + plot.Height * step / 4;
+            g.DrawLine(grid, x, plot.Top, x, plot.Bottom);
+            g.DrawLine(grid, plot.Left, y, plot.Right, y);
         }
 
+        var bubbles = new List<(BiHeatPoint Point, Point Centre, int Radius)>();
         foreach (var point in placed.OrderBy(item => item.Inquiries))
         {
-            var x = bounds.Left + (int)((point.Longitude!.Value - minLng) / lngSpan * bounds.Width);
-            var y = bounds.Bottom - (int)((point.Latitude!.Value - minLat) / latSpan * bounds.Height);
+            var x = plot.Left + (int)((point.Longitude!.Value - minLng) / lngSpan * plot.Width);
+            var y = plot.Bottom - (int)((point.Latitude!.Value - minLat) / latSpan * plot.Height);
             var radius = minRadius + (int)((maxRadius - minRadius) * (point.Inquiries / (double)max));
             var colour = HeatColour(point.Inquiries / (double)max);
             var circle = new Rectangle(x - radius, y - radius, radius * 2, radius * 2);
@@ -105,13 +112,39 @@ public sealed class InquiryHeatMap : Control
             g.FillEllipse(fill, circle);
             using var ring = new Pen(colour, LogicalToDeviceUnits(1));
             g.DrawEllipse(ring, circle);
+            bubbles.Add((point, new Point(x, y), radius));
+        }
 
-            if (point.Inquiries >= Math.Max(2, max / 2))
-            {
-                TextRenderer.DrawText(g, $"{point.Label} ({point.Inquiries})", _labelFont,
-                    new Point(x + radius + LogicalToDeviceUnits(3), y - LogicalToDeviceUnits(7)),
-                    Theme.TextPrimary, TextFormatFlags.NoPrefix);
-            }
+        // Labels go to the busiest parcels only, one per bubble, and a label that would overlap
+        // another (or leave the card) is skipped rather than drawn on top of it.
+        var labels = new List<Rectangle>();
+        foreach (var (point, centre, radius) in bubbles
+                     .OrderByDescending(item => item.Point.Inquiries).ThenBy(item => item.Point.Label).Take(6))
+        {
+            var bubble = (Centre: centre, Radius: radius);
+            var text = $"{point.Label} ({point.Inquiries})";
+            var size = TextRenderer.MeasureText(g, text, _labelFont, new Size(int.MaxValue, int.MaxValue),
+                TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+            var gap = LogicalToDeviceUnits(3);
+            // A label wider or taller than the card cannot be clamped into it: skip it instead of
+            // throwing out of OnPaint on a very narrow dashboard.
+            if (size.Width > bounds.Width - gap * 2 || size.Height > bounds.Height - gap * 2)
+                continue;
+            var left = bubble.Centre.X + bubble.Radius + gap;
+            if (left + size.Width > bounds.Right)
+                left = bubble.Centre.X - bubble.Radius - gap - size.Width;
+            left = Math.Clamp(left, bounds.Left + gap, bounds.Right - size.Width - gap);
+            var top = Math.Clamp(bubble.Centre.Y - size.Height / 2,
+                bounds.Top + gap, bounds.Bottom - size.Height - gap);
+
+            var label = new Rectangle(left, top, size.Width, size.Height);
+            if (labels.Any(placedLabel => placedLabel.IntersectsWith(label)))
+                continue;
+
+            using var backing = new SolidBrush(Color.FromArgb(226, Theme.Surface));
+            g.FillRectangle(backing, Rectangle.Inflate(label, gap / 2, gap / 2));
+            TextRenderer.DrawText(g, text, _labelFont, label, Theme.TextPrimary, TextFormatFlags.NoPrefix);
+            labels.Add(label);
         }
     }
 

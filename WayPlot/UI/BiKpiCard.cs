@@ -14,6 +14,8 @@ public sealed class BiKpiCard : Control
     private string _value = string.Empty;
     private string _note = string.Empty;
     private bool _hover;
+    private Font? _fittedValueFont;
+    private string _fittedValueKey = string.Empty;
 
     public BiKpiCard()
     {
@@ -72,9 +74,10 @@ public sealed class BiKpiCard : Control
         var captionRect = new Rectangle(pad, pad, Width - pad * 2, LogicalToDeviceUnits(20));
         TextRenderer.DrawText(g, _caption, Theme.Small, captionRect, Theme.TextMuted, left);
 
-        // Numbers are right aligned so a column of cards reads as one value column.
+        // Numbers are right aligned so a column of cards reads as one value column. A long amount
+        // shrinks to fit instead of ending in an ellipsis the reader cannot resolve.
         var valueRect = new Rectangle(pad, LogicalToDeviceUnits(32), Width - pad * 2, LogicalToDeviceUnits(36));
-        TextRenderer.DrawText(g, _value, Theme.Stat, valueRect, Theme.Navy, right);
+        TextRenderer.DrawText(g, _value, ValueFontFor(valueRect.Width), valueRect, Theme.Navy, right);
 
         var noteRect = new Rectangle(pad, Height - pad - LogicalToDeviceUnits(18), Width - pad * 2 - LogicalToDeviceUnits(18),
             LogicalToDeviceUnits(18));
@@ -83,6 +86,41 @@ public sealed class BiKpiCard : Control
         var chevron = new Rectangle(Width - pad - LogicalToDeviceUnits(14), Height - pad - LogicalToDeviceUnits(20),
             LogicalToDeviceUnits(14), LogicalToDeviceUnits(18));
         TextRenderer.DrawText(g, "›", Theme.BodyBold, chevron, Theme.Primary, right);
+    }
+
+    /// <summary>Theme.Stat at full size, stepped down until the whole amount fits the card.</summary>
+    private Font ValueFontFor(int available)
+    {
+        var key = _value + "|" + available;
+        if (_fittedValueFont is not null && _fittedValueKey == key)
+            return _fittedValueFont;
+
+        if (_fittedValueFont is not null && !ReferenceEquals(_fittedValueFont, Theme.Stat))
+            _fittedValueFont.Dispose();
+        _fittedValueFont = null;
+        _fittedValueKey = key;
+
+        var font = Theme.Stat;
+        if (available > 0 && _value.Length > 0)
+        {
+            var width = TextRenderer.MeasureText(_value, font, new Size(int.MaxValue, int.MaxValue),
+                TextFormatFlags.SingleLine | TextFormatFlags.NoPadding).Width;
+            if (width > available)
+            {
+                var size = Math.Max(11f, font.Size * available / width * 0.98f);
+                font = new Font(font.FontFamily, size, font.Style, GraphicsUnit.Point);
+            }
+        }
+
+        _fittedValueFont = font;
+        return font;
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing && _fittedValueFont is not null && !ReferenceEquals(_fittedValueFont, Theme.Stat))
+            _fittedValueFont.Dispose();
+        base.Dispose(disposing);
     }
 
     protected override void OnMouseEnter(EventArgs e)
