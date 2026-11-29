@@ -420,6 +420,9 @@ public partial class ActionsView : UserControl, IActionInboxView, IScreenView
             new(_dismissButton, canDismiss, canDismiss && _selected is not null, reason, ButtonKind.Secondary),
             new(_editRulesButton, canEditRules, canEditRules, null, ButtonKind.Secondary)
         ], _actionToolTip);
+
+        // ApplyCore turns AutoSize back on, so the one-width row is restored after every pass.
+        StyledButton.AlignWidths(_editRulesButton, _refreshButton, _dismissButton);
     }
 
     /// <summary>The reminder column fills the list; the "When" column is sized to its content.</summary>

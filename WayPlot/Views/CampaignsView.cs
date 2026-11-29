@@ -119,6 +119,9 @@ public partial class CampaignsView : UserControl, ICampaignsView
         _noteLabel.Visible = canReview;
         _noteBox.Visible = canReview;
         var noSelection = "Select a campaign first.";
+        var reviewReason = selected is null
+            ? noSelection
+            : "Nothing is waiting for approval. Submit the draft first.";
 
         ButtonStyle.ApplyAvailability(
             [
@@ -128,9 +131,9 @@ public partial class CampaignsView : UserControl, ICampaignsView
                 new ButtonAvailability(_submitButton, canWrite, canWrite && selected?.CanEdit == true,
                     canWrite ? noSelection : null, false),
                 new ButtonAvailability(_approveButton, canReview, canReview && selected?.CanReview == true,
-                    "Nothing is waiting for approval.", ButtonKind.Secondary),
+                    reviewReason, ButtonKind.Secondary),
                 new ButtonAvailability(_rejectButton, canReview, canReview && selected?.CanReview == true,
-                    "Nothing is waiting for approval.", ButtonKind.Secondary),
+                    reviewReason, ButtonKind.Secondary),
                 new ButtonAvailability(_exportButton, canWrite, canWrite && selected?.CanExport == true,
                     "An approved campaign can be exported.", false),
                 new ButtonAvailability(_markSentButton, canWrite, canWrite && selected?.CanMarkSent == true,
@@ -140,10 +143,6 @@ public partial class CampaignsView : UserControl, ICampaignsView
                 new ButtonAvailability(_refreshButton, true, true, null, false)
             ],
             _toolTip);
-
-        // A reviewer looking at a draft is told why Approve is muted, instead of guessing.
-        if (canReview && selected is { Status: not CampaignStatus.PendingApproval })
-            _statusLabel.Text = "This campaign is not waiting for approval. Submit the draft first.";
     }
 
     private async Task NewAsync()

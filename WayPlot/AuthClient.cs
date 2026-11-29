@@ -54,6 +54,9 @@ public sealed class AuthClient(HttpClient http)
         try
         {
             using var document = JsonDocument.Parse(body);
+            if (document.RootElement.ValueKind == JsonValueKind.String
+                && document.RootElement.GetString() is { Length: > 0 } sentence)
+                return sentence;
             foreach (var key in new[] { "detail", "title" })
             {
                 if (document.RootElement.TryGetProperty(key, out var value)
