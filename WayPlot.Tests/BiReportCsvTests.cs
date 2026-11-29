@@ -79,6 +79,36 @@ public sealed class BiReportCsvTests
     private static string[] Lines() => BiReportCsv.Build(Snapshot("Deals by status"))
         .Split(Environment.NewLine);
 
+    [Fact]
+    public void Demand_rows_keep_the_ranking_the_screen_shows()
+    {
+        var snapshot = new BiSnapshot(
+            new BiFilter(BiPeriod.Last30Days, null), "Last 30 days · All agents", [], [], [], [],
+            [
+                new BiHeatPoint("Blk 4 Lot 9", 7, 14.6, 121.0),
+                new BiHeatPoint("Blk 1 Lot 2, \"corner\"", 3, null, null),
+                new BiHeatPoint("Blk 2 Lot 5", 1, 14.7, 121.1)
+            ]);
+
+        var rows = BiReportCsv.Build(snapshot).Split(Environment.NewLine);
+
+        // Header and caption, then the three parcels in the snapshot's order.
+        Assert.Equal(5, rows.Length);
+        Assert.Equal("Demand,Where buyers are inquiring,Inquiries,Blk 4 Lot 9,7", rows[2]);
+        Assert.Equal(
+            "Demand,Where buyers are inquiring,Inquiries,\"Blk 1 Lot 2, \"\"corner\"\"\",3", rows[3]);
+        Assert.Equal("Demand,Where buyers are inquiring,Inquiries,Blk 2 Lot 5,1", rows[4]);
+    }
+
+    [Fact]
+    public void A_snapshot_with_no_inquiries_writes_no_demand_rows()
+    {
+        var snapshot = new BiSnapshot(
+            new BiFilter(BiPeriod.Last30Days, null), "Last 30 days · All agents", [], [], [], [], []);
+
+        Assert.DoesNotContain("Demand", BiReportCsv.Build(snapshot));
+    }
+
     private static BiSnapshot Snapshot(string chartTitle) => new(
         new BiFilter(BiPeriod.Last90Days, null),
         "Last 90 days · All agents",
