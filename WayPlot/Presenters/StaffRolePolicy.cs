@@ -9,6 +9,12 @@ namespace WayPlot.Presenters;
 /// </summary>
 public static class StaffRolePolicy
 {
+    /// <summary>
+    /// The roles a Tenant Admin can assign when adding a user. Super Admin is platform-only and is
+    /// never offered inside a workspace.
+    /// </summary>
+    public static readonly string[] AssignableRoles = [Roles.Agent, Roles.TenantAdmin, Roles.BranchManager];
+
     /// <summary>Only Agents can receive leads, imported contacts or pipeline filter choices.</summary>
     public static bool IsAssignableAgentRole(string role) => role == Roles.Agent;
 

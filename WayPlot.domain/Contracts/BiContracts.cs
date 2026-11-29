@@ -55,6 +55,12 @@ public sealed record BiDrilldown(
     string? TotalLabel = null,
     string? TotalValue = null);
 
+/// <summary>
+/// One parcel's demand in the selected period: how many inquiries (leads) landed on it, and where
+/// it is on the map. A parcel with no coordinates still appears in the ranked list.
+/// </summary>
+public sealed record BiHeatPoint(string Label, int Inquiries, double? Latitude, double? Longitude);
+
 /// <summary>Everything one dashbord load produces. The view formats nothing and queries nothing.</summary>
 public sealed record BiSnapshot(
     BiFilter Filter,
@@ -62,7 +68,8 @@ public sealed record BiSnapshot(
     IReadOnlyList<BiAgent> Agents,
     IReadOnlyList<BiKpi> Kpis,
     IReadOnlyList<BiChart> Charts,
-    IReadOnlyList<BiDrilldown> Drilldowns)
+    IReadOnlyList<BiDrilldown> Drilldowns,
+    IReadOnlyList<BiHeatPoint> Heat)
 {
     public BiDrilldown? Find(string key) =>
         Drilldowns.FirstOrDefault(item => string.Equals(item.Key, key, StringComparison.Ordinal));

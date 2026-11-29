@@ -29,6 +29,7 @@ public partial class ActionsView : UserControl, IActionInboxView, IScreenView
     {
         InitializeComponent();
         ApplyTheme();
+        StyledButton.AlignWidths(_editRulesButton, _refreshButton, _dismissButton);
         _detailHost.Controls.Add(_detail);
         _refreshButton.Click +=
             (_, _) => AsyncUiEvent.Run(this, RefreshAsync, "Could not refresh the reminders. Try again.");
@@ -398,9 +399,9 @@ public partial class ActionsView : UserControl, IActionInboxView, IScreenView
     }
 
     /// <summary>
-    /// The dismiss control stays visible but muted, with the reason in its tooltip: until a reminder is
-    /// selected, and for a role or read-only workspace that cannot dismiss at all. The service refuses
-    /// the same cases, so the screen is a courtesy only.
+    /// A role that can never dismiss or edit rules does not get the control at all; only a control
+    /// that is momentarily inapplicable (nothing selected) stays visible and muted. The service
+    /// refuses the same cases, so the screen is a courtesy only.
     /// </summary>
     private void UpdateActions()
     {
@@ -416,9 +417,8 @@ public partial class ActionsView : UserControl, IActionInboxView, IScreenView
         var canEditRules = _presenter?.CanEditRules ?? false;
         ButtonStyle.ApplyAvailability(
         [
-            new(_dismissButton, true, canDismiss && _selected is not null, reason, ButtonKind.Secondary),
-            new(_editRulesButton, true, canEditRules,
-                canEditRules ? null : _presenter?.EditRulesUnavailableReason, ButtonKind.Secondary)
+            new(_dismissButton, canDismiss, canDismiss && _selected is not null, reason, ButtonKind.Secondary),
+            new(_editRulesButton, canEditRules, canEditRules, null, ButtonKind.Secondary)
         ], _actionToolTip);
     }
 

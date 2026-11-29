@@ -196,6 +196,9 @@ public static class AppModules
                         services.GetRequiredService<CompanyProfileService>(),
                         services.GetRequiredService<ITenantFeatures>().Branching,
                         services.GetRequiredService<ICurrentUser>().UserId);
+                    view.CurrentUsername = services.GetRequiredService<ICurrentUser>().UserName;
+                    if (services.GetService<AuthClient>() is { } auth)
+                        view.AddUserHandler = request => auth.CreateStaffAccountAsync(request);
                     return view;
                 },
                 Roles.TenantAdmin)

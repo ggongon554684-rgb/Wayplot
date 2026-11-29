@@ -222,6 +222,24 @@ public partial class BusinessIntelligenceView : UserControl, IBusinessIntelligen
             _chartsHost.Controls.Add(card);
             _chartCards.Add(card);
         }
+
+        // Demand by place: the parcels buyers actually asked about in this period.
+        if (snapshot.Heat.Count > 0)
+        {
+            var heatCard = new Card
+            {
+                Title = "Where buyers are inquiring",
+                Dock = DockStyle.Fill,
+                Margin = new Padding(Theme.SpaceXs, Theme.SpaceXs, Theme.SpaceXs, Theme.SpaceXs)
+            };
+            heatCard.Content.Controls.Add(new InquiryHeatMap
+            {
+                Points = snapshot.Heat,
+                Dock = DockStyle.Fill
+            });
+            _chartsHost.Controls.Add(heatCard);
+            _chartCards.Add(heatCard);
+        }
     }
 
     // ---------------------------------------------------------------- layout

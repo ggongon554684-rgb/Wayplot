@@ -100,9 +100,11 @@ public abstract class DialogBase : Form
         ArgumentNullException.ThrowIfNull(section);
         if (_contentStack is null)
         {
+            // Dock=Top, not Fill: a filling child is always exactly as tall as the host, so the
+            // host's AutoScroll never sees content taller than itself and long dialogs clip.
             _contentStack = new TableLayoutPanel
             {
-                Dock = DockStyle.Fill,
+                Dock = DockStyle.Top,
                 ColumnCount = 1,
                 RowCount = 0,
                 AutoSize = true,

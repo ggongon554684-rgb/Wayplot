@@ -62,7 +62,22 @@ internal static class Program
                 modules,
                 sp.GetRequiredService<ITenantFeatures>());
             var views = modules.ToDictionary(module => module.Key, module => module.Factory);
-            return new MainShell(presenter, views, sp.GetRequiredService<ActionInboxService>());
+            var shell = new MainShell(presenter, views, sp.GetRequiredService<ActionInboxService>());
+
+            // The name in the top bar opens the account; the company profile it links to is the
+            // workspace's letterhead, editable by a Tenant Admin and readable by everyone else.
+            var companyProfile = sp.GetRequiredService<CompanyProfileService>();
+            var canEditProfile = login.Role == Roles.TenantAdmin;
+            shell.AccountRequested = () =>
+            {
+                using var dialog = new AccountDialog(login, canEditProfile)
+                {
+                    LoadProfile = companyProfile.GetAsync,
+                    SaveProfile = companyProfile.SaveAsync
+                };
+                dialog.ShowDialog(shell);
+            };
+            return shell;
         });
 
         builder.Services.AddTransient<LoginForm>();

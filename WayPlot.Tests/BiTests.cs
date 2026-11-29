@@ -211,6 +211,37 @@ public sealed class BiTests
     }
 
     [Fact]
+    public void Heat_counts_inquiries_per_parcel_and_keeps_parcels_without_a_pin()
+    {
+        // Distinct ids: leads group by ParcelId, exactly as they do in the database.
+        var pinned = new Parcel
+        {
+            Id = Guid.NewGuid(), Label = "Pinned Lot", Latitude = 14.6, Longitude = 121.0
+        };
+        var unpinned = new Parcel { Id = Guid.NewGuid(), Label = "Unpinned Lot" };
+        var contact = new Contact { FullName = "Buyer" };
+
+        Lead LeadOn(Parcel parcel, int daysAgo) => new()
+        {
+            Contact = contact, Parcel = parcel, ParcelId = parcel.Id, AssignedStaffId = AgentA,
+            Stage = LeadStage.New, CreatedAtUtc = Now.AddDays(-daysAgo)
+        };
+
+        var source = new BiSource(
+            [], [LeadOn(pinned, 3), LeadOn(pinned, 5), LeadOn(unpinned, 2), LeadOn(pinned, 200)],
+            [], [], [], Stages);
+
+        var snapshot = BiCalculator.Build(source, new BiFilter(BiPeriod.Last30Days, null), Now);
+
+        Assert.Equal(2, snapshot.Heat.Count);
+        Assert.Equal("Pinned Lot", snapshot.Heat[0].Label);
+        Assert.Equal(2, snapshot.Heat[0].Inquiries);
+        Assert.Equal(14.6, snapshot.Heat[0].Latitude);
+        Assert.Equal("Unpinned Lot", snapshot.Heat[1].Label);
+        Assert.Null(snapshot.Heat[1].Latitude);
+    }
+
+    [Fact]
     public void Funnel_uses_the_tenants_configured_stage_names()
     {
         BiStage[] renamed =
@@ -285,7 +316,7 @@ public sealed class BiTests
         Assert.Equal(6, kpiGrid.ColumnCount);
         Assert.Equal(1, kpiGrid.RowCount);
         Assert.Equal(3, chartGrid.ColumnCount);
-        Assert.Equal(2, chartGrid.RowCount);
+        Assert.Equal(3, chartGrid.RowCount);
 
         // The 1100 px minimum window leaves this view 765 px. A resize alone must reflow it to
         // three KPI columns and two chart columns, not to the one-chart-wide layout.
@@ -293,7 +324,7 @@ public sealed class BiTests
         Assert.Equal(3, kpiGrid.ColumnCount);
         Assert.Equal(2, kpiGrid.RowCount);
         Assert.Equal(2, chartGrid.ColumnCount);
-        Assert.Equal(3, chartGrid.RowCount);
+        Assert.Equal(4, chartGrid.RowCount);
 
         // The donut keeps a readable legend column at the narrowest two-column chart width.
         var plot = new Rectangle(0, 0, 330, 220);
@@ -306,7 +337,7 @@ public sealed class BiTests
         // Every card sits in a distinct cell and none is squeezed out of the grid.
         Assert.Equal(6, kpiGrid.Controls.Count);
         Assert.All(kpiGrid.Controls.Cast<Control>(), card => Assert.True(card.Width > 0 && card.Height > 0));
-        Assert.Equal(6, chartGrid.Controls.Count);
+        Assert.Equal(7, chartGrid.Controls.Count);
         var cells = chartGrid.Controls.Cast<Control>()
             .Select(card => chartGrid.GetCellPosition(card))
             .ToList();

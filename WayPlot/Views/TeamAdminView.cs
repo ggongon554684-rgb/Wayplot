@@ -15,6 +15,8 @@ public partial class TeamAdminView : UserControl
     {
         InitializeComponent();
         ApplyTheme();
+        btnInvite.Click += (_, _) =>
+            AsyncUiEvent.Run(this, OpenAddUserAsync, "The add-user dialog could not be opened.");
         btnCompanyProfile.Click += (_, _) =>
             AsyncUiEvent.Run(this, OpenCompanyProfileAsync, "The company profile could not be opened.");
         btnDeactivate.Click += (_, _) =>
@@ -42,6 +44,16 @@ public partial class TeamAdminView : UserControl
     {
         set => _presenter = value;
     }
+
+    /// <summary>The signed-in admin, named in the add-user dialog as the person confirming it.</summary>
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public string CurrentUsername { get; set; } = string.Empty;
+
+    /// <summary>Creates a login through the API. Null when the app has no API client.</summary>
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Func<CreateStaffAccountRequest, Task<ServiceResult<CreateStaffAccountResult>>>? AddUserHandler { get; set; }
 
     protected override async void OnLoad(EventArgs e)
     {
@@ -71,14 +83,9 @@ public partial class TeamAdminView : UserControl
         listStaff.Font = Theme.Body;
         listStaff.BackColor = Theme.Surface;
         listStaff.ForeColor = Theme.Text;
-        foreach (var button in new[] { btnInvite, btnChangeRole, btnCompanyProfile, btnDeactivate,
+        foreach (var button in new[] { btnInvite, btnCompanyProfile, btnDeactivate,
                      btnReactivate, btnChangeBranch, btnReassign, btnReassignAll })
             ButtonStyle.Apply(button, button == btnCompanyProfile || button == btnReassignAll);
-        ButtonStyle.ApplyAvailability(
-        [
-            new(btnInvite, true, false, "Not available yet.", false),
-            new(btnChangeRole, true, false, "Not available yet.", false)
-        ], toolTip);
         cboRecordType.Items.AddRange(["Lead", "Contact", "Parcel"]);
         cboRecordType.SelectedIndex = 0;
         chkIncludeOpenLeads.Checked = true;
@@ -344,6 +351,21 @@ public partial class TeamAdminView : UserControl
         {
             if (!IsDisposed) ShowStatus("The records could not be reassigned. Reload and try again.", true);
         }
+    }
+
+    private async Task OpenAddUserAsync()
+    {
+        if (AddUserHandler is null)
+        {
+            ShowStatus("Adding a user needs the API. Start WayPlot.api and try again.", true);
+            return;
+        }
+
+        using var dialog = new StaffAccountDialog(CurrentUsername) { CreateHandler = AddUserHandler };
+        if (dialog.ShowDialog(FindForm()) != DialogResult.OK)
+            return;
+
+        await LoadAsync(dialog.ResultMessage);
     }
 
     private async Task OpenCompanyProfileAsync()

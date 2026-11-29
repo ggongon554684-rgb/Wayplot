@@ -1,4 +1,5 @@
 using System.Text;
+using WayPlot.domain.Common;
 using WayPlot.domain.Contracts;
 using WayPlot.domain.Services.Campaigns;
 using WayPlot.Presenters;
@@ -27,6 +28,8 @@ public partial class CampaignsView : UserControl, ICampaignsView
         _cancelButton.Click += async (_, _) => await CancelAsync();
         _refreshButton.Click += async (_, _) => await RefreshAsync();
         _list.SelectedIndexChanged += (_, _) => ApplyAvailability();
+        // The last column takes the leftover width, so the list never grows a horizontal scrollbar.
+        _list.ClientSizeChanged += (_, _) => FitColumns();
         Load += async (_, _) => await RefreshAsync();
     }
 
@@ -79,6 +82,23 @@ public partial class CampaignsView : UserControl, ICampaignsView
         _statusLabel.ForeColor = isError ? Theme.ErrorText : Theme.TextMuted;
     }
 
+    /// <summary>
+    /// Sizes the review-note column to whatever the other columns leave over, so the table always
+    /// fits the card and no horizontal scrollbar appears. A vertical scrollbar narrows the client
+    /// area, which raises ClientSizeChanged and brings the last column back into view.
+    /// </summary>
+    private void FitColumns()
+    {
+        if (_list.ClientSize.Width <= 0) return;
+        var others = _list.Columns.Cast<ColumnHeader>()
+            .Where(column => column != colNote)
+            .Sum(column => column.Width);
+        var available = _list.ClientSize.Width - others - LogicalToDeviceUnits(4);
+        var width = Math.Max(LogicalToDeviceUnits(140), available);
+        if (colNote.Width != width)
+            colNote.Width = width;
+    }
+
     private async Task RefreshAsync()
     {
         if (Presenter is null) return;
@@ -91,33 +111,39 @@ public partial class CampaignsView : UserControl, ICampaignsView
         if (Presenter is null || IsDisposed) return;
 
         var selected = SelectedCampaignId is { } id && _rows.TryGetValue(id, out var row) ? row : null;
-        _noteBox.Enabled = Presenter.CanReview;
+
+        // A control the role can never use is not drawn at all: a muted button invites a click that
+        // can only fail. Only a control that is momentarily inapplicable stays visible and muted.
         var canWrite = Presenter.CanWrite;
-        var writeReason = Presenter.WriteUnavailableReason;
+        var canReview = Presenter.CanReview;
+        _noteLabel.Visible = canReview;
+        _noteBox.Visible = canReview;
         var noSelection = "Select a campaign first.";
 
         ButtonStyle.ApplyAvailability(
             [
-                new ButtonAvailability(_newButton, true, canWrite, writeReason, false),
-                new ButtonAvailability(_editButton, true, canWrite && selected?.CanEdit == true,
-                    canWrite ? noSelection : writeReason, false),
-                new ButtonAvailability(_submitButton, true, selected?.CanEdit == true && canWrite,
-                    canWrite ? noSelection : writeReason, false),
-                new ButtonAvailability(_approveButton, true, Presenter.CanReview && selected?.CanReview == true,
-                    Presenter.CanReview ? "Nothing is waiting for approval." : "Only a Tenant Admin can approve a campaign.",
-                    ButtonKind.Secondary),
-                new ButtonAvailability(_rejectButton, true, Presenter.CanReview && selected?.CanReview == true,
-                    Presenter.CanReview ? "Nothing is waiting for approval." : "Only a Tenant Admin can reject a campaign.",
-                    ButtonKind.Secondary),
-                new ButtonAvailability(_exportButton, true, canWrite && selected?.CanExport == true,
-                    canWrite ? "An approved campaign can be exported." : writeReason, false),
-                new ButtonAvailability(_markSentButton, true, canWrite && selected?.CanMarkSent == true,
-                    canWrite ? "Export an approved campaign first." : writeReason, false),
-                new ButtonAvailability(_cancelButton, true, canWrite && selected?.CanCancel == true,
-                    canWrite ? noSelection : writeReason, false),
+                new ButtonAvailability(_newButton, canWrite, canWrite, null, false),
+                new ButtonAvailability(_editButton, canWrite, canWrite && selected?.CanEdit == true,
+                    canWrite ? noSelection : null, false),
+                new ButtonAvailability(_submitButton, canWrite, canWrite && selected?.CanEdit == true,
+                    canWrite ? noSelection : null, false),
+                new ButtonAvailability(_approveButton, canReview, canReview && selected?.CanReview == true,
+                    "Nothing is waiting for approval.", ButtonKind.Secondary),
+                new ButtonAvailability(_rejectButton, canReview, canReview && selected?.CanReview == true,
+                    "Nothing is waiting for approval.", ButtonKind.Secondary),
+                new ButtonAvailability(_exportButton, canWrite, canWrite && selected?.CanExport == true,
+                    "An approved campaign can be exported.", false),
+                new ButtonAvailability(_markSentButton, canWrite, canWrite && selected?.CanMarkSent == true,
+                    "Export an approved campaign first.", false),
+                new ButtonAvailability(_cancelButton, canWrite, canWrite && selected?.CanCancel == true,
+                    canWrite ? noSelection : null, false),
                 new ButtonAvailability(_refreshButton, true, true, null, false)
             ],
             _toolTip);
+
+        // A reviewer looking at a draft is told why Approve is muted, instead of guessing.
+        if (canReview && selected is { Status: not CampaignStatus.PendingApproval })
+            _statusLabel.Text = "This campaign is not waiting for approval. Submit the draft first.";
     }
 
     private async Task NewAsync()

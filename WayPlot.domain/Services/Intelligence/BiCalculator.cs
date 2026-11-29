@@ -382,13 +382,29 @@ public static class BiCalculator
             ? "all agents"
             : staffNames.GetValueOrDefault(agentId.Value, "selected agent");
 
+        // Where buyers are inquiring: every lead created in the period, grouped by its parcel.
+        // Parcels without coordinates still rank, they just cannot be placed on the map.
+        var heat = periodLeads
+            .Where(lead => lead.Parcel is not null)
+            .GroupBy(lead => lead.ParcelId)
+            .Select(group => new
+            {
+                Parcel = group.First().Parcel,
+                Count = group.Count()
+            })
+            .OrderByDescending(item => item.Count)
+            .ThenBy(item => item.Parcel.Label, StringComparer.OrdinalIgnoreCase)
+            .Select(item => new BiHeatPoint(
+                item.Parcel.Label, item.Count, item.Parcel.Latitude, item.Parcel.Longitude))
+            .ToList();
+
         return new BiSnapshot(
             filter,
             $"{PeriodText(filter.Period)} · {agentCaption}",
             staff.Where(member => member.Role is Roles.Agent or Roles.BranchManager)
                 .Select(member => new BiAgent(member.Id, member.FullName))
                 .ToList(),
-            kpis, charts, drilldowns);
+            kpis, charts, drilldowns, heat);
 
         IReadOnlyList<BiColumn> Columns(params string[] names) =>
             names.Select(name => new BiColumn(name, name is "Value" or "Amount")).ToList();

@@ -56,7 +56,7 @@ public sealed class BiReportCsvTests
             [new BiChart("by-source", "Leads by source", "Snapshot", BiChartKind.Column,
                 ["Walk in", "Referral", "Event"],
                 [new BiSeries("Leads", [2m, 1m])], false)],
-            []));
+            [], []));
 
         Assert.Contains("Chart,Leads by source,Leads,Referral,1", csv);
         Assert.DoesNotContain("Event", csv);
@@ -66,7 +66,7 @@ public sealed class BiReportCsvTests
     public void An_empty_snapshot_still_writes_the_header_and_the_caption()
     {
         var csv = BiReportCsv.Build(new BiSnapshot(
-            new BiFilter(BiPeriod.Last30Days, null), "Last 30 days · All agents", [], [], [], []));
+            new BiFilter(BiPeriod.Last30Days, null), "Last 30 days · All agents", [], [], [], [], []));
 
         var lines = csv.Split(Environment.NewLine);
 
@@ -95,5 +95,6 @@ public sealed class BiReportCsvTests
             new BiChart("collected", "Collected", "Payments received", BiChartKind.Column,
                 ["Block 1, Lot 2"], [new BiSeries("Paid", [1250m])], true)
         ],
+        [],
         []);
 }

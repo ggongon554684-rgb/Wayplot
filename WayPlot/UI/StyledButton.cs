@@ -111,6 +111,25 @@ public sealed class StyledButton : Button
         button.Invalidate();
     }
 
+    /// <summary>
+    /// Gives a row of buttons one width so they line up: each keeps its own text, and the row uses
+    /// the widest measured button. Buttons that are not visible are ignored.
+    /// </summary>
+    public static void AlignWidths(params Button[] buttons)
+    {
+        ArgumentNullException.ThrowIfNull(buttons);
+        var visible = buttons.Where(button => button is { Visible: true }).ToList();
+        if (visible.Count == 0) return;
+
+        var width = visible.Max(button => Math.Max(
+            button.Width, button.GetPreferredSize(Size.Empty).Width));
+        foreach (var button in visible)
+        {
+            button.AutoSize = false;
+            button.Width = width;
+        }
+    }
+
     internal static void ApplyAvailabilityCore(IEnumerable<ButtonAvailability> controls, ToolTip toolTip)
     {
         ArgumentNullException.ThrowIfNull(controls);

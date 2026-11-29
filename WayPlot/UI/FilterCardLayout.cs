@@ -36,7 +36,12 @@ public static class FilterCardLayout
     /// Content-driven card height: the tallest visible child (or the sum of wrapped rows) plus
     /// equal top and bottom padding of at least 12 logical px. No maximum is applied.
     /// </summary>
-    public static FilterCardMeasurements Measure(int contentLogicalHeight, int paddingLogical, int dpi)
+    /// <param name="verticalMargin">
+    /// The card's own top and bottom margin in device pixels. A docked card is laid out inside its
+    /// row minus its margin, so a row that ignores it clips the content by exactly that amount.
+    /// </param>
+    public static FilterCardMeasurements Measure(
+        int contentLogicalHeight, int paddingLogical, int dpi, int verticalMargin = 0)
     {
         var effective = dpi > 0 ? dpi : BaselineDpi;
         var padding = Math.Max(Theme.SpaceMd, paddingLogical);
@@ -44,7 +49,8 @@ public static class FilterCardLayout
         var bottom = top;
         var content = Scale(Math.Max(0, contentLogicalHeight), effective);
         return new FilterCardMeasurements(
-            Math.Max(0, contentLogicalHeight), top, bottom, content, content + top + bottom);
+            Math.Max(0, contentLogicalHeight), top, bottom, content,
+            content + top + bottom + Math.Max(0, verticalMargin));
     }
 
     /// <summary>The natural width of a visible control, including its margin.</summary>

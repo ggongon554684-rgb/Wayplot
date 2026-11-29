@@ -1,4 +1,4 @@
-﻿using WayPlot.domain.Services.Actions;
+using WayPlot.domain.Services.Actions;
 using WayPlot.Presenters;
 using WayPlot.UI;
 
@@ -139,6 +139,8 @@ public partial class MainShell : Form
         _displayNamePreferredWidth = TextRenderer.MeasureText(_displayName.Text, _displayName.Font).Width
             + LogicalToDeviceUnits(Theme.SpaceSm);
         _displayNameToolTip.SetToolTip(_displayName, _displayName.Text);
+        _displayName.Cursor = Cursors.Hand;
+        _displayName.Click += (_, _) => AccountRequested?.Invoke();
         AddTopBarItem(_displayName, 10);
 
         // The reminder bell sits in the header for anyone who can see the Actions screen, so a
@@ -342,6 +344,12 @@ public partial class MainShell : Form
     }
 
     public event EventHandler? SignOutRequested;
+
+    /// <summary>Raised when the signed-in name in the top bar is clicked; the host opens the account.</summary>
+    [System.ComponentModel.Browsable(false)]
+    [System.ComponentModel.DesignerSerializationVisibility(
+        System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public Action? AccountRequested { get; set; }
     public bool IsSigningOut { get; private set; }
 
     /// <summary>Adds a control to the top-bar right slot, ordered by Order.</summary>

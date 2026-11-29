@@ -199,16 +199,19 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
             var actionsHeight = FilterCardLayout.FlowHeight(headerButtons);
             var contentDevice = wrapped ? filtersHeight + actionsHeight : Math.Max(filtersHeight, actionsHeight);
             var paddingLogical = FilterCardLayout.ToLogical(filterCard.Padding.Top, dpi);
+            var margin = filterCard.Margin.Vertical;
             var measured = FilterCardLayout.Measure(
-                FilterCardLayout.ToLogical(contentDevice, dpi), paddingLogical, dpi);
+                FilterCardLayout.ToLogical(contentDevice, dpi), paddingLogical, dpi, margin);
             if (Math.Abs(filterBody.Height - measured.ContentHeight) > 0.5f)
                 filterBody.Height = measured.ContentHeight;
             filterBody.PerformLayout();
             root.RowStyles[0].SizeType = SizeType.Absolute;
             if (Math.Abs(root.RowStyles[0].Height - measured.CardHeight) > 0.5f)
                 root.RowStyles[0].Height = measured.CardHeight;
-            if (Math.Abs(filterCard.Height - measured.CardHeight) > 0.5f)
-                filterCard.Height = measured.CardHeight;
+            // The card is docked inside the row minus its margin, so it is that much shorter.
+            var cardHeight = Math.Max(0, measured.CardHeight - margin);
+            if (Math.Abs(filterCard.Height - cardHeight) > 0.5f)
+                filterCard.Height = cardHeight;
             pnlFilters.PerformLayout();
             headerButtons.PerformLayout();
         }

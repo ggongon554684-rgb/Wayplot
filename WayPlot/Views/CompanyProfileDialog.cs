@@ -14,6 +14,8 @@ public partial class CompanyProfileDialog : DialogBase
     {
         Heading = "Company profile";
         Text = "Company profile";
+        // The dialog is reached from the account menu as well as the Team screen, so the heading
+        // says what the details are for instead of only naming the feature.
 
         txtName = new TextBox { Dock = DockStyle.Fill, MaxLength = 150 };
         txtContactNumbers = new TextBox { Dock = DockStyle.Fill, MaxLength = 200 };
@@ -36,6 +38,15 @@ public partial class CompanyProfileDialog : DialogBase
 
         var section = new FormSection("Company details");
         section.AddRows([
+            new FieldRow(new Label
+            {
+                AutoSize = true,
+                Font = Theme.Small,
+                ForeColor = Theme.TextMuted,
+                MaximumSize = new Size(LogicalToDeviceUnits(520), 0),
+                Text = "These details appear on the documents and CSV files this workspace produces.",
+                UseMnemonic = false
+            }),
             new FieldRow(txtName) { LabelText = "Company name", Required = true },
             new FieldRow(txtContactNumbers) { LabelText = "Contact numbers" },
             new FieldRow(txtEmail) { LabelText = "Email" },

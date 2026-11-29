@@ -77,7 +77,7 @@ partial class CampaignsView
         _toolbar.Dock = DockStyle.Fill;
         _toolbar.FlowDirection = FlowDirection.LeftToRight;
         _toolbar.WrapContents = true;
-        _toolbar.AutoScroll = true;
+        _toolbar.AutoScroll = false;
         _toolbar.BackColor = Theme.Surface;
         _toolbar.Name = "_toolbar";
         _toolbar.Padding = new Padding(Theme.SpaceMd);

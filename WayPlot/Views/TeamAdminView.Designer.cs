@@ -10,7 +10,6 @@ namespace WayPlot.Views
         private Label lblStatus;
         private FlowLayoutPanel headerButtons;
         private StyledButton btnInvite;
-        private StyledButton btnChangeRole;
         private StyledButton btnCompanyProfile;
         private WayPlot.UI.Card staffCard;
         private ListView listStaff;
@@ -58,7 +57,6 @@ namespace WayPlot.Views
             lblStatus = new Label();
             headerButtons = new FlowLayoutPanel();
             btnInvite = new StyledButton();
-            btnChangeRole = new StyledButton();
             btnCompanyProfile = new StyledButton();
             staffCard = new WayPlot.UI.Card();
             listStaff = new ListView();
@@ -116,10 +114,8 @@ namespace WayPlot.Views
             headerButtons.FlowDirection = FlowDirection.RightToLeft;
             headerButtons.WrapContents = false;
             headerButtons.Controls.Add(btnInvite);
-            headerButtons.Controls.Add(btnChangeRole);
             headerButtons.Controls.Add(btnCompanyProfile);
-            btnInvite.Text = "Invite";
-            btnChangeRole.Text = "Change role";
+            btnInvite.Text = "Add user";
             btnCompanyProfile.Text = "Company profile";
             btnCompanyProfile.Primary = true;
             var headerRow = new TableLayoutPanel

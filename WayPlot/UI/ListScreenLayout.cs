@@ -288,7 +288,8 @@ public sealed class ListScreenLayout : UserControl
             : Math.Max(Math.Max(searchHeight, filtersHeight), actionsHeight);
         var paddingLogical = FilterCardLayout.ToLogical(_filterCard.Padding.Top, dpi);
         var measured = FilterCardLayout.Measure(
-            FilterCardLayout.ToLogical(contentDevice, dpi), paddingLogical, dpi);
+            FilterCardLayout.ToLogical(contentDevice, dpi), paddingLogical, dpi,
+            _filterCard.Margin.Vertical);
         changed |= SetHeight(_filterRow, measured.ContentHeight);
         _filterRow.PerformLayout();
         _root.RowStyles[0].SizeType = SizeType.Absolute;
