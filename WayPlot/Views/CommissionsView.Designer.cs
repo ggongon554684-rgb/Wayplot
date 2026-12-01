@@ -35,6 +35,7 @@ namespace WayPlot.Views
             colStatus = new DataGridViewTextBoxColumn();
             colCreated = new DataGridViewTextBoxColumn();
             colPaid = new DataGridViewTextBoxColumn();
+            colAction = new DataGridViewTextBoxColumn();
 
             actionToolTip = new ToolTip(components);
 
@@ -115,7 +116,7 @@ namespace WayPlot.Views
             screen.Grid.AutoGenerateColumns = false;
             screen.Grid.Columns.AddRange(new DataGridViewColumn[]
             {
-                colPayout, colContact, colParcel, colAmount, colStatus, colCreated, colPaid
+                colPayout, colContact, colParcel, colAmount, colStatus, colCreated, colPaid, colAction
             });
             colPayout.DataPropertyName = "Kind";
             colPayout.HeaderText = "Payout";
@@ -138,6 +139,10 @@ namespace WayPlot.Views
             colPaid.DataPropertyName = "PaidAtUtc";
             colPaid.HeaderText = "Paid date";
             colPaid.Name = "colPaid";
+            colAction.HeaderText = "Action";
+            colAction.Name = "colAction";
+            colAction.SortMode = DataGridViewColumnSortMode.NotSortable;
+            colAction.ReadOnly = true;
 
             AutoScaleDimensions = new SizeF(96F, 96F);
             AutoScaleMode = AutoScaleMode.Dpi;
@@ -169,6 +174,7 @@ namespace WayPlot.Views
         private DataGridViewTextBoxColumn colStatus;
         private DataGridViewTextBoxColumn colCreated;
         private DataGridViewTextBoxColumn colPaid;
+        private DataGridViewTextBoxColumn colAction;
         private ToolTip actionToolTip;
     }
 }

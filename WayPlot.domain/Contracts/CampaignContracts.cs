@@ -39,7 +39,8 @@ public sealed record CampaignDraft(
     string? Subject,
     string Body,
     CampaignAudienceFilter Filter,
-    int Version = 0);
+    int Version = 0,
+    IReadOnlyList<string>? Promotions = null);
 
 /// <summary>One row of the campaign list, with the buttons this session may use already decided.</summary>
 public sealed record CampaignListItem(
@@ -76,7 +77,8 @@ public sealed record CampaignDetail(
     CampaignStatus Status,
     string? ReviewNote,
     int RecipientCount,
-    int Version);
+    int Version,
+    IReadOnlyList<string> Promotions);
 
 /// <summary>The text a person copies for a payment reminder. The app prepares it and never sends it.</summary>
 public sealed record PaymentReminderText(Guid DealId, Guid ContactId, string Address, string Text);

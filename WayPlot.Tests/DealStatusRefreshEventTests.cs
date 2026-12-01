@@ -226,6 +226,9 @@ public sealed class DealStatusRefreshEventTests
             public Task<bool> ActiveForParcelExistsAsync(Guid parcelId) => throw new NotImplementedException();
             public Task<Deal?> GetActiveForParcelAsync(Guid parcelId) => throw new NotImplementedException();
             public Task<bool> HasOtherLiveDealForContactAsync(Guid contactId, Guid exceptDealId) => throw new NotImplementedException();
+            public Task<IReadOnlyList<Guid>> ListFullyPaidParcelIdsAsync() =>
+                Task.FromResult<IReadOnlyList<Guid>>([]);
+
             public Task<IReadOnlyList<DealStatus>> ListStatusesByParcelAsync(Guid parcelId) => throw new NotImplementedException();
             public Task<IReadOnlyList<Deal>> ListByLeadAsync(Guid leadId) => throw new NotImplementedException();
             public Task<IReadOnlyList<Deal>> ListByContactAsync(Guid contactId, WayPlot.domain.Services.DataCollection.TenantDataScope? scope = null) => throw new NotImplementedException();

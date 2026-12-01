@@ -186,6 +186,8 @@ public interface IDealRepository
     Task<Deal?> GetActiveForParcelAsync(Guid parcelId);
     Task<bool> HasOtherLiveDealForContactAsync(Guid contactId, Guid exceptDealId);
     Task<IReadOnlyList<DealStatus>> ListStatusesByParcelAsync(Guid parcelId);
+    /// <summary>Parcel ids held by a FullyPaid deal. Those lots are sold, paid off and off the map.</summary>
+    Task<IReadOnlyList<Guid>> ListFullyPaidParcelIdsAsync();
     Task<IReadOnlyList<Deal>> ListByLeadAsync(Guid leadId);
     Task<IReadOnlyList<Deal>> ListByContactAsync(Guid contactId, TenantDataScope? scope = null);
     void Add(Deal deal);

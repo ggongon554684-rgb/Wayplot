@@ -131,6 +131,7 @@ public static class AppModules
                 () =>
                 {
                     var view = new BusinessIntelligenceView();
+                    view.ConfigureMapTiles(mapTileOptions);
                     view.Presenter = new BusinessIntelligencePresenter(
                         view,
                         services.GetRequiredService<BusinessIntelligenceService>());
@@ -146,6 +147,7 @@ public static class AppModules
                 () =>
                 {
                     var view = new BusinessIntelligenceView { Personal = true };
+                    view.ConfigureMapTiles(mapTileOptions);
                     view.Presenter = new BusinessIntelligencePresenter(
                         view,
                         services.GetRequiredService<BusinessIntelligenceService>());

@@ -1,4 +1,5 @@
 using System.Drawing;
+using System.Reflection;
 using System.Windows.Forms;
 using WayPlot.domain.Common;
 using WayPlot.domain.Contracts;
@@ -41,6 +42,55 @@ public sealed class BiTests
         Assert.Equal("₱110,000.00", Kpi(snapshot, "pending-commissions").Value);
         Assert.Equal("3 payouts pending", Kpi(snapshot, "pending-commissions").Note);
         Assert.Equal("1", Kpi(snapshot, "open-leads").Value);
+    }
+
+    [Fact]
+    public void Drilldown_rows_carry_the_record_that_opens_them()
+    {
+        var source = Source();
+
+        var snapshot = BiCalculator.Build(source, BiFilter.Default, Now);
+
+        var pipeline = snapshot.Find("pipeline")!;
+        Assert.NotEmpty(pipeline.Rows);
+        Assert.All(pipeline.Rows, row =>
+        {
+            Assert.Equal(BiRecordKind.Deal, row.RecordKind);
+            Assert.Contains(row.RecordId, source.Deals.Select(deal => (Guid?)deal.Id));
+        });
+
+        var openLeads = snapshot.Find("open-leads")!;
+        Assert.NotEmpty(openLeads.Rows);
+        Assert.All(openLeads.Rows, row => Assert.Equal(BiRecordKind.Lead, row.RecordKind));
+
+        // A payout row has no single screen of its own, so it must not pretend to open one.
+        Assert.All(snapshot.Find("pending-commissions")!.Rows, row => Assert.False(row.HasRecord));
+    }
+
+    [Fact]
+    public void Drilldown_row_click_hands_back_its_record_and_ignores_rows_without_one()
+    {
+        var dealId = Guid.NewGuid();
+        var withRecord = new BiDrillRow(
+            ["Bago Lot 12", "₱1.00"], RecordKind: BiRecordKind.Deal, RecordId: dealId);
+        var withoutRecord = new BiDrillRow(["Referral bonus", "₱1.00"]);
+        var drilldown = new BiDrilldown(
+            "pipeline", "Pipeline deals", "Open deals.", [new BiColumn("Client", false)],
+            [withRecord, withoutRecord]);
+
+        using var dialog = new BiDrilldownDialog();
+        dialog.LoadDrilldown(drilldown, row => row.HasRecord);
+
+        OpenRow(dialog, 1);
+        Assert.Null(dialog.RequestedRecord);
+
+        OpenRow(dialog, 0);
+        Assert.Same(withRecord, dialog.RequestedRecord);
+
+        static void OpenRow(BiDrilldownDialog target, int index) =>
+            typeof(BiDrilldownDialog)
+                .GetMethod("OpenRow", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(target, [index]);
     }
 
     [Fact]
@@ -316,7 +366,7 @@ public sealed class BiTests
         Assert.Equal(6, kpiGrid.ColumnCount);
         Assert.Equal(1, kpiGrid.RowCount);
         Assert.Equal(3, chartGrid.ColumnCount);
-        Assert.Equal(3, chartGrid.RowCount);
+        Assert.Equal(2, chartGrid.RowCount);
 
         // The 1100 px minimum window leaves this view 765 px. A resize alone must reflow it to
         // three KPI columns and two chart columns, not to the one-chart-wide layout.
@@ -324,7 +374,7 @@ public sealed class BiTests
         Assert.Equal(3, kpiGrid.ColumnCount);
         Assert.Equal(2, kpiGrid.RowCount);
         Assert.Equal(2, chartGrid.ColumnCount);
-        Assert.Equal(4, chartGrid.RowCount);
+        Assert.Equal(3, chartGrid.RowCount);
 
         // The donut keeps a readable legend column at the narrowest two-column chart width.
         var plot = new Rectangle(0, 0, 330, 220);
@@ -337,11 +387,28 @@ public sealed class BiTests
         // Every card sits in a distinct cell and none is squeezed out of the grid.
         Assert.Equal(6, kpiGrid.Controls.Count);
         Assert.All(kpiGrid.Controls.Cast<Control>(), card => Assert.True(card.Width > 0 && card.Height > 0));
-        Assert.Equal(7, chartGrid.Controls.Count);
+        Assert.Equal(6, chartGrid.Controls.Count);
         var cells = chartGrid.Controls.Cast<Control>()
             .Select(card => chartGrid.GetCellPosition(card))
             .ToList();
         Assert.Equal(cells.Count, cells.Distinct().Count());
+
+        // The demand map is not a chart cell any more: it owns the full-width row under the grid,
+        // so an admin reads the whole city instead of a squeezed third of a row.
+        var heat = Descendants(view).OfType<InquiryHeatMap>().Single();
+        var rank = Descendants(view).OfType<HeatRankList>().Single();
+        Assert.Same(heat.Parent, rank.Parent);
+        var heatCard = Assert.IsType<Card>(heat.Parent!.Parent!.Parent);
+        var content = Assert.IsType<TableLayoutPanel>(heatCard.Parent);
+        Assert.Equal(3, content.GetRow(heatCard));
+        Assert.Equal(0, content.GetColumn(heatCard));
+        Assert.Equal(1, content.GetColumnSpan(heatCard));
+        Assert.DoesNotContain(chartGrid.Controls.Cast<Control>(),
+            child => child is Card card && card.Content.Controls.OfType<InquiryHeatMap>().Any());
+        Assert.True(heatCard.Width > content.ClientSize.Width / 2,
+            $"the map row was {heatCard.Width} px inside a {content.ClientSize.Width} px page");
+        Assert.True(heatCard.Height >= heatCard.Width / 5,
+            $"the map card was {heatCard.Width}x{heatCard.Height}, too short to show a city");
     }
 
     // ---------------------------------------------------------------- layout helpers

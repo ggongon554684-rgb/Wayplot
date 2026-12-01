@@ -386,8 +386,10 @@ public sealed class ParcelService(
         await using var uow = uowFactory.Create();
         var parcels = await TimingLog.Run(
             "ParcelService.ListAsync.parcels", () => uow.Parcels.ListAsync());
+        var paidOff = (await uow.Deals.ListFullyPaidParcelIdsAsync()).ToHashSet();
         return ServiceResult<IReadOnlyList<ParcelDto>>.Success(
-            parcels.Select(parcel => ToDto(parcel, parcel.Owner)).ToList());
+            parcels.Select(parcel => ToDto(parcel, parcel.Owner,
+                ParcelArchiveRules.IsArchived(parcel.Status, paidOff.Contains(parcel.Id)))).ToList());
     }
 
     public async Task<ServiceResult<IReadOnlyList<ParcelFilterOption>>> ListFilterOptionsAsync()
@@ -516,7 +518,7 @@ public sealed class ParcelService(
             : GeometryValues.Fail(markerValidation.Message);
     }
 
-    private static ParcelDto ToDto(Parcel parcel, Owner owner)
+    private static ParcelDto ToDto(Parcel parcel, Owner owner, bool isArchived = false)
     {
         var pricePerSqm = parcel.AreaSqm > 0 ? Math.Round(parcel.Price / parcel.AreaSqm, 2) : 0m;
         var reservationPercent = parcel.Price > 0 ? Math.Round(parcel.ReservationFee / parcel.Price * 100m, 2) : 0m;
@@ -526,7 +528,7 @@ public sealed class ParcelService(
             parcel.ReservationFee, reservationPercent, parcel.Status, parcel.GeoJson, parcel.Latitude, parcel.Longitude,
             parcel.TaxDeclarationNo, parcel.TitleNo, parcel.Utilities, parcel.RoadAccess,
             owner.Id, owner.Name, owner.Phone, owner.Email, owner.ListingAgreementOnFile, parcel.AssignedStaffId,
-            parcel.UpdatedBy, parcel.UpdatedAtUtc.ToLocalTime());
+            parcel.UpdatedBy, parcel.UpdatedAtUtc.ToLocalTime(), isArchived);
     }
 
     private static OwnerDto ToDto(Owner owner) =>

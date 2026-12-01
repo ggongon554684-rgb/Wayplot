@@ -246,7 +246,7 @@ public static class BiCalculator
                     .Select(deal => new BiDrillRow([
                         ClientName(deal), ParcelLabel(deal), AgentName(deal, staffNames),
                         Pretty(deal.Status), Money(deal.Price)
-                    ]))
+                    ], RecordKind: BiRecordKind.Deal, RecordId: deal.Id))
                     .ToList(),
                 "Total pipeline", Money(activeDeals.Sum(deal => deal.Price))),
 
@@ -259,7 +259,7 @@ public static class BiCalculator
                     .Select(item => new BiDrillRow([
                         Date(item.Payment.PaidAtUtc), item.Payment.ReceiptNo,
                         ClientName(item.Deal), Pretty(item.Payment.Method), Money(item.Payment.Amount)
-                    ]))
+                    ], RecordKind: BiRecordKind.Deal, RecordId: item.Deal.Id))
                     .ToList(),
                 "Total collected", Money(periodPayments.Sum(item => item.Payment.Amount))),
 
@@ -271,7 +271,7 @@ public static class BiCalculator
                     .Select(deal => new BiDrillRow([
                         Date(deal.ConfirmedAtUtc!.Value), ClientName(deal), ParcelLabel(deal),
                         AgentName(deal, staffNames), Money(deal.Price)
-                    ]))
+                    ], RecordKind: BiRecordKind.Deal, RecordId: deal.Id))
                     .ToList(),
                 "Total closed", Money(closedDeals.Sum(deal => deal.Price))),
 
@@ -301,7 +301,7 @@ public static class BiCalculator
                     .Select(lead => new BiDrillRow([
                         ContactName(lead), ParcelLabel(lead), AgentName(lead, staffNames),
                         StageName(lead.Stage), Date(lead.CreatedAtUtc)
-                    ]))
+                    ], RecordKind: BiRecordKind.Lead, RecordId: lead.Id))
                     .ToList()),
 
             new("open-leads",
@@ -313,7 +313,7 @@ public static class BiCalculator
                     .Select(lead => new BiDrillRow([
                         ContactName(lead), ParcelLabel(lead), AgentName(lead, staffNames),
                         StageName(lead.Stage), Date(lead.LastActivityAtUtc)
-                    ]))
+                    ], RecordKind: BiRecordKind.Lead, RecordId: lead.Id))
                     .ToList()),
 
             new("trend",
@@ -329,7 +329,7 @@ public static class BiCalculator
                 deals.Select(deal => new BiDrillRow([
                         ClientName(deal), ParcelLabel(deal), AgentName(deal, staffNames),
                         Pretty(deal.Status), Money(deal.Price)
-                    ], Array.IndexOf(DealStatusOrder, deal.Status)))
+                    ], Array.IndexOf(DealStatusOrder, deal.Status), BiRecordKind.Deal, deal.Id))
                     .ToList()),
 
             new("lead-source",
@@ -341,7 +341,7 @@ public static class BiCalculator
                         var source = lead.Contact?.Source ?? LeadSource.Other;
                         return new BiDrillRow([
                             ContactName(lead), Pretty(source), StageName(lead.Stage), AgentName(lead, staffNames)
-                        ], Array.IndexOf(LeadSourceOrder, source));
+                        ], Array.IndexOf(LeadSourceOrder, source), BiRecordKind.Lead, lead.Id);
                     })
                     .ToList()),
 
@@ -351,7 +351,7 @@ public static class BiCalculator
                 Columns("Lead", "Parcel", "Agent", "Stage"),
                 leads.Select(lead => new BiDrillRow([
                         ContactName(lead), ParcelLabel(lead), AgentName(lead, staffNames), StageName(lead.Stage)
-                    ], funnelStages.FindIndex(stage => stage.Stage == lead.Stage)))
+                    ], funnelStages.FindIndex(stage => stage.Stage == lead.Stage), BiRecordKind.Lead, lead.Id))
                     .ToList()),
 
             new("agents",
@@ -362,7 +362,7 @@ public static class BiCalculator
                     .Select(deal => new BiDrillRow([
                             Date(deal.ConfirmedAtUtc!.Value), ClientName(deal), ParcelLabel(deal),
                             AgentName(deal, staffNames), Money(deal.Price)
-                        ], agentIndex.GetValueOrDefault(deal.AgentStaffId, -1)))
+                        ], agentIndex.GetValueOrDefault(deal.AgentStaffId, -1), BiRecordKind.Deal, deal.Id))
                     .ToList()),
 
             new("methods",
@@ -374,7 +374,7 @@ public static class BiCalculator
                     .Select(item => new BiDrillRow([
                             Date(item.Payment.PaidAtUtc), item.Payment.ReceiptNo, ClientName(item.Deal),
                             Pretty(item.Payment.Method), Money(item.Payment.Amount)
-                        ], BucketIndex(buckets, item.Payment.PaidAtUtc)))
+                        ], BucketIndex(buckets, item.Payment.PaidAtUtc), BiRecordKind.Deal, item.Deal.Id))
                     .ToList())
         };
 
@@ -572,7 +572,7 @@ public static class BiCalculator
             if (bucket < 0) continue;
             rows.Add(new BiDrillRow([
                 buckets[bucket].Label, "Collection", item.Payment.ReceiptNo, Money(item.Payment.Amount)
-            ], bucket));
+            ], bucket, BiRecordKind.Deal, item.Deal.Id));
         }
 
         foreach (var commission in commissions)

@@ -46,6 +46,7 @@ public partial class ParcelMapView : UserControl, IParcelMapView, IScreenView
     private int _modeVertexCount;
     private bool _savingGeometry;
     private Guid? _pendingParcelId;
+    private Guid? _pendingLeadId;
     private bool _applyingSplitterLayout;
 
     [Browsable(false)]
@@ -58,6 +59,23 @@ public partial class ParcelMapView : UserControl, IParcelMapView, IScreenView
             _pendingParcelId = value;
             if (IsHandleCreated && value is { } id && _presenter is not null)
                 _ = SelectPendingParcelAsync(id);
+        }
+    }
+
+    /// <summary>
+    /// Set by the shell when another screen hands off one lead (the dashboard's tables do this).
+    /// The file opens once the screen has loaded its presenter.
+    /// </summary>
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Guid? PendingLeadId
+    {
+        get => _pendingLeadId;
+        set
+        {
+            _pendingLeadId = value;
+            if (IsHandleCreated && value is { } id && _presenter is not null)
+                _ = OpenLeadFileAsync(id);
         }
     }
 
@@ -169,6 +187,11 @@ public partial class ParcelMapView : UserControl, IParcelMapView, IScreenView
                 {
                     _pendingParcelId = null;
                     await _presenter.SelectAsync(parcelId);
+                }
+                if (_pendingLeadId is { } leadId)
+                {
+                    _pendingLeadId = null;
+                    await OpenLeadFileAsync(leadId);
                 }
             }
         }
@@ -1497,9 +1520,17 @@ public partial class ParcelMapView : UserControl, IParcelMapView, IScreenView
 
     private async Task OpenLeadFileAsync()
     {
-        if (_presenter is null || listLeads.SelectedItems.Count == 0 ||
+        if (listLeads.SelectedItems.Count == 0 ||
             listLeads.SelectedItems[0].Tag is not Guid leadId)
             return;
+
+        await OpenLeadFileAsync(leadId);
+    }
+
+    /// <summary>Opens one lead's file by id, so a hand-off from another screen needs no selection.</summary>
+    public async Task OpenLeadFileAsync(Guid leadId)
+    {
+        if (_presenter is null) return;
 
         var result = await _presenter.GetLeadFileAsync(leadId);
         if (IsDisposed) return;

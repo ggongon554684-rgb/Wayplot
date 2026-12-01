@@ -162,6 +162,7 @@ public sealed class CampaignService(
             campaign.Name = draft.Name.Trim();
             campaign.ParcelId = draft.ParcelId;
             campaign.Offer = draft.Offer.Trim();
+            campaign.PromotionsJson = JsonSerializer.Serialize(NormalizePromotions(draft.Promotions));
             campaign.ValidFromUtc = draft.ValidFromUtc;
             campaign.ValidToUtc = draft.ValidToUtc;
             campaign.Channel = draft.Channel;
@@ -733,5 +734,31 @@ public sealed class CampaignService(
         campaign.Id, campaign.Name, campaign.ParcelId, campaign.Offer,
         campaign.ValidFromUtc, campaign.ValidToUtc, campaign.Channel, campaign.Subject, campaign.Body,
         Deserialize(campaign.AudienceJson), campaign.Status, campaign.ReviewNote,
-        campaign.RecipientCount, campaign.Version);
+        campaign.RecipientCount, campaign.Version, Promotions(campaign.PromotionsJson));
+
+    /// <summary>
+    /// The checklist is a short list of labels, so blanks, repeats and over-long entries are dropped
+    /// here rather than stored. Twelve is enough to describe any campaign the editor offers.
+    /// </summary>
+    private static IReadOnlyList<string> NormalizePromotions(IReadOnlyList<string>? promotions) =>
+        (promotions ?? [])
+            .Select(item => (item ?? string.Empty).Trim())
+            .Where(item => item.Length > 0)
+            .Select(item => item.Length > 60 ? item[..60] : item)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(12)
+            .ToList();
+
+    private static IReadOnlyList<string> Promotions(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return [];
+        try
+        {
+            return NormalizePromotions(JsonSerializer.Deserialize<List<string>>(json));
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+    }
 }

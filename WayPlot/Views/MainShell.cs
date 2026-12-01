@@ -94,6 +94,7 @@ public partial class MainShell : Form
     private Guid? _pendingParcelId;
     private Guid? _pendingContactId;
     private Guid? _pendingDealId;
+    private Guid? _pendingLeadId;
     private IReadOnlySet<string> _visibleKeys = new HashSet<string>();
 
     public MainShell(
@@ -379,6 +380,12 @@ public partial class MainShell : Form
         _sidebar.SelectKey("deals");
     }
 
+    public void ShowLead(Guid leadId)
+    {
+        _pendingLeadId = leadId;
+        _sidebar.SelectKey("parcel-map");
+    }
+
     private void BuildLayout()
     {
         var pad = LogicalToDeviceUnits(Theme.SpaceMd);
@@ -519,6 +526,18 @@ public partial class MainShell : Form
         {
             dealsView.ShowDealSelection = dealId;
             _pendingDealId = null;
+        }
+        if (key == "parcel-map" && _pendingLeadId is { } leadId && view is ParcelMapView leadMap)
+        {
+            leadMap.PendingLeadId = leadId;
+            _pendingLeadId = null;
+        }
+        if (view is BusinessIntelligenceView intelligenceView)
+        {
+            // A row click opens the record on the screen that already owns it. An Agent has no
+            // deals module, so those rows simply stay closed instead of offering a dead hand-off.
+            intelligenceView.OpenLeadRequested = _visibleKeys.Contains("parcel-map") ? ShowLead : null;
+            intelligenceView.OpenDealRequested = _visibleKeys.Contains("deals") ? ShowDeal : null;
         }
 
         if (view is ActionsView actionsView)

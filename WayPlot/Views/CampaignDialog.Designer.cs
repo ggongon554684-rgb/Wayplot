@@ -23,6 +23,12 @@ partial class CampaignDialog
         _parcelPicker = new ParcelPickerControl();
         _offerLabel = new Label();
         _offerBox = new TextBox();
+        _offerStack = new TableLayoutPanel();
+        _promoHint = new Label();
+        _promoRow = new FlowLayoutPanel();
+        _promoAddRow = new FlowLayoutPanel();
+        _promoAddBox = new TextBox();
+        _promoAddButton = new StyledButton();
         _datesLabel = new Label();
         _datesRow = new FlowLayoutPanel();
         _fromPicker = new DateTimePicker();
@@ -49,6 +55,9 @@ partial class CampaignDialog
         _cancelButton = new StyledButton();
         _okButton = new StyledButton();
         _layout.SuspendLayout();
+        _offerStack.SuspendLayout();
+        _promoRow.SuspendLayout();
+        _promoAddRow.SuspendLayout();
         _datesRow.SuspendLayout();
         _audienceRow.SuspendLayout();
         _temperatureRow.SuspendLayout();
@@ -84,7 +93,7 @@ partial class CampaignDialog
         _audienceLabel.Text = "Audience";
 
         _nameBox.Dock = DockStyle.Top;
-        _offerBox.Dock = DockStyle.Top;
+        _offerBox.Dock = DockStyle.Fill;
         _subjectBox.Dock = DockStyle.Top;
         _bodyBox.Multiline = true;
         _bodyBox.ScrollBars = ScrollBars.Vertical;
@@ -95,6 +104,45 @@ partial class CampaignDialog
 
         _parcelPicker.Height = 150;
         _parcelPicker.Dock = DockStyle.Top;
+
+        // Offer and its checklist share one cell: the headline offer, then the promotions the
+        // campaign includes, then the box that adds a promotion of the admin's own.
+        _offerStack.ColumnCount = 1;
+        _offerStack.RowCount = 4;
+        _offerStack.AutoSize = true;
+        _offerStack.Dock = DockStyle.Top;
+        _offerStack.Margin = Padding.Empty;
+        _offerStack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        for (var row = 0; row < 4; row++)
+            _offerStack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+        _promoHint.AutoSize = true;
+        _promoHint.Font = Theme.Small;
+        _promoHint.ForeColor = Theme.TextMuted;
+        _promoHint.Margin = new Padding(0, Theme.SpaceSm, 0, 0);
+        _promoHint.Text = "Promotions included — the offer runs for the valid dates below.";
+
+        _promoRow.AutoSize = true;
+        _promoRow.WrapContents = true;
+        _promoRow.Dock = DockStyle.Top;
+        _promoRow.Margin = new Padding(0, Theme.SpaceXs, 0, 0);
+
+        _promoAddRow.AutoSize = true;
+        _promoAddRow.WrapContents = false;
+        _promoAddRow.Dock = DockStyle.Top;
+        _promoAddRow.Margin = new Padding(0, Theme.SpaceXs, 0, 0);
+        _promoAddBox.Width = 240;
+        _promoAddBox.PlaceholderText = "Add another promotion";
+        _promoAddButton.Text = "Add promotion";
+        _promoAddButton.Kind = ButtonKind.Secondary;
+        _promoAddButton.AutoSize = true;
+        _promoAddRow.Controls.Add(_promoAddBox);
+        _promoAddRow.Controls.Add(_promoAddButton);
+
+        _offerStack.Controls.Add(_offerBox, 0, 0);
+        _offerStack.Controls.Add(_promoHint, 0, 1);
+        _offerStack.Controls.Add(_promoRow, 0, 2);
+        _offerStack.Controls.Add(_promoAddRow, 0, 3);
 
         _datesRow.AutoSize = true;
         _datesRow.WrapContents = false;
@@ -162,7 +210,7 @@ partial class CampaignDialog
         _layout.Controls.Add(_parcelLabel, 0, 1);
         _layout.Controls.Add(_parcelPicker, 1, 1);
         _layout.Controls.Add(_offerLabel, 0, 2);
-        _layout.Controls.Add(_offerBox, 1, 2);
+        _layout.Controls.Add(_offerStack, 1, 2);
         _layout.Controls.Add(_datesLabel, 0, 3);
         _layout.Controls.Add(_datesRow, 1, 3);
         _layout.Controls.Add(_channelLabel, 0, 4);
@@ -181,6 +229,10 @@ partial class CampaignDialog
         Controls.Add(_buttons);
         _layout.ResumeLayout(false);
         _layout.PerformLayout();
+        _offerStack.ResumeLayout(false);
+        _offerStack.PerformLayout();
+        _promoRow.ResumeLayout(false);
+        _promoAddRow.ResumeLayout(false);
         _datesRow.ResumeLayout(false);
         _audienceRow.ResumeLayout(false);
         _temperatureRow.ResumeLayout(false);
@@ -196,6 +248,12 @@ partial class CampaignDialog
     private ParcelPickerControl _parcelPicker = null!;
     private Label _offerLabel = null!;
     private TextBox _offerBox = null!;
+    private TableLayoutPanel _offerStack = null!;
+    private Label _promoHint = null!;
+    private FlowLayoutPanel _promoRow = null!;
+    private FlowLayoutPanel _promoAddRow = null!;
+    private TextBox _promoAddBox = null!;
+    private StyledButton _promoAddButton = null!;
     private Label _datesLabel = null!;
     private FlowLayoutPanel _datesRow = null!;
     private DateTimePicker _fromPicker = null!;

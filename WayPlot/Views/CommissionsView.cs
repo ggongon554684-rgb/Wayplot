@@ -33,8 +33,11 @@ public partial class CommissionsView : UserControl, ICommissionsView, IScreenVie
 
         btnRules.Click += (_, _) => AsyncUiEvent.Run(this, OpenRulesAsync, "Could not open commission rules. Try again.");
         btnCompanyProfile.Click += (_, _) => AsyncUiEvent.Run(this, OpenCompanyProfileAsync, "Could not open the company profile. Try again.");
-        // Approvals and payouts live in the Review screen; this page is a read-only overview.
+        // Approvals for individual payouts happen in the grid's Action column; the Review screen
+        // remains the queue that also marks approved payouts as paid.
         screen.Grid.CellPainting += StatusCellPainting;
+        screen.Grid.CellPainting += ActionCellPainting;
+        screen.Grid.CellClick += ActionCellClick;
         screen.Grid.Resize += (_, _) => FitColumns();
         screen.SearchChanged += (_, _) => BindGrid();
         screen.ErrorRetry = () => AsyncUiEvent.Run(this, ReloadAsync, "Could not load commissions. Try again.");
@@ -301,6 +304,12 @@ public partial class CommissionsView : UserControl, ICommissionsView, IScreenVie
                 ShortDate(payout.CreatedAtUtc),
                 payout.PaidAtUtc is { } paid ? ShortDate(paid) : "—");
             screen.Grid.Rows[row].Tag = payout;
+            var actionCell = screen.Grid.Rows[row].Cells[screen.Grid.Columns.IndexOf(colAction)];
+            var approve = _presenter?.GetActionStates(payout).Approve;
+            actionCell.Value = payout.Status == CommissionStatus.Pending ? "Approve" : string.Empty;
+            actionCell.ToolTipText = payout.Status != CommissionStatus.Pending
+                ? "Only a pending payout can be approved."
+                : approve?.DisabledReason ?? "Approve this payout.";
         }
         FitColumns();
         UpdateActions();
@@ -324,10 +333,71 @@ public partial class CommissionsView : UserControl, ICommissionsView, IScreenVie
         e.Handled = true;
     }
 
+    private void ActionCellPainting(object? sender, DataGridViewCellPaintingEventArgs e)
+    {
+        if (e.RowIndex < 0 || e.ColumnIndex != screen.Grid.Columns.IndexOf(colAction)) return;
+        if (e.Graphics is not { } graphics) return;
+
+        e.Paint(e.CellBounds, DataGridViewPaintParts.Background | DataGridViewPaintParts.SelectionBackground);
+        if (screen.Grid.Rows[e.RowIndex].Tag is PayoutListItem payout &&
+            payout.Status == CommissionStatus.Pending)
+        {
+            var enabled = _presenter?.GetActionStates(payout).Approve.Enabled == true;
+            var bounds = new Rectangle(
+                e.CellBounds.Left + LogicalToDeviceUnits(Theme.SpaceSm), e.CellBounds.Top,
+                e.CellBounds.Width - LogicalToDeviceUnits(Theme.SpaceSm), e.CellBounds.Height);
+            TextRenderer.DrawText(graphics, "Approve", Theme.BodyBold, bounds,
+                enabled ? Theme.Primary : Theme.DisabledText,
+                TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+        }
+        e.Handled = true;
+    }
+
+    /// <summary>
+    /// Approves one pending payout from its row. The same presenter action and the same availability
+    /// rules as the Review screen are used, so a blocked payout explains itself instead of opening a
+    /// dialog that would fail.
+    /// </summary>
+    private void ActionCellClick(object? sender, DataGridViewCellEventArgs e)
+    {
+        if (e.RowIndex < 0 || e.ColumnIndex != screen.Grid.Columns.IndexOf(colAction)) return;
+        if (screen.Grid.Rows[e.RowIndex].Tag is not PayoutListItem payout) return;
+        if (payout.Status != CommissionStatus.Pending) return;
+
+        var approve = _presenter?.GetActionStates(payout).Approve;
+        if (approve?.Enabled != true)
+        {
+            if (!string.IsNullOrWhiteSpace(approve?.DisabledReason))
+                ShowStatus(approve!.DisabledReason!, true);
+            return;
+        }
+        AsyncUiEvent.Run(this, () => ApproveAsync(payout), "Could not approve the payout. Try again.");
+    }
+
+    private async Task ApproveAsync(PayoutListItem payout)
+    {
+        var presenter = _presenter;
+        if (presenter is null) return;
+
+        if (MessageBox.Show(FindForm(), "Approve this payout?", "Approve payout",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+            return;
+
+        var result = await presenter.ApproveAsync(payout);
+        if (IsDisposed) return;
+        if (!result.Ok)
+        {
+            ShowStatus(result.Message, true);
+            return;
+        }
+        await presenter.LoadAsync(result.Message);
+    }
+
     // --------------------------------------------------------------- action availability
 
     private void UpdateActions()
     {
+        colAction.Visible = IsTenantAdmin;
         var hidden = new CommissionActionAvailability(false, false, null);
         var actions = _presenter?.GetActionStates(null)
             ?? new CommissionActionStates(hidden, hidden, hidden);
@@ -484,6 +554,7 @@ public partial class CommissionsView : UserControl, ICommissionsView, IScreenVie
         // "Nov 24, …"; AllCells measures every cell and needs no visible grid.
         colCreated.AutoSizeMode = DataGridViewAutoSizeColumnMode.AllCells;
         colPaid.AutoSizeMode = DataGridViewAutoSizeColumnMode.AllCells;
+        colAction.Width = LogicalToDeviceUnits(96);
     }
 
     // ------------------------------------------------------------------- dialog handlers

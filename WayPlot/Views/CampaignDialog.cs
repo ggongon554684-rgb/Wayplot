@@ -12,6 +12,17 @@ public partial class CampaignDialog : Form
 {
     private Guid? _id;
     private int _version;
+    private readonly List<CheckBox> _promoChecks = [];
+
+    /// <summary>The promotions a campaign usually offers. The admin can tick these or add their own.</summary>
+    private static readonly string[] PromoPresets =
+    [
+        "Free cleaning",
+        "Free site visit",
+        "Price discount",
+        "Reservation fee waived",
+        "Flexible payment terms"
+    ];
 
     public CampaignDialog()
     {
@@ -29,6 +40,8 @@ public partial class CampaignDialog : Form
         foreach (var source in Enum.GetValues<LeadSource>())
             _sourceCombo.Items.Add(source);
         _sourceCombo.SelectedIndex = 0;
+
+        BuildPromotions();
 
         _channelCombo.SelectedIndexChanged += (_, _) => ApplyChannel();
         _bodyBox.TextChanged += (_, _) => UpdateCount();
@@ -52,6 +65,7 @@ public partial class CampaignDialog : Form
         Text = "New campaign";
         _fromPicker.Value = DateTime.Today;
         _toPicker.Value = DateTime.Today.AddDays(30);
+        ResetPromotions();
         SetParcels(parcels);
         UpdateCount();
     }
@@ -70,6 +84,8 @@ public partial class CampaignDialog : Form
         _bodyBox.Text = detail.Body;
         SetParcels(parcels);
         _parcelPicker.ExcludeParcelId = null;
+
+        LoadPromotions(detail.Promotions);
 
         _coldCheck.Checked = detail.Filter.TemperatureList.Contains(LeadTemperature.Cold);
         _warmCheck.Checked = detail.Filter.TemperatureList.Contains(LeadTemperature.Warm);
@@ -134,7 +150,95 @@ public partial class CampaignDialog : Form
         _subjectBox.Text.Trim(),
         _bodyBox.Text,
         BuildFilter(),
-        _version);
+        _version,
+        BuildPromotionsList());
+
+    // ---------------------------------------------------------------- promotion checklist
+
+    private void BuildPromotions()
+    {
+        foreach (var preset in PromoPresets)
+            AddPromotion(preset, isChecked: false);
+
+        _promoAddButton.Click += (_, _) => AddCustomPromotion();
+        _promoAddBox.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode != Keys.Enter) return;
+            e.SuppressKeyPress = true;
+            AddCustomPromotion();
+        };
+    }
+
+    private CheckBox AddPromotion(string text, bool isChecked)
+    {
+        var check = new CheckBox
+        {
+            Text = text,
+            AutoSize = true,
+            Checked = isChecked,
+            Font = Theme.Small,
+            ForeColor = Theme.TextPrimary,
+            UseMnemonic = false,
+            Margin = new Padding(0, 0, Theme.SpaceMd, Theme.SpaceXs)
+        };
+        _promoRow.Controls.Add(check);
+        _promoChecks.Add(check);
+        return check;
+    }
+
+    private void AddCustomPromotion()
+    {
+        var text = _promoAddBox.Text.Trim();
+        if (text.Length == 0) return;
+
+        var existing = _promoChecks.FirstOrDefault(check =>
+            string.Equals(check.Text, text, StringComparison.OrdinalIgnoreCase));
+        if (existing is not null)
+        {
+            existing.Checked = true;
+            existing.Focus();
+        }
+        else
+        {
+            AddPromotion(text, isChecked: true).Focus();
+        }
+        _promoAddBox.Clear();
+    }
+
+    /// <summary>Unchecks every promotion and drops the ones this admin typed for a previous campaign.</summary>
+    private void ResetPromotions()
+    {
+        foreach (var check in _promoChecks)
+            check.Checked = false;
+
+        for (var index = _promoChecks.Count - 1; index >= 0; index--)
+        {
+            var check = _promoChecks[index];
+            if (PromoPresets.Contains(check.Text, StringComparer.OrdinalIgnoreCase)) continue;
+            _promoRow.Controls.Remove(check);
+            check.Dispose();
+            _promoChecks.RemoveAt(index);
+        }
+    }
+
+    private void LoadPromotions(IReadOnlyList<string>? promotions)
+    {
+        ResetPromotions();
+        foreach (var promotion in promotions ?? [])
+        {
+            var existing = _promoChecks.FirstOrDefault(check =>
+                string.Equals(check.Text, promotion, StringComparison.OrdinalIgnoreCase));
+            if (existing is not null)
+            {
+                existing.Checked = true;
+                continue;
+            }
+            AddPromotion(promotion, isChecked: true);
+        }
+    }
+
+    private IReadOnlyList<string> BuildPromotionsList() =>
+        _promoChecks.Where(check => check.Checked).Select(check => check.Text).ToList();
 
     private async Task PreviewAsync()
     {

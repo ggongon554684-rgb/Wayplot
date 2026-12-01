@@ -26,6 +26,9 @@ public partial class BusinessIntelligenceView : UserControl, IBusinessIntelligen
     private readonly ToolTip _toolTip = new();
     private readonly List<BiKpiCard> _kpiCards = [];
     private readonly List<Card> _chartCards = [];
+    private Card? _heatCard;
+    private InquiryHeatMap? _heatMap;
+    private MapTileOptions _mapTiles = MapTileOptions.Default;
     private BusinessIntelligencePresenter? _presenter;
     private BiSnapshot? _snapshot;
     private bool _suppressFilterEvents;
@@ -201,6 +204,15 @@ public partial class BusinessIntelligenceView : UserControl, IBusinessIntelligen
         }
         _chartCards.Clear();
 
+        // The heat map is not a chart cell: it owns the full-width row under the chart grid.
+        if (_heatCard is not null)
+        {
+            _content?.Controls.Remove(_heatCard);
+            _heatCard.Dispose();
+            _heatCard = null;
+            _heatMap = null;
+        }
+
         for (var index = 0; index < snapshot.Charts.Count; index++)
         {
             var chart = snapshot.Charts[index];
@@ -223,23 +235,64 @@ public partial class BusinessIntelligenceView : UserControl, IBusinessIntelligen
             _chartCards.Add(card);
         }
 
-        // Demand by place: the parcels buyers actually asked about in this period.
-        if (snapshot.Heat.Count > 0)
+        // Demand by place: a real map of the whole area the pinned parcels span, under the bubbles.
+        if (snapshot.Heat.Count > 0 && _content is not null)
         {
+            var heatMap = new InquiryHeatMap
+            {
+                Points = snapshot.Heat,
+                Tiles = _mapTiles,
+                Dock = DockStyle.Fill,
+                AccessibleName = "Where buyers are inquiring"
+            };
+            var rankList = new HeatRankList
+            {
+                Points = snapshot.Heat,
+                Dock = DockStyle.Fill
+            };
+            var heatHost = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 2,
+                RowCount = 1,
+                BackColor = Theme.Surface,
+                Margin = Padding.Empty
+            };
+            heatHost.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 62F));
+            heatHost.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 38F));
+            heatHost.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            heatHost.Controls.Add(heatMap, 0, 0);
+            heatHost.Controls.Add(rankList, 1, 0);
+
             var heatCard = new Card
             {
                 Title = "Where buyers are inquiring",
                 Dock = DockStyle.Fill,
                 Margin = new Padding(Theme.SpaceXs, Theme.SpaceXs, Theme.SpaceXs, Theme.SpaceXs)
             };
-            heatCard.Content.Controls.Add(new InquiryHeatMap
-            {
-                Points = snapshot.Heat,
-                Dock = DockStyle.Fill
-            });
-            _chartsHost.Controls.Add(heatCard);
-            _chartCards.Add(heatCard);
+            heatCard.Content.Controls.Add(heatHost);
+            _content.Controls.Add(heatCard, 0, 3);
+            _heatCard = heatCard;
+            _heatMap = heatMap;
         }
+    }
+
+    /// <summary>Opens one lead's file. Null when the workspace has no parcel map to host it.</summary>
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Action<Guid>? OpenLeadRequested { get; set; }
+
+    /// <summary>Opens one deal on the deals screen. Null when the workspace has no deals module.</summary>
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Action<Guid>? OpenDealRequested { get; set; }
+
+    /// <summary>The same tile provider the parcel map uses, so the two maps agree.</summary>
+    public void ConfigureMapTiles(MapTileOptions options)
+    {
+        _mapTiles = options ?? MapTileOptions.Default;
+        if (_heatMap is not null)
+            _heatMap.Tiles = _mapTiles;
     }
 
     // ---------------------------------------------------------------- layout
@@ -281,6 +334,9 @@ public partial class BusinessIntelligenceView : UserControl, IBusinessIntelligen
         _content.RowStyles[1].Height = kpiRows * LogicalToDeviceUnits(116);
         _content.RowStyles[2].SizeType = SizeType.Absolute;
         _content.RowStyles[2].Height = chartRows * LogicalToDeviceUnits(chartColumns == 1 ? 300 : 280);
+        // The map takes the whole bottom row, tall enough to read the city around the parcels.
+        _content.RowStyles[3].SizeType = SizeType.Absolute;
+        _content.RowStyles[3].Height = LogicalToDeviceUnits(wide ? 460 : 380);
         _content.ResumeLayout();
         _content.PerformLayout();
         _page.PerformLayout();
@@ -345,8 +401,37 @@ public partial class BusinessIntelligenceView : UserControl, IBusinessIntelligen
         if (drilldown is null) return;
 
         using var dialog = new BiDrilldownDialog();
-        dialog.LoadDrilldown(drilldown);
+        dialog.LoadDrilldown(drilldown, CanOpenRecord);
         dialog.ShowDialog(FindForm());
+
+        // The table closes on a row click, then the record opens on its own screen.
+        if (dialog.RequestedRecord is { } record)
+            OpenRecord(record);
+    }
+
+    /// <summary>
+    /// A row can be opened only when this role's workspace includes the screen that owns it, so the
+    /// hand-off is wired (or left null) by whoever created the view.
+    /// </summary>
+    private bool CanOpenRecord(BiDrillRow row) => row.RecordId is not null && row.RecordKind switch
+    {
+        BiRecordKind.Lead => OpenLeadRequested is not null,
+        BiRecordKind.Deal => OpenDealRequested is not null,
+        _ => false
+    };
+
+    private void OpenRecord(BiDrillRow row)
+    {
+        if (row.RecordId is not { } id) return;
+        switch (row.RecordKind)
+        {
+            case BiRecordKind.Lead:
+                OpenLeadRequested?.Invoke(id);
+                break;
+            case BiRecordKind.Deal:
+                OpenDealRequested?.Invoke(id);
+                break;
+        }
     }
 
     /// <summary>One combo entry. A null id means "All agents".</summary>

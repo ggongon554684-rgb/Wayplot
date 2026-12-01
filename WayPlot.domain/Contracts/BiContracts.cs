@@ -39,11 +39,22 @@ public sealed record BiChart(
 /// <summary>A drilldown table column. Numeric columns are right-aligned by the dialog.</summary>
 public sealed record BiColumn(string Name, bool IsNumeric);
 
+/// <summary>The record a drilldown row stands for, so a row click can open that record's screen.</summary>
+public enum BiRecordKind { None, Lead, Deal, Contact }
+
 /// <summary>
 /// One drilldown row. CategoryIndex links the row to the chart category (month, status, source,
-/// stage, agent) that was clicked; -1 means the row belongs to a KPI card.
+/// stage, agent) that was clicked; -1 means the row belongs to a KPI card. RecordKind and RecordId
+/// name the single record the row was built from, when there is a screen to open it on.
 /// </summary>
-public sealed record BiDrillRow(IReadOnlyList<string> Cells, int CategoryIndex = -1);
+public sealed record BiDrillRow(
+    IReadOnlyList<string> Cells,
+    int CategoryIndex = -1,
+    BiRecordKind RecordKind = BiRecordKind.None,
+    Guid? RecordId = null)
+{
+    public bool HasRecord => RecordKind is not BiRecordKind.None && RecordId is not null;
+}
 
 /// <summary>The table and explanation behind one KPI card or one chart category.</summary>
 public sealed record BiDrilldown(

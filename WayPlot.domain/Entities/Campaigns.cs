@@ -12,6 +12,11 @@ public class Campaign : BaseEntity
     public Guid? ParcelId { get; set; }
     public Parcel? Parcel { get; set; }
     public string Offer { get; set; } = string.Empty;
+    /// <summary>
+    /// The promotions the campaign includes ("Free cleaning", "Price discount"), as a JSON array of
+    /// short labels. The offer runs for ValidFromUtc..ValidToUtc; individual promos carry no date.
+    /// </summary>
+    public string PromotionsJson { get; set; } = "[]";
     public DateTime ValidFromUtc { get; set; }
     public DateTime ValidToUtc { get; set; }
     public CampaignChannel Channel { get; set; } = CampaignChannel.Sms;

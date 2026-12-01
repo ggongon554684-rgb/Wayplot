@@ -130,6 +130,11 @@ namespace WayPlot.infrastructure.Migrations.Tenant
                     b.Property<Guid?>("ParcelId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("PromotionsJson")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
                     b.Property<int>("RecipientCount")
                         .HasColumnType("int");
 

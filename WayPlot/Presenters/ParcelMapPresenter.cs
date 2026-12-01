@@ -278,7 +278,11 @@ public sealed class ParcelMapPresenter(
                 ClearAfterFailedLoad(token, "Could not load parcels. Refresh and try again.");
                 return;
             }
-            var list = result.Value;
+            var all = result.Value;
+            // A sold and fully paid lot is finished business: it leaves the map and stays with its
+            // transaction on Deals & payments, which is where the archive lives.
+            var list = all.Where(parcel => !parcel.IsArchived).ToList();
+            var archived = all.Count - list.Count;
 
             _byId.Clear();
             foreach (var parcel in list)
@@ -286,7 +290,7 @@ public sealed class ParcelMapPresenter(
 
             var features = ParcelGeoJsonBuilder.Build(list);
             view.ShowParcels(features.FeatureCollection, features.FeatureCount, features.Unplotted);
-            view.ShowMessage(features.FeatureCount == 0 ? "No parcels have a map position yet." : null);
+            view.ShowMessage(ArchiveMessage(features.FeatureCount, archived));
         }
         catch (Exception ex)
         {
@@ -296,6 +300,16 @@ public sealed class ParcelMapPresenter(
                 ClearAfterFailedLoad(token, "Could not load parcels. Refresh and try again.");
             }
         }
+    }
+
+    private static string? ArchiveMessage(int featureCount, int archived)
+    {
+        if (featureCount == 0)
+            return "No parcels have a map position yet.";
+        if (archived == 0)
+            return null;
+        var lots = archived == 1 ? "1 sold lot is" : $"{archived} sold lots are";
+        return $"{lots} fully paid and archived on Deals & payments.";
     }
 
     private void ClearAfterFailedLoad(int token, string message)

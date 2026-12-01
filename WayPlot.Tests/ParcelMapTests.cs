@@ -1,5 +1,6 @@
 using WayPlot.UI;
 using WayPlot.domain.Common;
+using WayPlot.domain.Services.DataCollection;
 using Xunit;
 
 namespace WayPlot.Tests;
@@ -52,6 +53,18 @@ public sealed class ParcelMapTests
     {
         Assert.Equal(expected, ParcelMapPresentation.StatusText(status));
         Assert.Equal(StatusStyleRegistry.ResolveTextColor("ParcelStatus", expected), ParcelMapPresentation.StatusColor(status));
+    }
+
+    [Theory]
+    [InlineData(ParcelStatus.Sold, true, true)]
+    [InlineData(ParcelStatus.Sold, false, false)]
+    [InlineData(ParcelStatus.Available, true, false)]
+    [InlineData(ParcelStatus.Reserved, true, false)]
+    [InlineData(ParcelStatus.Leased, true, false)]
+    public void Only_a_sold_and_fully_paid_lot_leaves_the_map(
+        ParcelStatus status, bool fullyPaid, bool archived)
+    {
+        Assert.Equal(archived, ParcelArchiveRules.IsArchived(status, fullyPaid));
     }
 
     [Fact]

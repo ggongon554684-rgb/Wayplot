@@ -678,6 +678,13 @@ internal sealed class DealRepository(TenantDbContext db) : IDealRepository
             .Select(deal => deal.Status)
             .ToListAsync();
 
+    public async Task<IReadOnlyList<Guid>> ListFullyPaidParcelIdsAsync() =>
+        await db.Deals.AsNoTracking()
+            .Where(deal => deal.Status == DealStatus.FullyPaid)
+            .Select(deal => deal.ParcelId)
+            .Distinct()
+            .ToListAsync();
+
     public async Task<IReadOnlyList<Deal>> ListByLeadAsync(Guid leadId) =>
         await db.Deals.AsNoTracking()
             .Include(deal => deal.Lead).ThenInclude(lead => lead.Contact)

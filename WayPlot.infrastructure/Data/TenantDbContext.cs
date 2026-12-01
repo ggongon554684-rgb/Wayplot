@@ -223,6 +223,7 @@ public class TenantDbContext : DbContext
         {
             e.Property(campaign => campaign.Name).HasMaxLength(120).IsRequired();
             e.Property(campaign => campaign.Offer).HasMaxLength(200);
+            e.Property(campaign => campaign.PromotionsJson).HasMaxLength(1000).IsRequired();
             e.Property(campaign => campaign.Subject).HasMaxLength(200);
             e.Property(campaign => campaign.Body).HasMaxLength(2000).IsRequired();
             e.Property(campaign => campaign.AudienceJson).HasMaxLength(2000).IsRequired();

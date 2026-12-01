@@ -147,7 +147,8 @@ public sealed record ParcelDto(
     bool OwnerListingAgreementOnFile = false,
     Guid? AssignedStaffId = null,
     string UpdatedBy = "",
-    DateTime UpdatedAtUtc = default);
+    DateTime UpdatedAtUtc = default,
+    bool IsArchived = false);
 
 /// <summary>Minimal row used by filter combos; deliberately excludes GeoJson and owner fields.</summary>
 public sealed record ParcelFilterOption(Guid Id, string Label);

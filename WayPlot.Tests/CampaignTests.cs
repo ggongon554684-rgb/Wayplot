@@ -477,6 +477,36 @@ public sealed class CampaignTests
         CampaignAudienceFilter.Everyone with { Temperatures = null, ParcelIds = null },
         version);
 
+    [Fact]
+    public async Task Promotions_are_saved_as_a_clean_checklist_and_read_back()
+    {
+        var harness = new Harness();
+
+        var saved = await harness.Service.SaveDraftAsync(Draft() with
+        {
+            Promotions = ["Free cleaning", " Price discount ", "free cleaning", "", "Open house sale"]
+        });
+
+        Assert.True(saved.Ok, saved.Message);
+        Assert.Equal(["Free cleaning", "Price discount", "Open house sale"], saved.Value!.Promotions);
+
+        var reloaded = await harness.Service.GetAsync(saved.Value.Id);
+
+        Assert.True(reloaded.Ok, reloaded.Message);
+        Assert.Equal(["Free cleaning", "Price discount", "Open house sale"], reloaded.Value!.Promotions);
+    }
+
+    [Fact]
+    public async Task A_campaign_saved_without_promotions_reads_back_an_empty_checklist()
+    {
+        var harness = new Harness();
+
+        var saved = await harness.Service.SaveDraftAsync(Draft());
+
+        Assert.True(saved.Ok, saved.Message);
+        Assert.Empty(saved.Value!.Promotions);
+    }
+
     // ---- fakes -------------------------------------------------------------------------------------
 
     private sealed class FakeUnitOfWork(

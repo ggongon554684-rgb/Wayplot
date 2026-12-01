@@ -387,6 +387,9 @@ public sealed class Fix2L1Tests
         public Task<bool> ActiveForParcelExistsAsync(Guid parcelId) => throw new NotSupportedException();
         public Task<Deal?> GetActiveForParcelAsync(Guid parcelId) => throw new NotSupportedException();
         public Task<bool> HasOtherLiveDealForContactAsync(Guid contactId, Guid exceptDealId) => throw new NotSupportedException();
+        public Task<IReadOnlyList<Guid>> ListFullyPaidParcelIdsAsync() =>
+            Task.FromResult<IReadOnlyList<Guid>>([]);
+
         public Task<IReadOnlyList<DealStatus>> ListStatusesByParcelAsync(Guid parcelId) => throw new NotSupportedException();
         public Task<IReadOnlyList<Deal>> ListByLeadAsync(Guid leadId) => throw new NotSupportedException();
         public Task<IReadOnlyList<Deal>> ListByContactAsync(Guid contactId, TenantDataScope? scope = null) => throw new NotSupportedException();

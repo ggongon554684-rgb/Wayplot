@@ -88,6 +88,12 @@ public sealed class BiKpiCard : Control
         TextRenderer.DrawText(g, "›", Theme.BodyBold, chevron, Theme.Primary, right);
     }
 
+    private const float MinimumValueSize = 11f;
+
+    private int MeasureValue(Font font) =>
+        TextRenderer.MeasureText(_value, font, new Size(int.MaxValue, int.MaxValue),
+            TextFormatFlags.SingleLine | TextFormatFlags.NoPadding).Width;
+
     /// <summary>Theme.Stat at full size, stepped down until the whole amount fits the card.</summary>
     private Font ValueFontFor(int available)
     {
@@ -103,12 +109,20 @@ public sealed class BiKpiCard : Control
         var font = Theme.Stat;
         if (available > 0 && _value.Length > 0)
         {
-            var width = TextRenderer.MeasureText(_value, font, new Size(int.MaxValue, int.MaxValue),
-                TextFormatFlags.SingleLine | TextFormatFlags.NoPadding).Width;
+            var width = MeasureValue(font);
             if (width > available)
             {
-                var size = Math.Max(11f, font.Size * available / width * 0.98f);
-                font = new Font(font.FontFamily, size, font.Style, GraphicsUnit.Point);
+                // The estimate gets close; the loop guarantees the drawn text fits, because a GDI
+                // measurement and the drawn run can differ by a few pixels on the peso sign.
+                var size = Math.Max(MinimumValueSize, font.Size * available / width * 0.95f);
+                var fitted = new Font(font.FontFamily, size, font.Style, GraphicsUnit.Point);
+                while (size > MinimumValueSize && MeasureValue(fitted) > available)
+                {
+                    size -= 0.5f;
+                    fitted.Dispose();
+                    fitted = new Font(font.FontFamily, size, font.Style, GraphicsUnit.Point);
+                }
+                font = fitted;
             }
         }
 

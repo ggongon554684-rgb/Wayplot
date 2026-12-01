@@ -111,6 +111,28 @@ public sealed class CommissionSlotHostTests : IDisposable
         Assert.Equal(baselineColumns, tiles.ColumnCount);
     }
 
+    [Fact]
+    public void Payout_grid_shows_the_approve_action_only_to_a_tenant_admin()
+    {
+        using var adminView = new CommissionsView { Size = new Size(1366, 768) };
+        adminView.Presenter = CommissionsPresenterFor(Roles.TenantAdmin);
+
+        var action = ActionColumn(adminView);
+        Assert.Equal("Action", action.HeaderText);
+        Assert.True(action.Visible);
+
+        using var agentView = new CommissionsView { Size = new Size(1366, 768) };
+        agentView.Presenter = CommissionsPresenterFor(Roles.Agent);
+        Assert.False(ActionColumn(agentView).Visible);
+    }
+
+    private static DataGridViewColumn ActionColumn(CommissionsView view)
+    {
+        var screen = Field<object>(view, "screen");
+        var grid = (DataGridView)screen.GetType().GetProperty("Grid")!.GetValue(screen)!;
+        return grid.Columns["colAction"];
+    }
+
     private static AccessRequirement Visible() => AccessRequirement.Create(Tier.A);
     private static AccessRequirement HiddenByRole() => AccessRequirement.Create(Tier.A, null, Roles.TenantAdmin);
     private static AccessRequirement MutedByFeature() => AccessRequirement.Create(Tier.A, features => features.DataCollection);

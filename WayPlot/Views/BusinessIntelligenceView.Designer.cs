@@ -50,7 +50,7 @@ partial class BusinessIntelligenceView
         _content.AutoSize = true;
         _content.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         _content.ColumnCount = 1;
-        _content.RowCount = 4;
+        _content.RowCount = 5;
         _content.BackColor = Theme.Canvas;
         _content.Margin = Padding.Empty;
         _content.Padding = Padding.Empty;
@@ -61,6 +61,7 @@ partial class BusinessIntelligenceView
         _content.RowStyles.Add(new RowStyle(SizeType.Absolute, 96F));
         _content.RowStyles.Add(new RowStyle(SizeType.Absolute, 232F));
         _content.RowStyles.Add(new RowStyle(SizeType.Absolute, 840F));
+        _content.RowStyles.Add(new RowStyle(SizeType.Absolute, 460F));
         _content.RowStyles.Add(new RowStyle(SizeType.Absolute, 30F));
 
         // _filterCard
@@ -172,7 +173,7 @@ partial class BusinessIntelligenceView
         _content.Controls.Add(_filterCard, 0, 0);
         _content.Controls.Add(_kpiRow, 0, 1);
         _content.Controls.Add(_chartsHost, 0, 2);
-        _content.Controls.Add(_statusLabel, 0, 3);
+        _content.Controls.Add(_statusLabel, 0, 4);
         _page.Controls.Add(_content);
 
         AutoScaleMode = AutoScaleMode.Dpi;
