@@ -61,15 +61,13 @@ public partial class PipelineStagesDialog : DialogBase
 
         columnHeaders = new TableLayoutPanel
         {
+            AutoSize = false,
             ColumnCount = 5,
             Dock = DockStyle.Fill,
+            Height = LogicalToDeviceUnits(Theme.SpaceLg + Theme.SpaceMd),
             RowCount = 1
         };
-        columnHeaders.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20F));
-        columnHeaders.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 10F));
-        columnHeaders.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 35F));
-        columnHeaders.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 15F));
-        columnHeaders.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20F));
+        ApplyColumnStyles(columnHeaders);
         columnHeaders.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         lblSlotHeader = NewHeaderLabel("Slot");
         lblActiveHeader = NewHeaderLabel("Active");
@@ -88,7 +86,6 @@ public partial class PipelineStagesDialog : DialogBase
             FlowDirection = FlowDirection.TopDown,
             Margin = Padding.Empty,
             Padding = Padding.Empty,
-            MinimumSize = new Size(0, LogicalToDeviceUnits(320)),
             WrapContents = false
         };
 
@@ -97,8 +94,8 @@ public partial class PipelineStagesDialog : DialogBase
             new FieldRow(lblInstructions) { LabelText = string.Empty },
             new FieldRow(lblVersion) { LabelText = string.Empty },
             new FieldRow(lblNewFixed) { LabelText = string.Empty },
-            new FieldRow(columnHeaders) { LabelText = "Slots" },
-            new FieldRow(flowStages) { LabelText = "Stages" },
+            new FieldRow(columnHeaders) { LabelText = string.Empty },
+            new FieldRow(flowStages) { LabelText = string.Empty },
             new FieldRow(lblClosedFixed) { LabelText = string.Empty },
             new FieldRow(lblLostFixed) { LabelText = string.Empty },
             _statusRow
@@ -122,10 +119,27 @@ public partial class PipelineStagesDialog : DialogBase
         foreach (var stage in snapshot.Stages.OrderBy(item => item.SortOrder))
             AddStageRow(stage);
 
+        flowStages.MinimumSize = new Size(0, _rows.Sum(row => row.Panel.Height + row.Panel.Margin.Vertical));
+
         btnSave.Click += (_, _) => AsyncUiEvent.Run(
             this, SaveAsync, "Pipeline stages could not be saved. Reload and try again.");
         btnCancel.Click += (_, _) => Close();
         FitToContent();
+        ClientSize = new Size(Math.Max(ClientSize.Width, LogicalToDeviceUnits(700)), ClientSize.Height);
+    }
+
+    /// <summary>
+    /// Content-sized columns: fixed slot, checkbox, lead count and reorder buttons leave the
+    /// remaining width to the display-name box, so headers never wrap and rows line up.
+    /// </summary>
+    private void ApplyColumnStyles(TableLayoutPanel table)
+    {
+        table.ColumnStyles.Clear();
+        table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, LogicalToDeviceUnits(92)));
+        table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, LogicalToDeviceUnits(58)));
+        table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, LogicalToDeviceUnits(82)));
+        table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, LogicalToDeviceUnits(170)));
     }
 
     [Browsable(false)]
@@ -152,10 +166,11 @@ public partial class PipelineStagesDialog : DialogBase
 
     private void AddStageRow(PipelineStageAdminInfo stage)
     {
+        var rowHeight = LogicalToDeviceUnits(Theme.ControlHeight + Theme.SpaceXs);
         var rowPanel = new Panel
         {
-            AutoSize = true,
-            MinimumSize = new Size(0, LogicalToDeviceUnits(Theme.ControlHeight + Theme.SpaceMd)),
+            MinimumSize = new Size(0, rowHeight),
+            Size = new Size(LogicalToDeviceUnits(200), rowHeight),
             Margin = new Padding(0, 0, 0, LogicalToDeviceUnits(Theme.SpaceXs)),
             AccessibleName = $"{PipelineStageDefinition.Key(stage.Stage)} stage settings"
         };
@@ -166,11 +181,7 @@ public partial class PipelineStagesDialog : DialogBase
             Dock = DockStyle.Fill,
             Margin = Padding.Empty
         };
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20F));
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 10F));
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 35F));
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 15F));
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20F));
+        ApplyColumnStyles(layout);
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
         var slot = new Label

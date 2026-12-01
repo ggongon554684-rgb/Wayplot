@@ -146,5 +146,14 @@ public abstract class DialogBase : Form
             LogicalToDeviceUnits(320),
             maxHeight);
         ClientSize = new Size(width, height);
+
+        // The preferred size above does not account for the content host's own padding, so a
+        // dialog can come out a few pixels short and clip its last row. Grow to fit, up to the cap.
+        if (_contentStack is not null)
+        {
+            var shortfall = _contentStack.Height + ContentPanel.Padding.Vertical - ContentPanel.ClientSize.Height;
+            if (shortfall > 0)
+                ClientSize = new Size(ClientSize.Width, Math.Min(ClientSize.Height + shortfall, maxHeight));
+        }
     }
 }
