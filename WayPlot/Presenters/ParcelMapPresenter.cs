@@ -299,12 +299,13 @@ public sealed class ParcelMapPresenter(
                 _byId[parcel.Id] = parcel;
 
             var features = ParcelGeoJsonBuilder.Build(list);
+            var archiveNote = ArchiveMessage(features.FeatureCount, archived);
             view.ShowParcels(features.FeatureCollection, features.FeatureCount, features.Unplotted);
             view.ShowArchivedLots(archivedLots);
             // An empty map explains itself in the middle; an archive note is a footnote, so it goes
             // to the status line instead of covering the map.
-            view.ShowMessage(features.FeatureCount == 0 ? ArchiveMessage(features.FeatureCount, archived) : null);
-            view.ShowArchiveNote(features.FeatureCount == 0 ? null : ArchiveMessage(features.FeatureCount, archived));
+            view.ShowMessage(features.FeatureCount == 0 ? archiveNote : null);
+            view.ShowArchiveNote(features.FeatureCount == 0 ? null : archiveNote);
         }
         catch (Exception ex)
         {

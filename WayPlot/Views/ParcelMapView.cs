@@ -155,10 +155,8 @@ public partial class ParcelMapView : UserControl, IParcelMapView, IScreenView
         _archivedEmpty.Text = "No archived lots yet.";
         _archivedEmpty.TextAlign = ContentAlignment.MiddleCenter;
 
-        var gridBody = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Surface, Margin = Padding.Empty };
-        gridBody.Controls.Add(_archivedGrid);
-        gridBody.Controls.Add(_archivedEmpty);
-        card.Content.Controls.Add(gridBody);
+        card.Content.Controls.Add(_archivedGrid);
+        card.Content.Controls.Add(_archivedEmpty);
         card.Content.Controls.Add(hint);
 
         _archivedBody = new Panel
@@ -504,13 +502,7 @@ public partial class ParcelMapView : UserControl, IParcelMapView, IScreenView
     {
         if (IsDisposed) return;
         _archiveNote = string.IsNullOrWhiteSpace(text) ? null : text;
-        if (!transientStatusTimer.Enabled)
-            ShowPersistentStatus();
-    }
-
-    private void ShowPersistentStatus()
-    {
-        if (IsDisposed) return;
+        if (transientStatusTimer.Enabled) return;   // the note returns when the timer clears the line
         lblMapStatus.Text = _archiveNote ?? string.Empty;
         lblMapStatus.Visible = _archiveNote is not null;
     }
@@ -1691,9 +1683,7 @@ public partial class ParcelMapView : UserControl, IParcelMapView, IScreenView
             return;
 
         transientStatusTimer.Stop();
-        lblMapStatus.Text = string.Empty;
-        lblMapStatus.Visible = false;
-        ShowPersistentStatus();
+        ShowArchiveNote(_archiveNote);
     }
 
     private void ResetMapModeUi()

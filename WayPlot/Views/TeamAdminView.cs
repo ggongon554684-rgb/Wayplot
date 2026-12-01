@@ -205,7 +205,7 @@ public partial class TeamAdminView : UserControl
             // the button is hidden rather than shown muted.
             new(btnChangeBranch, hasBranching,
                 hasBranching && branchUnavailable is null,
-                hasBranching ? branchUnavailable : null,
+                branchUnavailable,
                 false)
         ], toolTip);
     }
