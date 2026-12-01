@@ -48,6 +48,7 @@ public partial class ParcelMapView : UserControl, IParcelMapView, IScreenView
     private Guid? _pendingParcelId;
     private Guid? _pendingLeadId;
     private bool _applyingSplitterLayout;
+    private string? _archiveNote;
     private readonly DataGridView _archivedGrid = new();
     private readonly Label _archivedEmpty = new();
     private readonly StyledButton _mapTab = new();
@@ -493,6 +494,25 @@ public partial class ParcelMapView : UserControl, IParcelMapView, IScreenView
     {
         if (IsDisposed) return;
         _map.SetMessage(text);
+    }
+
+    /// <summary>
+    /// The archive footnote lives in the status line under the map, where it cannot hide the lots.
+    /// A transient message takes the line for a moment and the note comes back when it clears.
+    /// </summary>
+    public void ShowArchiveNote(string? text)
+    {
+        if (IsDisposed) return;
+        _archiveNote = string.IsNullOrWhiteSpace(text) ? null : text;
+        if (!transientStatusTimer.Enabled)
+            ShowPersistentStatus();
+    }
+
+    private void ShowPersistentStatus()
+    {
+        if (IsDisposed) return;
+        lblMapStatus.Text = _archiveNote ?? string.Empty;
+        lblMapStatus.Visible = _archiveNote is not null;
     }
 
     public void ShowParcelLoadError(string message)
@@ -1673,6 +1693,7 @@ public partial class ParcelMapView : UserControl, IParcelMapView, IScreenView
         transientStatusTimer.Stop();
         lblMapStatus.Text = string.Empty;
         lblMapStatus.Visible = false;
+        ShowPersistentStatus();
     }
 
     private void ResetMapModeUi()

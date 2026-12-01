@@ -4,9 +4,9 @@ using WayPlot.domain.Contracts;
 namespace WayPlot.UI;
 
 /// <summary>
-/// The ranked half of the demand card: the parcels with the most inquiries in the period, each with
+/// The ranked half of the demand card: the regions with the most inquiries in the period, each with
 /// its count and a bar scaled to the busiest one. It reads like the "top 5" table next to a filled
-/// map, so an admin sees both where the demand is and which plot is winning.
+/// map, so an admin sees both where the demand is and which district is winning.
 /// </summary>
 public sealed class HeatRankList : Control
 {
@@ -20,7 +20,7 @@ public sealed class HeatRankList : Control
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
                  ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
         BackColor = Theme.Surface;
-        AccessibleName = "Top plots by inquiries";
+        AccessibleName = "Top regions by inquiries";
     }
 
     [System.ComponentModel.Browsable(false)]
@@ -57,7 +57,7 @@ public sealed class HeatRankList : Control
         var left = pad + LogicalToDeviceUnits(Theme.SpaceSm);
         width = Math.Max(1, Width - left - pad);
         var y = pad;
-        TextRenderer.DrawText(g, "Top plots by inquiries", _heading,
+        TextRenderer.DrawText(g, "Top regions by inquiries", _heading,
             new Rectangle(left, y, width, LogicalToDeviceUnits(22)), Theme.TextPrimary,
             TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
         y += LogicalToDeviceUnits(24);

@@ -26,6 +26,9 @@ public interface IParcelMapView
     /// <summary>The lots that left the map: sold and fully paid, kept here for reference.</summary>
     void ShowArchivedLots(IReadOnlyList<ParcelDto> lots);
 
+    /// <summary>A footnote about the archive, shown in the map's status line rather than over the map.</summary>
+    void ShowArchiveNote(string? text);
+
     /// <summary>Fills the inspector. leads is null while they are still loading.</summary>
     void ShowParcel(ParcelDto parcel, IReadOnlyList<LeadDto>? leads);
 
@@ -298,7 +301,10 @@ public sealed class ParcelMapPresenter(
             var features = ParcelGeoJsonBuilder.Build(list);
             view.ShowParcels(features.FeatureCollection, features.FeatureCount, features.Unplotted);
             view.ShowArchivedLots(archivedLots);
-            view.ShowMessage(ArchiveMessage(features.FeatureCount, archived));
+            // An empty map explains itself in the middle; an archive note is a footnote, so it goes
+            // to the status line instead of covering the map.
+            view.ShowMessage(features.FeatureCount == 0 ? ArchiveMessage(features.FeatureCount, archived) : null);
+            view.ShowArchiveNote(features.FeatureCount == 0 ? null : ArchiveMessage(features.FeatureCount, archived));
         }
         catch (Exception ex)
         {
@@ -331,6 +337,7 @@ public sealed class ParcelMapPresenter(
         view.ClearParcel();
         view.ShowMessage(message);
         view.ShowParcelLoadError(message);
+        view.ShowArchiveNote(null);
     }
 
     /// <summary>Called when the agent clicks a parcel (or clicks empty map, id = null).</summary>

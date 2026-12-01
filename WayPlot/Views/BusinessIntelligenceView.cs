@@ -235,7 +235,7 @@ public partial class BusinessIntelligenceView : UserControl, IBusinessIntelligen
             _chartCards.Add(card);
         }
 
-        // Demand by place: a real map of the whole area the pinned parcels span, under the bubbles.
+        // Demand by region: a real map of the whole area the plotted regions span, under the bubbles.
         if (snapshot.Heat.Count > 0 && _content is not null)
         {
             var heatMap = new InquiryHeatMap
@@ -243,7 +243,7 @@ public partial class BusinessIntelligenceView : UserControl, IBusinessIntelligen
                 Points = snapshot.Heat,
                 Tiles = _mapTiles,
                 Dock = DockStyle.Fill,
-                AccessibleName = "Where buyers are inquiring"
+                AccessibleName = "Inquiries by region"
             };
             var rankList = new HeatRankList
             {
@@ -266,7 +266,7 @@ public partial class BusinessIntelligenceView : UserControl, IBusinessIntelligen
 
             var heatCard = new Card
             {
-                Title = "Where buyers are inquiring",
+                Title = "Inquiries by region",
                 Dock = DockStyle.Fill,
                 Margin = new Padding(Theme.SpaceXs, Theme.SpaceXs, Theme.SpaceXs, Theme.SpaceXs)
             };

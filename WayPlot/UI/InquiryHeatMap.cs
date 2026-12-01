@@ -5,9 +5,9 @@ namespace WayPlot.UI;
 
 /// <summary>
 /// Where buyers are inquiring, on a real map: OpenStreetMap tiles under bubbles sized and coloured
-/// by how many inquiries each parcel collected in the period. The view opens fitted to every pinned
-/// parcel, so an admin sees the whole city and the busiest plot at a glance, and it zooms with the
-/// wheel and pans by dragging so the plots around a busy area can be told apart. Parcels without
+/// by how many inquiries each region collected in the period. The view opens fitted to every plotted
+/// region, so an admin sees the whole city and the busiest district at a glance, and it zooms with the
+/// wheel and pans by dragging so neighbouring districts can be told apart. Regions without
 /// coordinates fall back to a ranked heat grid, and if the tile server cannot be reached the grid is
 /// drawn instead of an empty card.
 /// </summary>
@@ -44,7 +44,7 @@ public sealed class InquiryHeatMap : Control
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
                  ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
         BackColor = Theme.Surface;
-        AccessibleName = "Where buyers are inquiring";
+        AccessibleName = "Inquiries by region";
 
         _zoomOutButton.Text = "−";
         _zoomOutButton.TabStop = false;
@@ -61,8 +61,8 @@ public sealed class InquiryHeatMap : Control
         Controls.Add(_fitButton);
         _hint.SetToolTip(_zoomInButton, "Zoom in");
         _hint.SetToolTip(_zoomOutButton, "Zoom out");
-        _hint.SetToolTip(_fitButton, "Show every parcel");
-        _hint.SetToolTip(this, "Scroll to zoom, drag to pan, double-click to fit every parcel.");
+        _hint.SetToolTip(_fitButton, "Show every region");
+        _hint.SetToolTip(this, "Scroll to zoom, drag to pan, double-click to fit every region.");
     }
 
     [System.ComponentModel.Browsable(false)]
@@ -488,7 +488,7 @@ public sealed class InquiryHeatMap : Control
             bubbles.Add((point, new Point(x, y), radius));
         }
 
-        // Labels go to the busiest parcels only, one per bubble, and a label that would overlap
+        // Labels go to the busiest regions only, one per bubble, and a label that would overlap
         // another (or leave the card) is skipped rather than drawn on top of it.
         var labels = new List<Rectangle>();
         foreach (var (point, centre, radius) in bubbles

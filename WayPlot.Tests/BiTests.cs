@@ -261,14 +261,18 @@ public sealed class BiTests
     }
 
     [Fact]
-    public void Heat_counts_inquiries_per_parcel_and_keeps_parcels_without_a_pin()
+    public void Heat_counts_inquiries_per_region_not_per_parcel()
     {
-        // Distinct ids: leads group by ParcelId, exactly as they do in the database.
-        var pinned = new Parcel
+        // Two lots in the same district count together, and the region's pin is their average.
+        var agdaoA = new Parcel
         {
-            Id = Guid.NewGuid(), Label = "Pinned Lot", Latitude = 14.6, Longitude = 121.0
+            Id = Guid.NewGuid(), Label = "Agdao Lot 5", Latitude = 7.10, Longitude = 125.61
         };
-        var unpinned = new Parcel { Id = Guid.NewGuid(), Label = "Unpinned Lot" };
+        var agdaoB = new Parcel
+        {
+            Id = Guid.NewGuid(), Label = "Agdao Lot 8", Latitude = 7.20, Longitude = 125.63
+        };
+        var toril = new Parcel { Id = Guid.NewGuid(), Label = "Toril Lot 1" };
         var contact = new Contact { FullName = "Buyer" };
 
         Lead LeadOn(Parcel parcel, int daysAgo) => new()
@@ -278,17 +282,30 @@ public sealed class BiTests
         };
 
         var source = new BiSource(
-            [], [LeadOn(pinned, 3), LeadOn(pinned, 5), LeadOn(unpinned, 2), LeadOn(pinned, 200)],
+            [],
+            [LeadOn(agdaoA, 3), LeadOn(agdaoB, 4), LeadOn(agdaoA, 5), LeadOn(toril, 2), LeadOn(agdaoA, 200)],
             [], [], [], Stages);
 
         var snapshot = BiCalculator.Build(source, new BiFilter(BiPeriod.Last30Days, null), Now);
 
         Assert.Equal(2, snapshot.Heat.Count);
-        Assert.Equal("Pinned Lot", snapshot.Heat[0].Label);
-        Assert.Equal(2, snapshot.Heat[0].Inquiries);
-        Assert.Equal(14.6, snapshot.Heat[0].Latitude);
-        Assert.Equal("Unpinned Lot", snapshot.Heat[1].Label);
+        Assert.Equal("Agdao", snapshot.Heat[0].Label);
+        Assert.Equal(3, snapshot.Heat[0].Inquiries);
+        Assert.Equal(7.15, snapshot.Heat[0].Latitude!.Value, 3);
+        Assert.Equal(125.62, snapshot.Heat[0].Longitude!.Value, 3);
+        Assert.Equal("Toril", snapshot.Heat[1].Label);
+        Assert.Equal(1, snapshot.Heat[1].Inquiries);
         Assert.Null(snapshot.Heat[1].Latitude);
+    }
+
+    [Theory]
+    [InlineData("Agdao Lot 5", null, "Agdao")]
+    [InlineData("Blk 4 Lot 9", "265 sqm residential lot in Maa, Davao City.", "Maa")]
+    [InlineData(null, "400 sqm lot in Calinan, Davao City", "Calinan")]
+    [InlineData("Warehouse", null, ParcelRegion.Unspecified)]
+    public void Region_is_read_from_the_parcel_wording(string? label, string? description, string expected)
+    {
+        Assert.Equal(expected, ParcelRegion.For(label, description));
     }
 
     [Fact]

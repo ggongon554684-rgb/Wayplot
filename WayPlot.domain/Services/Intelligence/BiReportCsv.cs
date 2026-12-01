@@ -11,7 +11,7 @@ namespace WayPlot.domain.Services.Intelligence;
 public static class BiReportCsv
 {
     public const string Header = "Section,Title,Series,Item,Value";
-    public const string DemandTitle = "Where buyers are inquiring";
+    public const string DemandTitle = "Inquiries by region";
     public const string DemandSeries = "Inquiries";
 
     public static string Build(BiSnapshot snapshot)

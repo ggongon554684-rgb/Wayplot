@@ -382,20 +382,30 @@ public static class BiCalculator
             ? "all agents"
             : staffNames.GetValueOrDefault(agentId.Value, "selected agent");
 
-        // Where buyers are inquiring: every lead created in the period, grouped by its parcel.
-        // Parcels without coordinates still rank, they just cannot be placed on the map.
+        // Where buyers are inquiring: every lead created in the period, counted per region. The
+        // region is read from the parcel's own wording, and a region's pin is the average of its
+        // plotted parcels, so the map shows the district rather than each individual lot. A region
+        // whose parcels have no coordinates still ranks, it just cannot be placed on the map.
         var heat = periodLeads
             .Where(lead => lead.Parcel is not null)
-            .GroupBy(lead => lead.ParcelId)
-            .Select(group => new
+            .GroupBy(lead => ParcelRegion.For(lead.Parcel!.Label, lead.Parcel.Description))
+            .Select(group =>
             {
-                Parcel = group.First().Parcel,
-                Count = group.Count()
+                var plotted = group
+                    .Select(lead => lead.Parcel!)
+                    .GroupBy(parcel => parcel.Id)
+                    .Select(parcels => parcels.First())
+                    .Where(parcel => parcel.Latitude is not null && parcel.Longitude is not null)
+                    .ToList();
+
+                return new BiHeatPoint(
+                    group.Key,
+                    group.Count(),
+                    plotted.Count == 0 ? null : plotted.Average(parcel => parcel.Latitude!.Value),
+                    plotted.Count == 0 ? null : plotted.Average(parcel => parcel.Longitude!.Value));
             })
-            .OrderByDescending(item => item.Count)
-            .ThenBy(item => item.Parcel.Label, StringComparer.OrdinalIgnoreCase)
-            .Select(item => new BiHeatPoint(
-                item.Parcel.Label, item.Count, item.Parcel.Latitude, item.Parcel.Longitude))
+            .OrderByDescending(item => item.Inquiries)
+            .ThenBy(item => item.Label, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
         return new BiSnapshot(

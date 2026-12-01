@@ -94,10 +94,10 @@ public sealed class BiReportCsvTests
 
         // Header and caption, then the three parcels in the snapshot's order.
         Assert.Equal(5, rows.Length);
-        Assert.Equal("Demand,Where buyers are inquiring,Inquiries,Blk 4 Lot 9,7", rows[2]);
+        Assert.Equal("Demand,Inquiries by region,Inquiries,Blk 4 Lot 9,7", rows[2]);
         Assert.Equal(
-            "Demand,Where buyers are inquiring,Inquiries,\"Blk 1 Lot 2, \"\"corner\"\"\",3", rows[3]);
-        Assert.Equal("Demand,Where buyers are inquiring,Inquiries,Blk 2 Lot 5,1", rows[4]);
+            "Demand,Inquiries by region,Inquiries,\"Blk 1 Lot 2, \"\"corner\"\"\",3", rows[3]);
+        Assert.Equal("Demand,Inquiries by region,Inquiries,Blk 2 Lot 5,1", rows[4]);
     }
 
     [Fact]

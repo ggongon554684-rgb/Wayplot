@@ -201,9 +201,11 @@ public partial class TeamAdminView : UserControl
             new(btnReactivate, true, member is not null && !member.IsActive,
                 member is null ? "Select a staff member first."
                 : member.IsActive ? "This staff account is already active." : null, false),
-            new(btnChangeBranch, true,
+            // Branch management is a Tier C feature: a workspace without it has no branches, so
+            // the button is hidden rather than shown muted.
+            new(btnChangeBranch, hasBranching,
                 hasBranching && branchUnavailable is null,
-                !hasBranching ? "Branch management is not available for this workspace." : branchUnavailable,
+                hasBranching ? branchUnavailable : null,
                 false)
         ], toolTip);
     }
