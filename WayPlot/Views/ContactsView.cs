@@ -561,7 +561,21 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
         ApplyFinalState();
         screen.RefreshFilterLayout();
         if (_selectedPersonId is { } selectedId)
-            SelectPersonInGrid(selectedId);
+        {
+            if (people.Any(person => person.Id == selectedId))
+            {
+                SelectPersonInGrid(selectedId);
+            }
+            else
+            {
+                // A search can hide the person whose pane is open. Left as it was, the pane would
+                // show someone who is not in the list, and the row now under the cursor raises no
+                // selection change, so the next click would leave the old person on screen.
+                CloseDetail();
+                screen.Grid.ClearSelection();
+                screen.Grid.CurrentCell = null;
+            }
+        }
     }
 
     private async Task SelectPersonAsync()

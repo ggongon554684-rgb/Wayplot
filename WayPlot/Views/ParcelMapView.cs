@@ -13,7 +13,7 @@ namespace WayPlot.Views;
 public partial class ParcelMapView : UserControl, IParcelMapView, IScreenView
 {
     private const string ParcelDetailExtensionTag = "parcel-detail-section-extension";
-    private const int NativeDetailRows = 6;
+    private const int NativeDetailRows = 7;
 
     private static readonly string[] FactCaptions =
     [
@@ -49,6 +49,7 @@ public partial class ParcelMapView : UserControl, IParcelMapView, IScreenView
     private Guid? _pendingLeadId;
     private bool _applyingSplitterLayout;
     private string? _archiveNote;
+    private bool _promosInPlan = true;
     private readonly DataGridView _archivedGrid = new();
     private readonly Label _archivedEmpty = new();
     private readonly StyledButton _mapTab = new();
@@ -551,6 +552,7 @@ public partial class ParcelMapView : UserControl, IParcelMapView, IScreenView
             CancelPhotoLoad();
             ClearPhotoThumbnails();
             _selectedPhotoId = null;
+            ResetPromos();
         }
         _currentParcelId = parcel.Id;
         _currentParcel = parcel;
@@ -622,6 +624,73 @@ public partial class ParcelMapView : UserControl, IParcelMapView, IScreenView
         ApplyLeadsHeight(0);
     }
 
+    public void ShowParcelPromos(IReadOnlyList<ParcelCampaign> campaigns)
+    {
+        if (IsDisposed) return;
+        _promosInPlan = true;
+        promoSection.Visible = true;
+        promoSection.Clear();
+        if (campaigns.Count == 0)
+        {
+            promoSection.AddRow("Promos", "No campaign has included this parcel yet.");
+        }
+        else
+        {
+            foreach (var campaign in campaigns)
+                promoSection.AddRow(campaign.Name, PromoText(campaign));
+        }
+        promoSection.PerformLayout();
+        detailsLayout.PerformLayout();
+    }
+
+    public void ShowParcelPromosError(string message)
+    {
+        if (IsDisposed) return;
+        _promosInPlan = true;
+        promoSection.Visible = true;
+        promoSection.Clear();
+        promoSection.AddRow("Details", message);
+        promoSection.PerformLayout();
+        detailsLayout.PerformLayout();
+    }
+
+    public void HideParcelPromos()
+    {
+        if (IsDisposed) return;
+        _promosInPlan = false;
+        promoSection.Clear();
+        promoSection.Visible = false;
+    }
+
+    /// <summary>Drops the previous lot's promos the moment another lot is selected.</summary>
+    private void ResetPromos()
+    {
+        promoSection.Clear();
+        promoSection.Visible = _promosInPlan;
+        if (_promosInPlan)
+            promoSection.AddRow("Promos", "Checking campaigns...");
+    }
+
+    /// <summary>One campaign in the parcel's promo log: what was offered, to whom and for how long.</summary>
+    private static string PromoText(ParcelCampaign campaign)
+    {
+        var role = campaign.IsFeaturedParcel ? "Offer for this lot" : "This lot is in the audience";
+        var promotions = campaign.Promotions.Count == 0
+            ? "No promotions listed."
+            : string.Join(", ", campaign.Promotions);
+        var recipients = campaign.RecipientCount switch
+        {
+            0 => "recipients not counted yet",
+            1 => "1 recipient",
+            _ => $"{campaign.RecipientCount} recipients"
+        };
+        var from = campaign.ValidFromUtc.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture);
+        var to = campaign.ValidToUtc.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture);
+        return $"{campaign.StatusText} — {EnumText.Pretty(campaign.Channel)} — {role}\n"
+            + $"{promotions}\n"
+            + $"Valid {from} to {to} · {recipients}";
+    }
+
     public void ClearParcel()
     {
         if (IsDisposed) return;
@@ -632,6 +701,8 @@ public partial class ParcelMapView : UserControl, IParcelMapView, IScreenView
         ClearPhotoThumbnails();
         _selectedPhotoId = null;
         RemoveDetailExtensionSections();
+        promoSection.Clear();
+        promoSection.Visible = false;
         lblPhotoStatus.Text = "Select a parcel to view photos.";
         progressPhotos.Visible = false;
         _map.SelectParcel(null);

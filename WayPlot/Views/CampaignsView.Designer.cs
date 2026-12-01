@@ -32,7 +32,10 @@ partial class CampaignsView
         _noteLabel = new Label();
         _noteBox = new TextBox();
         _listCard = new Card();
+        _body = new TableLayoutPanel();
         _list = new ListView();
+        _detailCard = new Card();
+        _detailBody = new TableLayoutPanel();
         colName = new ColumnHeader();
         colParcel = new ColumnHeader();
         colChannel = new ColumnHeader();
@@ -48,6 +51,9 @@ partial class CampaignsView
         _toolbarCard.SuspendLayout();
         _toolbar.SuspendLayout();
         _listCard.SuspendLayout();
+        _body.SuspendLayout();
+        _detailCard.SuspendLayout();
+        _detailBody.SuspendLayout();
         SuspendLayout();
 
         // _page
@@ -150,7 +156,39 @@ partial class CampaignsView
         colNote.Text = "Review note";
         colNote.Width = 240;
 
-        _listCard.Content.Controls.Add(_list);
+        // _body — the campaign table and its detail pane share the card, table first.
+        _body.ColumnCount = 2;
+        _body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        _body.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 340F));
+        _body.Dock = DockStyle.Fill;
+        _body.Margin = Padding.Empty;
+        _body.Name = "_body";
+        _body.RowCount = 1;
+        _body.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+        _body.Controls.Add(_list, 0, 0);
+        _body.Controls.Add(_detailCard, 1, 0);
+
+        // _detailCard — the selected campaign, filled in code like the contact detail pane.
+        _detailCard.Dock = DockStyle.Fill;
+        _detailCard.Margin = new Padding(Theme.SpaceMd, 0, 0, 0);
+        _detailCard.Name = "_detailCard";
+        _detailCard.Title = "Campaign details";
+        _detailCard.Content.AutoScroll = true;
+        _detailCard.Content.BackColor = Theme.Canvas;
+        _detailCard.Content.Controls.Add(_detailBody);
+
+        // _detailBody
+        _detailBody.AutoSize = true;
+        _detailBody.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        _detailBody.BackColor = Theme.Canvas;
+        _detailBody.ColumnCount = 1;
+        _detailBody.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        _detailBody.Dock = DockStyle.Top;
+        _detailBody.Margin = Padding.Empty;
+        _detailBody.Name = "_detailBody";
+        _detailBody.Padding = new Padding(0, 0, 0, Theme.SpaceLg);
+
+        _listCard.Content.Controls.Add(_body);
 
         // _statusLabel
         _statusLabel.AutoSize = true;
@@ -171,6 +209,9 @@ partial class CampaignsView
         _toolbar.ResumeLayout(false);
         _toolbar.PerformLayout();
         _listCard.ResumeLayout(false);
+        _body.ResumeLayout(false);
+        _detailCard.ResumeLayout(false);
+        _detailBody.ResumeLayout(false);
         ResumeLayout(false);
     }
 
@@ -190,7 +231,10 @@ partial class CampaignsView
     private Label _noteLabel = null!;
     private TextBox _noteBox = null!;
     private Card _listCard = null!;
+    private TableLayoutPanel _body = null!;
     private ListView _list = null!;
+    private Card _detailCard = null!;
+    private TableLayoutPanel _detailBody = null!;
     private ColumnHeader colName = null!;
     private ColumnHeader colParcel = null!;
     private ColumnHeader colChannel = null!;

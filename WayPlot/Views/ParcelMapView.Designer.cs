@@ -28,6 +28,7 @@ partial class ParcelMapView
     private Button btnClosePanel = null!;
     private UI.StatusPill parcelStatus = null!;
     private UI.DetailSection factsSection = null!;
+    private UI.DetailSection promoSection = null!;
     private UI.Card descriptionCard = null!;
     private TableLayoutPanel descriptionLayout = null!;
     private Label lblDescription = null!;
@@ -152,6 +153,7 @@ partial class ParcelMapView
         btnClosePanel = new Button();
         parcelStatus = new UI.StatusPill();
         factsSection = new UI.DetailSection();
+        promoSection = new UI.DetailSection();
         descriptionCard = new UI.Card();
         descriptionLayout = new TableLayoutPanel();
         lblDescription = new Label();
@@ -341,7 +343,7 @@ partial class ParcelMapView
         inspector.Name = "inspector";
         inspector.TabIndex = 0;
 
-        // detailsLayout — six cards with a 12 px section gap; Card supplies the 16 px padding.
+        // detailsLayout — seven cards with a 12 px section gap; Card supplies the 16 px padding.
         detailsLayout.BackColor = UI.Theme.Canvas;
         detailsLayout.AutoSize = true;
         detailsLayout.ColumnCount = 1;
@@ -352,10 +354,11 @@ partial class ParcelMapView
         detailsLayout.Controls.Add(actionsCard, 0, 3);
         detailsLayout.Controls.Add(photosCard, 0, 4);
         detailsLayout.Controls.Add(leadsCard, 0, 5);
+        detailsLayout.Controls.Add(promoSection, 0, 6);
         detailsLayout.Dock = DockStyle.Top;
         detailsLayout.Margin = Padding.Empty;
         detailsLayout.Name = "detailsLayout";
-        detailsLayout.RowCount = 6;
+        detailsLayout.RowCount = 7;
         for (var row = 0; row < detailsLayout.RowCount; row++)
             detailsLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         detailsLayout.TabIndex = 0;
@@ -659,6 +662,16 @@ partial class ParcelMapView
         colStage.Text = "Stage";
         colStage.Width = LogicalToDeviceUnits(100);
         leadsCard.Content.Controls.Add(leadLayout);
+
+        // promo section — the campaigns whose offer or audience names this lot, filled in code.
+        promoSection.AutoSize = true;
+        promoSection.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        promoSection.Content.AutoSize = true;
+        promoSection.Content.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        promoSection.Dock = DockStyle.Top;
+        promoSection.Heading = "Promos and campaigns";
+        promoSection.Margin = new Padding(0, 0, 0, UI.Theme.SpaceMd);
+        promoSection.Name = "promoSection";
 
         inspector.Content.Controls.Add(detailsLayout);
         layoutMain.Panel2.Controls.Add(inspector);

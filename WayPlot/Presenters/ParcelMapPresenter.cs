@@ -2,6 +2,7 @@ using System.Text.Json;
 ﻿using WayPlot.domain.Common;
 using WayPlot.domain.Contracts;
 using WayPlot.domain.Interfaces;
+using WayPlot.domain.Services.Campaigns;
 using WayPlot.domain.Services.DataCollection;
 using WayPlot.domain.Services.MainTransaction;
 
@@ -34,6 +35,15 @@ public interface IParcelMapView
 
     void ShowLeadsError(string message);
 
+    /// <summary>The campaigns whose offer or audience names this parcel, newest first.</summary>
+    void ShowParcelPromos(IReadOnlyList<ParcelCampaign> campaigns);
+
+    /// <summary>Same list, unreadable: the reason is shown where the rows would be.</summary>
+    void ShowParcelPromosError(string message);
+
+    /// <summary>The workspace has no promo campaigns, so the parcel keeps no promo log.</summary>
+    void HideParcelPromos();
+
     void ClearParcel();
 }
 
@@ -50,7 +60,8 @@ public sealed class ParcelMapPresenter(
     DocumentService documents,
     TenantAccessPolicy access,
     ICurrentUser currentUser,
-    ITenantFeatures? features = null)
+    ITenantFeatures? features = null,
+    CampaignService? campaigns = null)
 {
     private readonly Dictionary<Guid, ParcelDto> _byId = [];
     private int _selectionToken;
@@ -377,16 +388,42 @@ public sealed class ParcelMapPresenter(
             var result = await leads.ListByParcelAsync(parcel.Id);
             if (token != _selectionToken || view.IsDisposed) return;   // the agent clicked something else meanwhile
             if (!result.Ok || result.Value is null)
-            {
                 view.ShowLeadsError(result.Message);
-                return;
-            }
-            view.ShowParcel(parcel, result.Value);
+            else
+                view.ShowParcel(parcel, result.Value);
         }
         catch (Exception ex)
         {
             if (token != _selectionToken || view.IsDisposed) return;
             view.ShowLeadsError($"Could not load the leads. {ex.Message}");
+        }
+
+        await LoadPromosAsync(parcel.Id, token);
+    }
+
+    /// <summary>The promos that name this parcel follow the lot's own facts.</summary>
+    private async Task LoadPromosAsync(Guid parcelId, int token)
+    {
+        if (campaigns is null)
+        {
+            view.HideParcelPromos();
+            return;
+        }
+
+        try
+        {
+            var result = await campaigns.LoadParcelCampaignsAsync(parcelId);
+            if (token != _selectionToken || view.IsDisposed) return;
+            if (result.Ok)
+                view.ShowParcelPromos(result.Value ?? []);
+            else
+                view.ShowParcelPromosError(result.Message);
+        }
+        catch (Exception ex)
+        {
+            WayPlot.UI.AppLog.Error("ParcelMapPresenter.LoadPromosAsync", ex);
+            if (token != _selectionToken || view.IsDisposed) return;
+            view.ShowParcelPromosError("Could not load the promos for this parcel. Open the parcel again and retry.");
         }
     }
 

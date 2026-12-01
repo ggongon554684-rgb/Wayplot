@@ -17,8 +17,10 @@ public sealed class CampaignsViewLayoutTests
     {
         using var view = new CampaignsView();
 
+        // The toolbar, the list and the campaign detail pane; with nothing selected the pane holds
+        // no DetailSection yet, so these are the only cards on the screen.
         var cards = Descendants(view).OfType<Card>().ToList();
-        Assert.Equal(2, cards.Count);
+        Assert.Equal(3, cards.Count);
 
         Assert.Contains(cards, card => Descendants(card.Content).OfType<ListView>().Any());
         Assert.Contains(cards, card => Descendants(card.Content).OfType<Button>().Count() >= 5);

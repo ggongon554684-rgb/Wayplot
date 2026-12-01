@@ -588,6 +588,47 @@ public sealed class CampaignService(
         }
     }
 
+    /// <summary>
+    /// The campaigns that name a parcel: the lot its offer features, or a lot inside its audience
+    /// filter. The promo log on the parcel screen reads this, so a lot shows what it was offered with.
+    /// </summary>
+    public async Task<ServiceResult<IReadOnlyList<ParcelCampaign>>> LoadParcelCampaignsAsync(Guid parcelId)
+    {
+        if (!features.Actions)
+            return ServiceResult<IReadOnlyList<ParcelCampaign>>.Success([]);
+
+        var scope = access.GetDataReadScope("campaigns");
+        if (!scope.Ok)
+            return ServiceResult<IReadOnlyList<ParcelCampaign>>.Fail(scope.Message);
+
+        try
+        {
+            await using var uow = uowFactory.Create();
+            var rows = await uow.Campaigns.ListAsync(scope.Value);
+            var items = rows
+                .Where(campaign => campaign.ParcelId == parcelId
+                    || Deserialize(campaign.AudienceJson).ParcelIdList.Contains(parcelId))
+                .OrderByDescending(campaign => campaign.UpdatedAtUtc)
+                .Select(campaign => new ParcelCampaign(
+                    campaign.Id,
+                    campaign.Name,
+                    StatusText(campaign.Status),
+                    campaign.Offer,
+                    Promotions(campaign.PromotionsJson),
+                    campaign.ValidFromUtc,
+                    campaign.ValidToUtc,
+                    campaign.Channel,
+                    campaign.RecipientCount,
+                    campaign.ParcelId == parcelId))
+                .ToList();
+            return ServiceResult<IReadOnlyList<ParcelCampaign>>.Success(items);
+        }
+        catch (Exception)
+        {
+            return ServiceResult<IReadOnlyList<ParcelCampaign>>.Fail(LoadFailed);
+        }
+    }
+
     // ---- rules ---------------------------------------------------------------------------------
 
     private RuleResult WritePermission(string action)

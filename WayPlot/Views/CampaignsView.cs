@@ -15,6 +15,8 @@ public partial class CampaignsView : UserControl, ICampaignsView
 {
     private readonly Dictionary<Guid, CampaignListItem> _rows = [];
     private bool _fittingToolbar;
+    private int _detailToken;
+    private Dictionary<Guid, string>? _parcelLabels;
 
     public CampaignsView()
     {
@@ -28,7 +30,11 @@ public partial class CampaignsView : UserControl, ICampaignsView
         _markSentButton.Click += async (_, _) => await MarkSentAsync();
         _cancelButton.Click += async (_, _) => await CancelAsync();
         _refreshButton.Click += async (_, _) => await RefreshAsync();
-        _list.SelectedIndexChanged += (_, _) => ApplyAvailability();
+        _list.SelectedIndexChanged += (_, _) =>
+        {
+            ApplyAvailability();
+            AsyncUiEvent.Run(this, ShowDetailAsync, "Could not load the campaign details. Try again.");
+        };
         // The last column takes the leftover width, so the list never grows a horizontal scrollbar.
         _list.ClientSizeChanged += (_, _) => FitColumns();
         // The toolbar wraps as the window narrows, so its card is measured rather than fixed.
@@ -84,6 +90,129 @@ public partial class CampaignsView : UserControl, ICampaignsView
         if (IsDisposed) return;
         _statusLabel.Text = text;
         _statusLabel.ForeColor = isError ? Theme.ErrorText : Theme.TextMuted;
+    }
+
+    // ---------------------------------------------------------------- detail pane
+
+    /// <summary>
+    /// Fills the detail pane with the selected campaign: what it offers, the promotions it includes
+    /// and the message it carries. Choosing another row replaces it; nothing selected empties it.
+    /// </summary>
+    private async Task ShowDetailAsync()
+    {
+        if (Presenter is null || IsDisposed) return;
+
+        var token = ++_detailToken;
+        if (SelectedCampaignId is not { } id)
+        {
+            ClearDetail();
+            _detailCard.Title = "Campaign details";
+            return;
+        }
+
+        var loaded = await Presenter.GetAsync(id);
+        if (IsDisposed || token != _detailToken) return;
+
+        var labels = await ParcelLabelsAsync();
+        if (IsDisposed || token != _detailToken) return;
+
+        ClearDetail();
+        if (!loaded.Ok || loaded.Value is null)
+        {
+            _detailCard.Title = "Campaign details";
+            AddDetailSection("Campaign").AddRow("Details", loaded.Message);
+            return;
+        }
+
+        var detail = loaded.Value;
+        var statusText = _rows.TryGetValue(id, out var row) ? row.StatusText : detail.Status.ToString();
+        _detailCard.Title = detail.Name;
+
+        var facts = AddDetailSection("Campaign");
+        facts.AddRow("Status", statusText);
+        facts.AddRow("Parcel", detail.ParcelId is { } parcelId
+            ? labels.TryGetValue(parcelId, out var label) ? label : "Parcel no longer shown"
+            : "Any parcel");
+        facts.AddRow("Channel", EnumText.Pretty(detail.Channel));
+        facts.AddRow("Valid from", detail.ValidFromUtc.ToLocalTime().ToString("d MMM yyyy"));
+        facts.AddRow("Valid until", detail.ValidToUtc.ToLocalTime().ToString("d MMM yyyy"));
+        facts.AddRow("Recipients", detail.RecipientCount switch
+        {
+            0 => "Not counted yet.",
+            1 => "1 recipient",
+            _ => $"{detail.RecipientCount} recipients"
+        });
+        if (!string.IsNullOrWhiteSpace(detail.Offer))
+            facts.AddRow("Offer", detail.Offer);
+
+        AddDetailSection("Promotions included").AddRow("Included", detail.Promotions.Count == 0
+            ? "No promotions selected."
+            : string.Join(", ", detail.Promotions));
+
+        var message = AddDetailSection("Message");
+        if (!string.IsNullOrWhiteSpace(detail.Subject))
+            message.AddRow("Subject", detail.Subject);
+        message.AddRow("Text", detail.Body);
+
+        var audience = AddDetailSection("Audience");
+        audience.AddRow("Leads", detail.Filter.TemperatureList.Count == 0
+            ? "Any temperature"
+            : string.Join(", ", detail.Filter.TemperatureList.Select(temperature => EnumText.Pretty(temperature))));
+        audience.AddRow("Source", detail.Filter.Source is { } source ? EnumText.Pretty(source) : "Any source");
+        audience.AddRow("Parcels", ParcelList(detail.Filter.ParcelIdList, labels));
+
+        if (!string.IsNullOrWhiteSpace(detail.ReviewNote))
+            AddDetailSection("Review").AddRow("Note", detail.ReviewNote);
+
+        _detailBody.PerformLayout();
+    }
+
+    private DetailSection AddDetailSection(string heading)
+    {
+        var section = new DetailSection
+        {
+            Heading = heading,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Dock = DockStyle.Top,
+            Margin = new Padding(0, 0, 0, Theme.SpaceMd)
+        };
+        _detailBody.Controls.Add(section);
+        return section;
+    }
+
+    private void ClearDetail()
+    {
+        foreach (var control in _detailBody.Controls.Cast<Control>().ToList())
+        {
+            _detailBody.Controls.Remove(control);
+            control.Dispose();
+        }
+    }
+
+    /// <summary>Parcel labels for the audience list, read once instead of on every selection.</summary>
+    private async Task<IReadOnlyDictionary<Guid, string>> ParcelLabelsAsync()
+    {
+        if (_parcelLabels is not null) return _parcelLabels;
+        if (Presenter is not null)
+        {
+            var parcels = await Presenter.ParcelsAsync();
+            if (parcels.Ok && parcels.Value is not null)
+                _parcelLabels = parcels.Value.ToDictionary(parcel => parcel.Id, parcel => parcel.Label);
+        }
+        return _parcelLabels ?? new Dictionary<Guid, string>();
+    }
+
+    /// <summary>Names the audience's parcels, or just counts them when a label is missing.</summary>
+    private static string ParcelList(IReadOnlyList<Guid> ids, IReadOnlyDictionary<Guid, string> labels)
+    {
+        if (ids.Count == 0)
+            return "Any parcel";
+
+        var names = ids.Select(id => labels.TryGetValue(id, out var label) ? label : null).ToList();
+        if (names.Exists(name => name is null))
+            return ids.Count == 1 ? "1 parcel" : $"{ids.Count} parcels";
+        return string.Join(", ", names);
     }
 
     /// <summary>

@@ -83,6 +83,22 @@ public sealed record CampaignDetail(
 /// <summary>The text a person copies for a payment reminder. The app prepares it and never sends it.</summary>
 public sealed record PaymentReminderText(Guid DealId, Guid ContactId, string Address, string Text);
 
+/// <summary>
+/// A campaign as the parcel it names shows it: either the lot the offer features, or a lot listed in
+/// the audience. It carries only what the parcel screen prints, never the audience itself.
+/// </summary>
+public sealed record ParcelCampaign(
+    Guid Id,
+    string Name,
+    string StatusText,
+    string Offer,
+    IReadOnlyList<string> Promotions,
+    DateTime ValidFromUtc,
+    DateTime ValidToUtc,
+    CampaignChannel Channel,
+    int RecipientCount,
+    bool IsFeaturedParcel);
+
 /// <summary>One entry of the short "Messages" list on a contact.</summary>
 public sealed record ContactMessage(
     Guid Id,

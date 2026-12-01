@@ -333,7 +333,7 @@ public sealed class ScreenExtensionHostTests : IDisposable
     }
 
     [Fact]
-    public void Parcel_detail_sections_host_renders_hides_mutes_and_restores_six_rows()
+    public void Parcel_detail_sections_host_renders_hides_mutes_and_restores_seven_rows()
     {
         using var view = new ParcelMapView { Size = new Size(1366, 768) };
         var slot = SlotKeys.ParcelDetailSections;
@@ -344,7 +344,7 @@ public sealed class ScreenExtensionHostTests : IDisposable
         Invoke(view, "ApplyDetailExtensionSections", parcelId);
 
         var layout = Field<TableLayoutPanel>(view, "detailsLayout");
-        Assert.Equal(7, layout.RowCount);
+        Assert.Equal(8, layout.RowCount);
         var host = FindControls<Control>(view).Single(item => Equals(item.Tag, ParcelSectionTag));
         Assert.NotNull(host.Parent);
         Assert.True(host.Enabled);
@@ -354,7 +354,7 @@ public sealed class ScreenExtensionHostTests : IDisposable
         ReRegister(slot, HiddenByRole(), () => new SectionContribution(_ => new Panel { Name = "EXT parcel section" }));
         view.Presenter = ParcelPresenterFor(Roles.Agent);
         Invoke(view, "ApplyDetailExtensionSections", parcelId);
-        Assert.Equal(6, layout.RowCount);
+        Assert.Equal(7, layout.RowCount);
         Assert.DoesNotContain(FindControls<Control>(view), item => Equals(item.Tag, ParcelSectionTag));
 
         ReRegister(slot, MutedByFeature(), () => new SectionContribution(_ => new Panel { Name = "EXT parcel section" }));
@@ -369,7 +369,7 @@ public sealed class ScreenExtensionHostTests : IDisposable
         ScreenExtensions.Reset();
         view.Presenter = ParcelPresenterFor(Roles.TenantAdmin);
         Invoke(view, "ApplyDetailExtensionSections", parcelId);
-        Assert.Equal(6, layout.RowCount);
+        Assert.Equal(7, layout.RowCount);
         Assert.DoesNotContain(FindControls<Control>(view), item => Equals(item.Tag, ParcelSectionTag));
     }
 
