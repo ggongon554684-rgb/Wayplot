@@ -15,7 +15,7 @@ if ($Confirm -cne $confirmationPhrase) {
     throw "Refusing to reset: pass -Confirm '$confirmationPhrase' exactly."
 }
 
-$exe = Join-Path $PSScriptRoot '..\WayPlot.reset\bin\Debug\net10.0\WayPlot.reset.exe'
+$exe = Join-Path $PSScriptRoot '..\..\wayplot-tools\WayPlot.reset\bin\Debug\net10.0\WayPlot.reset.exe'
 if (-not (Test-Path $exe)) {
     throw "Reset tool not found. Build WayPlot.reset first."
 }

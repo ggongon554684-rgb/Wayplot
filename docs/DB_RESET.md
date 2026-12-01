@@ -1,6 +1,6 @@
 # DB1 development database reset
 
-`WayPlot.reset` is a developer-only console tool. It is not referenced by the WinForms app or the API startup path.
+`WayPlot.reset` is a developer-only console tool. It is not referenced by the WinForms app or the API startup path. It lives outside this repository, in the sibling `wayplot-tools` folder (`..\wayplot-tools\WayPlot.reset`), so the repository holds only the five application projects.
 
 ## Scope
 
@@ -16,7 +16,7 @@ The only server it accepts is `(localdb)\MSSQLLocalDB`. Any other server is refu
 ## Command
 
 ```powershell
-.\WayPlot.reset\bin\Debug\net10.0\WayPlot.reset.exe --reset --server "(localdb)\MSSQLLocalDB" --confirm "RESET DB NOW"
+..\..\wayplot-tools\WayPlot.reset\bin\Debug\net10.0\WayPlot.reset.exe --reset --server "(localdb)\MSSQLLocalDB" --confirm "RESET DB NOW"
 ```
 
 Or through the wrapper:
