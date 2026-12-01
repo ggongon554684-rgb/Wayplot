@@ -659,6 +659,10 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
             await AddParcelsSectionAsync(ownerId);
         if (IsDisposed) return;
 
+        if (person.ContactId is { } promoContactId)
+            await AddPromoLogAsync(promoContactId);
+        if (IsDisposed) return;
+
         AddDetailExtensionSections(_selectedContactId.Value);
         BuildDetailActions(person);
         detailScroll.VerticalScroll.Value = 0;
@@ -892,6 +896,37 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
         {
             foreach (var parcel in _detailParcels)
                 section.AddRow(parcel.Label, EnumText.Pretty(parcel.Status));
+        }
+        detailBody.Controls.Add(section);
+    }
+
+    /// <summary>The promotions and payment reminders already logged for this person, newest first.</summary>
+    private async Task AddPromoLogAsync(Guid contactId)
+    {
+        if (_presenter is null) return;
+        var result = await _presenter.ListMessagesAsync(contactId);
+        if (IsDisposed) return;
+
+        var section = CreateDetailSection("Promo log");
+        if (!result.Ok || result.Value is null)
+        {
+            section.AddRow("Details", result.Message);
+        }
+        else if (result.Value.Count == 0)
+        {
+            section.AddRow("Messages", "No promotions or reminders sent yet.");
+        }
+        else
+        {
+            foreach (var message in result.Value.Take(10))
+            {
+                var kind = message.Kind == MessageKind.Promo
+                    ? message.CampaignName ?? "Campaign"
+                    : "Payment reminder";
+                var when = (message.SentAtUtc ?? message.QueuedAtUtc).ToLocalTime().ToString("dd MMM yyyy");
+                section.AddRow(when,
+                    $"{kind} — {EnumText.Pretty(message.Channel)} — {EnumText.Pretty(message.Status)}");
+            }
         }
         detailBody.Controls.Add(section);
     }

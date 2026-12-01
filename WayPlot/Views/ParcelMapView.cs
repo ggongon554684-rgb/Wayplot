@@ -48,6 +48,11 @@ public partial class ParcelMapView : UserControl, IParcelMapView, IScreenView
     private Guid? _pendingParcelId;
     private Guid? _pendingLeadId;
     private bool _applyingSplitterLayout;
+    private readonly DataGridView _archivedGrid = new();
+    private readonly Label _archivedEmpty = new();
+    private readonly StyledButton _mapTab = new();
+    private readonly StyledButton _archivedTab = new();
+    private Panel _archivedBody = null!;
 
     [Browsable(false)]
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -81,10 +86,176 @@ public partial class ParcelMapView : UserControl, IParcelMapView, IScreenView
 
     public string Title => "Parcel map";
 
+    /// <summary>
+    /// The map and the archived lots are two tabs of this screen. A sold and fully paid lot leaves
+    /// the map, so this is where it stays readable without plotting it again.
+    /// </summary>
+    private void BuildLotsTabs()
+    {
+        Controls.Remove(layoutMain);
+
+        var strip = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false,
+            BackColor = Theme.Canvas,
+            Margin = Padding.Empty,
+            Padding = new Padding(0, 0, 0, Theme.SpaceSm)
+        };
+        ConfigureTabButton(_mapTab, "Map", () => ShowLotsTab(false));
+        ConfigureTabButton(_archivedTab, "Archived lots", () => ShowLotsTab(true));
+        strip.Controls.Add(_mapTab);
+        strip.Controls.Add(_archivedTab);
+
+        var card = new Card
+        {
+            Title = "Archived lots",
+            Dock = DockStyle.Fill,
+            Margin = Padding.Empty,
+            BackColor = Theme.Surface
+        };
+        var hint = new Label
+        {
+            AutoSize = true,
+            Dock = DockStyle.Top,
+            Font = Theme.Small,
+            ForeColor = Theme.TextMuted,
+            Text = "Lots that are sold and fully paid leave the map and stay here with their transaction.",
+            UseMnemonic = false,
+            Padding = new Padding(Theme.SpaceMd, Theme.SpaceSm, Theme.SpaceMd, Theme.SpaceSm)
+        };
+
+        _archivedGrid.Name = "gridArchivedLots";
+        _archivedGrid.Dock = DockStyle.Fill;
+        _archivedGrid.ReadOnly = true;
+        _archivedGrid.AllowUserToAddRows = false;
+        _archivedGrid.AllowUserToDeleteRows = false;
+        _archivedGrid.AllowUserToResizeRows = false;
+        _archivedGrid.MultiSelect = false;
+        _archivedGrid.RowHeadersVisible = false;
+        _archivedGrid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+        _archivedGrid.AutoGenerateColumns = false;
+        _archivedGrid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+        AddArchivedColumn("Lot", 150);
+        AddArchivedColumn("Owner", 180);
+        AddArchivedColumn("Area", 90);
+        AddArchivedColumn("Price", 110);
+        AddArchivedColumn("Title no.", 100);
+        AddArchivedColumn("Last updated", 110);
+        Theme.StyleGrid(_archivedGrid);
+
+        _archivedEmpty.Name = "lblArchivedEmpty";
+        _archivedEmpty.Dock = DockStyle.Fill;
+        _archivedEmpty.Font = Theme.Body;
+        _archivedEmpty.ForeColor = Theme.TextMuted;
+        _archivedEmpty.Text = "No archived lots yet.";
+        _archivedEmpty.TextAlign = ContentAlignment.MiddleCenter;
+
+        var gridBody = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Surface, Margin = Padding.Empty };
+        gridBody.Controls.Add(_archivedGrid);
+        gridBody.Controls.Add(_archivedEmpty);
+        card.Content.Controls.Add(gridBody);
+        card.Content.Controls.Add(hint);
+
+        _archivedBody = new Panel
+        {
+            Dock = DockStyle.Fill,
+            BackColor = Theme.Canvas,
+            Margin = Padding.Empty,
+            Visible = false
+        };
+        _archivedBody.Controls.Add(card);
+
+        var content = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Canvas, Margin = Padding.Empty };
+        content.Controls.Add(layoutMain);
+        content.Controls.Add(_archivedBody);
+
+        var host = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 2,
+            BackColor = Theme.Canvas,
+            Margin = Padding.Empty,
+            Padding = Padding.Empty
+        };
+        host.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        host.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        host.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+        host.Controls.Add(strip, 0, 0);
+        host.Controls.Add(content, 0, 1);
+
+        Controls.Add(host);
+        StyleTab(_mapTab, true);
+        StyleTab(_archivedTab, false);
+    }
+
+    private void ConfigureTabButton(StyledButton button, string text, Action onClick)
+    {
+        button.Text = text;
+        button.AutoSize = true;
+        button.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        button.MinimumSize = new Size(0, LogicalToDeviceUnits(Theme.ControlHeight));
+        button.Padding = new Padding(Theme.SpaceMd, 0, Theme.SpaceMd, 0);
+        button.Margin = new Padding(0, 0, Theme.SpaceSm, 0);
+        button.Click += (_, _) => onClick();
+    }
+
+    private void AddArchivedColumn(string header, int weight)
+    {
+        _archivedGrid.Columns.Add(new DataGridViewTextBoxColumn
+        {
+            HeaderText = header,
+            Name = header,
+            ReadOnly = true,
+            FillWeight = weight,
+            SortMode = DataGridViewColumnSortMode.Automatic
+        });
+    }
+
+    private static void StyleTab(StyledButton button, bool active) =>
+        button.Kind = active ? ButtonKind.Primary : ButtonKind.Secondary;
+
+    private void ShowLotsTab(bool archived)
+    {
+        layoutMain.Visible = !archived;
+        _archivedBody.Visible = archived;
+        StyleTab(_mapTab, !archived);
+        StyleTab(_archivedTab, archived);
+    }
+
+    public void ShowArchivedLots(IReadOnlyList<ParcelDto> lots)
+    {
+        if (IsDisposed) return;
+
+        _archivedGrid.Rows.Clear();
+        foreach (var lot in lots)
+        {
+            _archivedGrid.Rows.Add(
+                lot.Label,
+                lot.OwnerName,
+                lot.AreaSqm.ToString("N0", CultureInfo.InvariantCulture) + " sqm",
+                Peso(lot.Price),
+                string.IsNullOrWhiteSpace(lot.TitleNo) ? "—" : lot.TitleNo,
+                lot.UpdatedAtUtc == default
+                    ? "—"
+                    : lot.UpdatedAtUtc.ToLocalTime().ToString("dd MMM yyyy"));
+        }
+
+        var any = lots.Count > 0;
+        _archivedGrid.Visible = any;
+        _archivedEmpty.Visible = !any;
+        _archivedTab.Text = any ? $"Archived lots ({lots.Count})" : "Archived lots";
+    }
+
     public ParcelMapView()
     {
         InitializeComponent();
         _map = mapControl;
+        BuildLotsTabs();
         BuildFacts();
         ApplyTheme();
         ApplySplitBounds(moveSplitter: false);
@@ -235,6 +406,9 @@ public partial class ParcelMapView : UserControl, IParcelMapView, IScreenView
         lblPhotoStatus.ForeColor = Theme.TextMuted;
         listLeads.ForeColor = Theme.TextPrimary;
         listLeads.BackColor = Theme.Surface;
+        _archivedBody.BackColor = Theme.Canvas;
+        _archivedEmpty.ForeColor = Theme.TextMuted;
+        _archivedGrid.ForeColor = Theme.TextPrimary;
         flowPhotos.BackColor = Theme.Surface;
         ButtonStyle.Apply(btnClosePanel, primary: false);
     }

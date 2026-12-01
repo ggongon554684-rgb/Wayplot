@@ -3,6 +3,7 @@ using WayPlot.domain.Contracts;
 using WayPlot.domain.Interfaces;
 using WayPlot.domain.Services.DataCollection;
 using WayPlot.domain.Services.Admin;
+using WayPlot.domain.Services.Campaigns;
 using WayPlot.domain.Services.MainTransaction;
 
 namespace WayPlot.Presenters;
@@ -28,7 +29,8 @@ public sealed class ContactsPresenter(
     ICurrentUser user,
     ITenantFeatures features,
     TenantAccessPolicy access,
-    IPipelineStageProvider pipelineStages)
+    IPipelineStageProvider pipelineStages,
+    CampaignService? campaigns = null)
 {
     private int _latest;
 
@@ -106,6 +108,12 @@ public sealed class ContactsPresenter(
 
     public Task<ServiceResult<bool>> ArchiveContactAsync(Guid contactId) =>
         contacts.ArchiveContactAsync(contactId);
+
+    /// <summary>The contact's promo and payment-reminder log, newest first.</summary>
+    public async Task<ServiceResult<IReadOnlyList<ContactMessage>>> ListMessagesAsync(Guid contactId) =>
+        campaigns is null
+            ? ServiceResult<IReadOnlyList<ContactMessage>>.Success(Array.Empty<ContactMessage>())
+            : await campaigns.LoadContactMessagesAsync(contactId);
 
     public async Task<ServiceResult<IReadOnlyList<ContactLeadCardDto>>> ListByContactAsync(Guid contactId) =>
         await leads.ListByContactAsync(contactId);

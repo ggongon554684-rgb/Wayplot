@@ -63,7 +63,8 @@ public static class AppModules
                         services.GetRequiredService<ICurrentUser>(),
                         services.GetRequiredService<ITenantFeatures>(),
                         services.GetRequiredService<TenantAccessPolicy>(),
-                        services.GetRequiredService<IPipelineStageProvider>());
+                        services.GetRequiredService<IPipelineStageProvider>(),
+                        services.GetRequiredService<CampaignService>());
                     view.DocumentsDialogFactory = () => services.GetRequiredService<DocumentsDialog>();
                     return view;
                 },

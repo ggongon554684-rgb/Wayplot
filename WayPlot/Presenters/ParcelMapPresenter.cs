@@ -23,6 +23,9 @@ public interface IParcelMapView
 
     void ShowParcels(string featureCollectionJson, int featureCount, int unplotted);
 
+    /// <summary>The lots that left the map: sold and fully paid, kept here for reference.</summary>
+    void ShowArchivedLots(IReadOnlyList<ParcelDto> lots);
+
     /// <summary>Fills the inspector. leads is null while they are still loading.</summary>
     void ShowParcel(ParcelDto parcel, IReadOnlyList<LeadDto>? leads);
 
@@ -282,7 +285,11 @@ public sealed class ParcelMapPresenter(
             // A sold and fully paid lot is finished business: it leaves the map and stays with its
             // transaction on Deals & payments, which is where the archive lives.
             var list = all.Where(parcel => !parcel.IsArchived).ToList();
-            var archived = all.Count - list.Count;
+            var archivedLots = all
+                .Where(parcel => parcel.IsArchived)
+                .OrderByDescending(parcel => parcel.UpdatedAtUtc)
+                .ToList();
+            var archived = archivedLots.Count;
 
             _byId.Clear();
             foreach (var parcel in list)
@@ -290,6 +297,7 @@ public sealed class ParcelMapPresenter(
 
             var features = ParcelGeoJsonBuilder.Build(list);
             view.ShowParcels(features.FeatureCollection, features.FeatureCount, features.Unplotted);
+            view.ShowArchivedLots(archivedLots);
             view.ShowMessage(ArchiveMessage(features.FeatureCount, archived));
         }
         catch (Exception ex)
