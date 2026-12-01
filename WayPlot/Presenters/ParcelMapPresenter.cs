@@ -41,7 +41,7 @@ public interface IParcelMapView
     /// <summary>Same list, unreadable: the reason is shown where the rows would be.</summary>
     void ShowParcelPromosError(string message);
 
-    /// <summary>The workspace has no promo campaigns, so the parcel keeps no promo log.</summary>
+    /// <summary>The presenter was given no campaign service, so the parcel keeps no promo log.</summary>
     void HideParcelPromos();
 
     void ClearParcel();

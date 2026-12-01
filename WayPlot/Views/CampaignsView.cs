@@ -117,16 +117,15 @@ public partial class CampaignsView : UserControl, ICampaignsView
         if (IsDisposed || token != _detailToken) return;
 
         ClearDetail();
-        if (!loaded.Ok || loaded.Value is null)
+        var detail = loaded.Ok ? loaded.Value : null;
+        _detailCard.Title = detail?.Name ?? "Campaign details";
+        if (detail is null)
         {
-            _detailCard.Title = "Campaign details";
             AddDetailSection("Campaign").AddRow("Details", loaded.Message);
             return;
         }
 
-        var detail = loaded.Value;
         var statusText = _rows.TryGetValue(id, out var row) ? row.StatusText : detail.Status.ToString();
-        _detailCard.Title = detail.Name;
 
         var facts = AddDetailSection("Campaign");
         facts.AddRow("Status", statusText);
@@ -209,10 +208,9 @@ public partial class CampaignsView : UserControl, ICampaignsView
         if (ids.Count == 0)
             return "Any parcel";
 
-        var names = ids.Select(id => labels.TryGetValue(id, out var label) ? label : null).ToList();
-        if (names.Exists(name => name is null))
+        if (ids.Any(id => !labels.ContainsKey(id)))
             return ids.Count == 1 ? "1 parcel" : $"{ids.Count} parcels";
-        return string.Join(", ", names);
+        return string.Join(", ", ids.Select(id => labels[id]));
     }
 
     /// <summary>

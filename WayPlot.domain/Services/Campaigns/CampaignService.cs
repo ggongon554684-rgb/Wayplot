@@ -610,10 +610,8 @@ public sealed class CampaignService(
                     || Deserialize(campaign.AudienceJson).ParcelIdList.Contains(parcelId))
                 .OrderByDescending(campaign => campaign.UpdatedAtUtc)
                 .Select(campaign => new ParcelCampaign(
-                    campaign.Id,
                     campaign.Name,
                     StatusText(campaign.Status),
-                    campaign.Offer,
                     Promotions(campaign.PromotionsJson),
                     campaign.ValidFromUtc,
                     campaign.ValidToUtc,

@@ -88,10 +88,8 @@ public sealed record PaymentReminderText(Guid DealId, Guid ContactId, string Add
 /// the audience. It carries only what the parcel screen prints, never the audience itself.
 /// </summary>
 public sealed record ParcelCampaign(
-    Guid Id,
     string Name,
     string StatusText,
-    string Offer,
     IReadOnlyList<string> Promotions,
     DateTime ValidFromUtc,
     DateTime ValidToUtc,
