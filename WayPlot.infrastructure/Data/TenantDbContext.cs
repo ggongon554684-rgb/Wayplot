@@ -22,6 +22,7 @@ public class TenantDbContext : DbContext
 
     /// <summary>Set true while the backup service marks rows Synced, so audit fields and Version are left alone.</summary>
     public bool SuppressAudit { get; set; }
+    public bool IsReadOnlySession => _user.ReadOnly && !_user.IsSystemOperation;
 
     public DbSet<Staff> Staffs => Set<Staff>();
     public DbSet<Branch> Branches => Set<Branch>();
@@ -41,7 +42,10 @@ public class TenantDbContext : DbContext
     public DbSet<Commission> Commissions => Set<Commission>();
     public DbSet<ReferralBonus> ReferralBonuses => Set<ReferralBonus>();
     public DbSet<Document> Documents => Set<Document>();
+    public DbSet<DocumentData> DocumentData => Set<DocumentData>();
     public DbSet<LandownerPayout> LandownerPayouts => Set<LandownerPayout>();
+    public DbSet<Campaign> Campaigns => Set<Campaign>();
+    public DbSet<MessageLog> MessageLogs => Set<MessageLog>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder c)
     {
@@ -54,6 +58,7 @@ public class TenantDbContext : DbContext
         c.Properties<LeadStage>().HaveConversion<string>().HaveMaxLength(30);
         c.Properties<InteractionType>().HaveConversion<string>().HaveMaxLength(30);
         c.Properties<InteractionChannel>().HaveConversion<string>().HaveMaxLength(30);
+        c.Properties<InteractionDirection>().HaveConversion<string>().HaveMaxLength(30);
         c.Properties<ComplaintStatus>().HaveConversion<string>().HaveMaxLength(30);
         c.Properties<DealStatus>().HaveConversion<string>().HaveMaxLength(30);
         c.Properties<DealMoneyOutcome>().HaveConversion<string>().HaveMaxLength(30);
@@ -61,6 +66,10 @@ public class TenantDbContext : DbContext
         c.Properties<PaymentMethod>().HaveConversion<string>().HaveMaxLength(30);
         c.Properties<CommissionStatus>().HaveConversion<string>().HaveMaxLength(30);
         c.Properties<DocumentType>().HaveConversion<string>().HaveMaxLength(30);
+        c.Properties<CampaignStatus>().HaveConversion<string>().HaveMaxLength(30);
+        c.Properties<CampaignChannel>().HaveConversion<string>().HaveMaxLength(30);
+        c.Properties<MessageKind>().HaveConversion<string>().HaveMaxLength(30);
+        c.Properties<MessageLogStatus>().HaveConversion<string>().HaveMaxLength(30);
     }
 
     protected override void OnModelCreating(ModelBuilder b)
@@ -68,7 +77,8 @@ public class TenantDbContext : DbContext
         // Soft-delete filter and the Version concurrency token on every syncable table.
         Base<Staff>(b); Base<Branch>(b); Base<Setting>(b); Base<Owner>(b); Base<Parcel>(b); Base<ParcelPhoto>(b); Base<ParcelPhotoData>(b);
         Base<Contact>(b); Base<DuplicateInquiry>(b); Base<Lead>(b); Base<Interaction>(b); Base<StageHistory>(b); Base<Deal>(b);
-        Base<Payment>(b); Base<Commission>(b); Base<ReferralBonus>(b); Base<Document>(b); Base<LandownerPayout>(b);
+        Base<Payment>(b); Base<Commission>(b); Base<ReferralBonus>(b); Base<Document>(b); Base<DocumentData>(b);
+        Base<LandownerPayout>(b); Base<Campaign>(b); Base<MessageLog>(b);
 
         b.Entity<Staff>(e =>
         {
@@ -154,6 +164,8 @@ public class TenantDbContext : DbContext
                 .HasDatabaseName("UX_Deal_OneActivePerParcel");
             e.HasOne<Staff>().WithMany().HasForeignKey(d => d.AgentStaffId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<Staff>().WithMany().HasForeignKey(d => d.ConfirmedByStaffId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(d => d.TerminatedByStaffId);
+            e.HasOne<Staff>().WithMany().HasForeignKey(d => d.TerminatedByStaffId).OnDelete(DeleteBehavior.Restrict);
         });
 
         b.Entity<Payment>(e =>
@@ -174,13 +186,65 @@ public class TenantDbContext : DbContext
             e.HasOne<Staff>().WithMany().HasForeignKey(bonus => bonus.ReferrerStaffId).OnDelete(DeleteBehavior.Restrict));
 
         b.Entity<Document>(e =>
-            e.HasOne<Staff>().WithMany().HasForeignKey(document => document.UploadedByStaffId).OnDelete(DeleteBehavior.Restrict));
+        {
+            e.ToTable(table => table.HasCheckConstraint(
+                "CK_Documents_ExactlyOneTarget",
+                "([DealId] IS NOT NULL AND [ParcelId] IS NULL) OR ([DealId] IS NULL AND [ParcelId] IS NOT NULL)"));
+            e.HasOne(document => document.Deal).WithMany().HasForeignKey(document => document.DealId)
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(document => document.Parcel).WithMany().HasForeignKey(document => document.ParcelId)
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Staff>().WithMany().HasForeignKey(document => document.UploadedByStaffId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<DocumentData>(e =>
+        {
+            e.Property(data => data.ContentType).HasMaxLength(100).IsRequired();
+            e.Property(data => data.Content).IsRequired();
+            e.HasIndex(data => data.DocumentId).IsUnique();
+            e.HasOne<Document>().WithOne().HasForeignKey<DocumentData>(data => data.DocumentId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<LandownerPayout>(e =>
+        {
+            e.HasIndex(payout => payout.RecordedByStaffId);
+            e.HasOne<Staff>().WithMany().HasForeignKey(payout => payout.RecordedByStaffId).OnDelete(DeleteBehavior.Restrict);
+        });
 
         b.Entity<Interaction>(e =>
             e.HasOne<Staff>().WithMany().HasForeignKey(interaction => interaction.LoggedByStaffId).OnDelete(DeleteBehavior.Restrict));
 
         b.Entity<StageHistory>(e =>
             e.HasOne<Staff>().WithMany().HasForeignKey(history => history.ChangedByStaffId).OnDelete(DeleteBehavior.Restrict));
+
+        b.Entity<Campaign>(e =>
+        {
+            e.Property(campaign => campaign.Name).HasMaxLength(120).IsRequired();
+            e.Property(campaign => campaign.Offer).HasMaxLength(200);
+            e.Property(campaign => campaign.PromotionsJson).HasMaxLength(1000).IsRequired();
+            e.Property(campaign => campaign.Subject).HasMaxLength(200);
+            e.Property(campaign => campaign.Body).HasMaxLength(2000).IsRequired();
+            e.Property(campaign => campaign.AudienceJson).HasMaxLength(2000).IsRequired();
+            e.Property(campaign => campaign.ReviewNote).HasMaxLength(500);
+            e.HasIndex(campaign => new { campaign.Status, campaign.UpdatedAtUtc });
+            e.HasIndex(campaign => campaign.CreatedByStaffId);
+            e.HasOne<Staff>().WithMany().HasForeignKey(campaign => campaign.CreatedByStaffId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<MessageLog>(e =>
+        {
+            e.Property(log => log.Address).HasMaxLength(200).IsRequired();
+            e.Property(log => log.Reason).HasMaxLength(200);
+            e.Property(log => log.SentVia).HasMaxLength(40);
+            e.HasOne(log => log.Campaign).WithMany().HasForeignKey(log => log.CampaignId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(log => log.Contact).WithMany().HasForeignKey(log => log.ContactId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Deal>().WithMany().HasForeignKey(log => log.DealId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(log => new { log.CampaignId, log.ContactId }).IsUnique().HasFilter("[CampaignId] IS NOT NULL");
+            e.HasIndex(log => new { log.ContactId, log.QueuedAtUtc });
+            e.HasIndex(log => new { log.Status, log.QueuedAtUtc });
+        });
 
         b.Entity<OutboxEntry>(e =>
         {

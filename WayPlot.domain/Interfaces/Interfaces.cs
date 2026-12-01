@@ -17,6 +17,8 @@ public interface ICurrentUser
     string Role { get; }
     Tier? Tier { get; }
     bool IsAuthenticated { get; }
+    bool ReadOnly { get; }
+    bool IsSystemOperation { get; }
 }
 
 /// <summary>One place that says which modules the tenant's plan includes.</summary>

@@ -6,6 +6,7 @@ using System.Globalization;
 using WayPlot.domain.Common;
 using WayPlot.domain.Entities;
 using WayPlot.domain.Repositories;
+using WayPlot.domain.Services.DataCollection;
 using WayPlot.infrastructure.Data;
 using WayPlot.infrastructure.Tenancy;
 
@@ -22,6 +23,7 @@ internal sealed class TenantUnitOfWork : ITenantUnitOfWork
         Owners = new OwnerRepository(db);
         Parcels = new ParcelRepository(db);
         ParcelPhotos = new ParcelPhotoRepository(db);
+        Documents = new DocumentRepository(db);
         Contacts = new ContactRepository(db);
         Staff = new StaffRepository(db);
         Branches = new BranchRepository(db);
@@ -32,13 +34,17 @@ internal sealed class TenantUnitOfWork : ITenantUnitOfWork
         DuplicateInquiries = new DuplicateInquiryRepository(db);
         Deals = new DealRepository(db);
         Payments = new PaymentRepository(db);
+        LandownerPayouts = new LandownerPayoutRepository(db);
         Commissions = new CommissionRepository(db);
         ReferralBonuses = new ReferralBonusRepository(db);
+        Campaigns = new CampaignRepository(db);
+        MessageLogs = new MessageLogRepository(db);
     }
 
     public IOwnerRepository Owners { get; }
     public IParcelRepository Parcels { get; }
     public IParcelPhotoRepository ParcelPhotos { get; }
+    public IDocumentRepository Documents { get; }
     public IContactRepository Contacts { get; }
     public IStaffRepository Staff { get; }
     public IBranchRepository Branches { get; }
@@ -49,11 +55,17 @@ internal sealed class TenantUnitOfWork : ITenantUnitOfWork
     public IDuplicateInquiryRepository DuplicateInquiries { get; }
     public IDealRepository Deals { get; }
     public IPaymentRepository Payments { get; }
+    public ILandownerPayoutRepository LandownerPayouts { get; }
     public ICommissionRepository Commissions { get; }
     public IReferralBonusRepository ReferralBonuses { get; }
+    public ICampaignRepository Campaigns { get; }
+    public IMessageLogRepository MessageLogs { get; }
 
     public async Task<int> SaveAsync()
     {
+        if (_db.IsReadOnlySession)
+            throw new InvalidOperationException(TenantAccessPolicy.ReadOnlyWorkspaceMessage);
+
         try
         {
             return await _db.SaveChangesAsync();
@@ -62,9 +74,13 @@ internal sealed class TenantUnitOfWork : ITenantUnitOfWork
         {
             throw new StaffConcurrencyConflictException(ex);
         }
-        catch (DbUpdateConcurrencyException ex) when (ex.Entries.Any(entry => entry.Entity is Parcel or ParcelPhoto))
+        catch (DbUpdateConcurrencyException ex) when (ex.Entries.Any(entry => entry.Entity is Owner or Parcel or ParcelPhoto))
         {
             throw new ParcelConcurrencyConflictException(ex);
+        }
+        catch (DbUpdateConcurrencyException ex) when (ex.Entries.Any(entry => entry.Entity is Document))
+        {
+            throw new DocumentConcurrencyConflictException(ex);
         }
         catch (DbUpdateConcurrencyException ex) when (ex.Entries.Any(entry =>
             entry.Entity is Deal or Payment or Commission or ReferralBonus or Contact or Lead))

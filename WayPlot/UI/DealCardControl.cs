@@ -8,14 +8,24 @@ namespace WayPlot.UI;
 public partial class DealCardControl : UserControl
 {
     private DealSummaryDto _deal = null!;
+    private readonly ToolTip _actionToolTip = new();
 
     public DealCardControl()
     {
         InitializeComponent();
+        Disposed += (_, _) => _actionToolTip.Dispose();
         ApplyTheme();
         btnPayments.Click += (_, _) => TogglePayments();
         btnShowMap.Click += (_, _) => ShowMapRequested?.Invoke(_deal.ParcelId);
     }
+
+    /// <summary>
+    /// M6: the host supplies the shared DealActionPresentation decision for an action key. When it
+    /// is absent the control keeps its original callback-only behaviour for legacy callers.
+    /// </summary>
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Func<string, DealActionView>? ActionViewProvider { get; set; }
 
     [Browsable(false)]
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -28,6 +38,8 @@ public partial class DealCardControl : UserControl
             Render();
         }
     }
+
+    public void RefreshActions() => Render();
 
     [Browsable(false)]
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -55,6 +67,9 @@ public partial class DealCardControl : UserControl
     public Action<DealSummaryDto>? DefaultRequested { get; set; }
     [Browsable(false)]
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Func<DealSummaryDto, Task>? DocumentsRequested { get; set; }
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Action<DealPaymentDto>? ConfirmPaymentRequested { get; set; }
     [Browsable(false)]
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -74,7 +89,7 @@ public partial class DealCardControl : UserControl
         lblNext.Font = Theme.Small;
         lblNext.ForeColor = Theme.Text;
         lblOverdue.Font = Theme.Small;
-        lblOverdue.ForeColor = Color.FromArgb(143, 42, 27);
+        lblOverdue.ForeColor = Theme.ErrorText;
         lblPenalty.Font = Theme.Small;
         lblPenalty.ForeColor = Theme.Muted;
         lblTermination.Font = Theme.Small;
@@ -126,35 +141,63 @@ public partial class DealCardControl : UserControl
             : "";
         lblTermination.Visible = lblTermination.Text.Length > 0;
 
-        if (RecordPaymentRequested is not null && !_deal.IsPendingConfirmation
-            && _deal.Status is DealStatus.Current or DealStatus.Overdue)
-            AddAction("Record payment", () => RecordPaymentRequested(_deal));
+        var active = !_deal.IsPendingConfirmation
+                     && _deal.Status is DealStatus.Current or DealStatus.Overdue;
+        if (RecordPaymentRequested is not null && active)
+            AddAction("Record payment", "record-payment", () => RecordPaymentRequested(_deal));
         if (ConfirmRequested is not null && _deal.IsPendingConfirmation)
-            AddAction("Confirm", () => ConfirmRequested(_deal));
+            AddAction("Confirm", "confirm-request", () => ConfirmRequested(_deal));
         if (ReturnRequested is not null && _deal.IsPendingConfirmation)
-            AddAction("Return request", () => ReturnRequested(_deal));
+            AddAction("Return request", "return-request", () => ReturnRequested(_deal));
         if (CancelRequestRequested is not null && _deal.IsPendingConfirmation)
-            AddAction("Cancel request", () => CancelRequestRequested(_deal));
-        if (CancelRequested is not null && !_deal.IsPendingConfirmation
-            && _deal.Status is DealStatus.Current or DealStatus.Overdue)
-            AddAction("Cancel", () => CancelRequested(_deal));
-        if (DefaultRequested is not null && !_deal.IsPendingConfirmation
-            && _deal.Status is DealStatus.Current or DealStatus.Overdue)
-            AddAction("Default", () => DefaultRequested(_deal));
+            AddAction("Cancel request", "cancel-request", () => CancelRequestRequested(_deal));
+        if (CancelRequested is not null && active)
+            AddAction("Cancel deal", "cancel-deal", () => CancelRequested(_deal));
+        if (DefaultRequested is not null && active)
+            AddAction("Default deal", "default-deal", () => DefaultRequested(_deal));
+        if (DocumentsRequested is not null)
+            AddAsyncAction("Documents", "deal-documents", () => DocumentsRequested(_deal));
 
         btnPayments.Text = paymentsExpanded ? "Hide payments" : "Payments";
         paymentsPanel.Visible = paymentsExpanded;
         BackColor = _deal.Status is DealStatus.Cancelled or DealStatus.Defaulted
-            ? Color.FromArgb(248, 248, 248) : Theme.Surface;
+            ? Theme.SurfaceAlt : Theme.Surface;
     }
 
     private bool paymentsExpanded;
 
-    private void AddAction(string text, Action action)
+    private void AddAction(string text, string key, Action action) =>
+        AddAction(text, ActionViewProvider?.Invoke(key), action);
+
+    private void AddAsyncAction(string text, string key, Func<Task> action) =>
+        AddAction(text, ActionViewProvider?.Invoke(key),
+            () => AsyncUiEvent.Run(this, action, "Could not open documents. Try again."));
+
+    private void AddPaymentAction(string text, string key, Action action, Control host)
     {
-        var button = new Button { Text = text, AutoSize = true, Margin = new Padding(4, 0, 4, 0) };
-        ButtonStyle.Apply(button, false);
+        var view = ActionViewProvider?.Invoke(key);
+        if (view is { Visible: false }) return;
+        var button = new Button { Text = text, AutoSize = true };
+        ButtonStyle.Apply(button, view?.Kind ?? ButtonKind.Secondary);
         button.Click += (_, _) => action();
+        if (view is not null && !view.Enabled)
+            ButtonStyle.ApplyAvailability(
+                [new ButtonAvailability(button, view.Visible, view.Enabled, view.Reason, view.Kind)],
+                _actionToolTip);
+        host.Controls.Add(button);
+    }
+
+    private void AddAction(string text, DealActionView? view, Action action)
+    {
+        if (view is { Visible: false }) return;
+        var button = new Button { Text = text, AutoSize = true, Margin = new Padding(4, 0, 4, 0) };
+        var kind = view?.Kind ?? ButtonKind.Secondary;
+        ButtonStyle.Apply(button, kind);
+        button.Click += (_, _) => action();
+        if (view is not null && !view.Enabled)
+            ButtonStyle.ApplyAvailability(
+                [new ButtonAvailability(button, view.Visible, view.Enabled, view.Reason, view.Kind)],
+                _actionToolTip);
         actions.Controls.Add(button);
     }
 
@@ -180,7 +223,7 @@ public partial class DealCardControl : UserControl
             paymentsList.Controls.Add(new Label
             {
                 Text = "Payments could not be loaded.",
-                ForeColor = Color.FromArgb(143, 42, 27),
+                ForeColor = Theme.ErrorText,
                 AutoSize = true,
                 Margin = new Padding(8)
             });
@@ -228,19 +271,9 @@ public partial class DealCardControl : UserControl
                 FlowDirection = FlowDirection.LeftToRight
             };
             if (ConfirmPaymentRequested is not null)
-            {
-                var confirm = new Button { Text = "Confirm", AutoSize = true };
-                ButtonStyle.Apply(confirm, false);
-                confirm.Click += (_, _) => ConfirmPaymentRequested(payment);
-                paymentActions.Controls.Add(confirm);
-            }
+                AddPaymentAction("Confirm", "confirm-payment", () => ConfirmPaymentRequested(payment), paymentActions);
             if (ReturnPaymentRequested is not null)
-            {
-                var returned = new Button { Text = "Return", AutoSize = true };
-                ButtonStyle.Apply(returned, false);
-                returned.Click += (_, _) => ReturnPaymentRequested(payment);
-                paymentActions.Controls.Add(returned);
-            }
+                AddPaymentAction("Return", "return-payment", () => ReturnPaymentRequested(payment), paymentActions);
             panel.Controls.Add(paymentActions);
         }
         paymentsList.Controls.Add(panel);
@@ -251,26 +284,24 @@ public partial class DealCardControl : UserControl
 
     private static Color StatusColor(DealSummaryDto deal) => deal.Status switch
     {
-        DealStatus.Overdue => Color.FromArgb(178, 49, 49),
-        DealStatus.FullyPaid => Color.FromArgb(38, 91, 168),
-        DealStatus.Cancelled or DealStatus.Defaulted => Color.FromArgb(120, 120, 120),
-        _ => deal.IsPendingConfirmation
-            ? Color.FromArgb(191, 127, 36)
-            : Color.FromArgb(46, 125, 82)
+        DealStatus.Overdue => Theme.Danger,
+        DealStatus.FullyPaid => Theme.Info,
+        DealStatus.Cancelled or DealStatus.Defaulted => Theme.TextMuted,
+        _ => deal.IsPendingConfirmation ? Theme.Warning : Theme.Success
     };
 
     private static (string Icon, string Text, Color Color) DealStatusText(DealSummaryDto deal)
     {
         if (deal.IsPendingConfirmation)
-            return ("●", "Awaiting confirmation", Color.FromArgb(191, 127, 36));
+            return ("●", "Awaiting confirmation", Theme.Warning);
         return deal.Status switch
         {
-            DealStatus.Current => ("●", "Current", Color.FromArgb(46, 125, 82)),
-            DealStatus.Overdue => ("▲", "Overdue", Color.FromArgb(178, 49, 49)),
-            DealStatus.FullyPaid => ("✓", "Fully paid", Color.FromArgb(38, 91, 168)),
-            DealStatus.Cancelled => ("×", "Cancelled", Color.Gray),
-            DealStatus.Defaulted => ("×", "Defaulted", Color.Gray),
-            _ => ("●", deal.Status.ToString(), Theme.Text)
+            DealStatus.Current => ("●", "Current", Theme.Success),
+            DealStatus.Overdue => ("▲", "Overdue", Theme.Danger),
+            DealStatus.FullyPaid => ("✓", "Fully paid", Theme.Info),
+            DealStatus.Cancelled => ("×", "Cancelled", Theme.TextMuted),
+            DealStatus.Defaulted => ("×", "Defaulted", Theme.TextMuted),
+            _ => ("●", EnumText.Pretty(deal.Status), Theme.TextPrimary)
         };
     }
 }

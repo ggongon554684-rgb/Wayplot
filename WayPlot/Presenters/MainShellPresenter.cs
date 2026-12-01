@@ -1,42 +1,56 @@
 using WayPlot.domain.Common;
 using WayPlot.domain.Contracts;
 using WayPlot.domain.Interfaces;
+using WayPlot.UI;
 
 namespace WayPlot.Presenters;
 
-public sealed record ShellTab(string Key, string Title, bool Enabled, string? Hint = null);
-
-/// <summary>Decides which tabs the shell shows and which are enabled for the signed-in tenant's plan. The view only draws them.</summary>
-public sealed class MainShellPresenter(LoginResult login, ITenantFeatures features)
+/// <summary>
+/// Supplies shell data only. Visibility, muting and hiding are decided by ModuleAccess over the
+/// registered descriptors; this presenter no longer owns role/tier rules.
+/// </summary>
+public sealed class MainShellPresenter(
+    LoginResult login,
+    ICurrentUser user,
+    IReadOnlyList<AppModuleDescriptor> modules,
+    ITenantFeatures features)
 {
+    public const string NullTierWorkspaceMessage =
+        "Plan information is unavailable. Please sign in again or contact support.";
+    public const string SuperAdminWorkspaceMessage = "No tenant workspace modules for this role.";
+
     public string AppName => "WayPlot";
     public string Workspace => login.TenantName ?? "Platform";
+    public string DisplayName => login.DisplayName;
+    public string RoleName => login.Role;
     public string UserLine => $"{login.DisplayName} ({login.Role}) · Tier {login.Tier?.ToString() ?? "-"}";
+    public bool ReadOnly => login.ReadOnly;
 
-    public IReadOnlyList<ShellTab> BuildTabs()
-    {
-        var tabs = new List<ShellTab>();
-        if (login.Role != Roles.SuperAdmin)
-        {
-            tabs.AddRange(
-            [
-                Tab("parcel-map", "Parcel map", features.DataCollection),
-                Tab("contacts", "Contacts", features.DataCollection),
-                Tab("pipeline", "Pipeline", features.MainTransaction)
-            ]);
-            if (login.Role != Roles.Agent)
-                tabs.Add(Tab("deals", "Deals & payments", features.DealsPayments));
-            tabs.Add(Tab("commissions", "Commissions", features.DealsPayments));
-            if (login.Role == Roles.TenantAdmin)
+    /// <summary>One shell item per registered descriptor, already gated and ordered.</summary>
+    public IReadOnlyList<NavItem> BuildShellItems() =>
+        modules
+            .Select(module =>
             {
-                tabs.Add(Tab("team", "Team", features.DataCollection));
-                tabs.Add(Tab("review", "Review", features.DealsPayments));
-            }
-        }
-        tabs.Add(Tab("intelligence", "Intelligence", features.BusinessIntelligence, "Available in Tier B"));
-        return tabs;
-    }
+                var access = ModuleAccess.Evaluate(module, user, features);
+                return new NavItem(
+                    module.Key, module.Title, module.IconGlyph, module.NavSection, module.Order,
+                    access.Visibility, access.Reason);
+            })
+            .OrderBy(item => item.Section)
+            .ThenBy(item => item.Order)
+            .ToArray();
 
-    private static ShellTab Tab(string key, string title, bool enabled, string? disabledHint = null) =>
-        new(key, title, enabled, enabled ? null : disabledHint ?? "Not included in your plan");
+    public string TitleFor(string key) =>
+        modules.FirstOrDefault(module => module.Key == key)?.Title ?? key;
+
+    /// <summary>
+    /// Returns the Empty-state text when no module can be shown; otherwise null.
+    /// Null tier is an explicit parity exception and uses the plan-support message.
+    /// </summary>
+    public string? AllHiddenMessage(IReadOnlyList<NavItem> items)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        if (items.Any(item => item.State != ModuleVisibility.Hidden)) return null;
+        return user.Role == Roles.SuperAdmin ? SuperAdminWorkspaceMessage : NullTierWorkspaceMessage;
+    }
 }

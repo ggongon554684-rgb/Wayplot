@@ -4,7 +4,7 @@ using WayPlot.UI;
 
 namespace WayPlot.Views;
 
-public partial class PhotoViewerDialog : Form
+public partial class PhotoViewerDialog : DialogBase
 {
     private readonly IReadOnlyList<ParcelPhotoThumbnailDto> _photos;
     private readonly Func<Guid, Task<ServiceResult<ParcelPhotoImageDto>>> _loadImage;
@@ -19,8 +19,56 @@ public partial class PhotoViewerDialog : Form
         _photos = photos;
         _index = initialIndex;
         _loadImage = loadImage;
-        InitializeComponent();
-        ApplyTheme();
+        Heading = "Parcel photo";
+        Text = "Parcel photo";
+
+        lblFileName = new Label
+        {
+            AutoEllipsis = true,
+            Dock = DockStyle.Fill,
+            Font = Theme.BodyBold,
+            ForeColor = Theme.TextPrimary,
+            Text = "Photo",
+            UseMnemonic = false
+        };
+        picturePhoto = new PictureBox
+        {
+            Dock = DockStyle.Fill,
+            BackColor = Theme.Surface,
+            SizeMode = PictureBoxSizeMode.Zoom,
+            MinimumSize = new Size(0, LogicalToDeviceUnits(420))
+        };
+        lblStatus = new Label
+        {
+            AutoSize = true,
+            Dock = DockStyle.Fill,
+            Font = Theme.Body,
+            ForeColor = Theme.TextMuted,
+            Text = string.Empty,
+            UseMnemonic = false
+        };
+        progressPhoto = new ProgressBar
+        {
+            Dock = DockStyle.Fill,
+            MarqueeAnimationSpeed = 30,
+            Style = ProgressBarStyle.Marquee,
+            MinimumSize = new Size(0, LogicalToDeviceUnits(Theme.ControlHeight / 2)),
+            Visible = false
+        };
+
+        var section = new FormSection("Photo viewer");
+        section.AddRows([
+            new FieldRow(lblFileName) { LabelText = string.Empty },
+            new FieldRow(picturePhoto) { LabelText = "Image" },
+            new FieldRow(lblStatus) { LabelText = string.Empty },
+            new FieldRow(progressPhoto) { LabelText = string.Empty }
+        ]);
+        AddSection(section);
+
+        btnPrevious = AddFooterButton("Previous", false, DialogResult.None);
+        btnNext = AddFooterButton("Next", false, DialogResult.None);
+        btnClose = AddFooterButton("Close", true, DialogResult.Cancel);
+        CancelButton = btnClose;
 
         btnPrevious.Click += (_, _) => AsyncUiEvent.Run(this, async () =>
         {
@@ -40,19 +88,7 @@ public partial class PhotoViewerDialog : Form
         }, "Could not load the photo. Try again.");
         btnClose.Click += (_, _) => Close();
         Shown += (_, _) => AsyncUiEvent.Run(this, LoadCurrentPhotoAsync, "Could not load the photo. Try again.");
-    }
-
-    private void ApplyTheme()
-    {
-        BackColor = Theme.Page;
-        Font = Theme.Body;
-        lblFileName.Font = Theme.BodyBold;
-        lblFileName.ForeColor = Theme.Navy;
-        lblStatus.ForeColor = Theme.Muted;
-        picturePhoto.BackColor = Theme.Surface;
-        ButtonStyle.Apply(btnPrevious, primary: false);
-        ButtonStyle.Apply(btnNext, primary: false);
-        ButtonStyle.Apply(btnClose, primary: true);
+        FitToContent();
     }
 
     private async Task LoadCurrentPhotoAsync()

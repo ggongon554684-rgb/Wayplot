@@ -13,7 +13,14 @@ public sealed class SessionContext : ICurrentUser
     public string Role { get; set; } = string.Empty;
     public Tier? Tier { get; set; }
     public bool IsAuthenticated => UserId is not null;
+    public bool ReadOnly { get; set; }
+    public bool IsSystemOperation { get; set; }
 
     /// <summary>Used by migrations and the seeder.</summary>
-    public static SessionContext SystemUser { get; } = new() { UserName = "system", Role = "System" };
+    public static SessionContext SystemUser { get; } = new()
+    {
+        UserName = "system",
+        Role = "System",
+        IsSystemOperation = true
+    };
 }

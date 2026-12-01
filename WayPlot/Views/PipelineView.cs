@@ -1,6 +1,9 @@
 using System.ComponentModel;
+using System.Diagnostics;
+using System.Security;
 using WayPlot.domain.Common;
 using WayPlot.domain.Contracts;
+using WayPlot.domain.Services.DataCollection;
 using WayPlot.Presenters;
 using WayPlot.UI;
 
@@ -16,9 +19,17 @@ public partial class PipelineView : UserControl, IPipelineView
     private IReadOnlyDictionary<string, LeadMoveOptionDto> _dragMoves =
         new Dictionary<string, LeadMoveOptionDto>();
 
+    // Quick-log presets share the domain definitions with the lead file dialog.
+    private ComboBox cboQuickChannel = null!;
+    private StyledButton btnQuickReplied = null!;
+    private StyledButton btnQuickContacted = null!;
+    private StyledButton btnQuickViewingAttended = null!;
+    private StyledButton btnQuickViewingRequested = null!;
+
     public PipelineView()
     {
         InitializeComponent();
+        BuildQuickLogRow();
         splitDetail.Panel2Collapsed = false;
         splitDetail.SplitterDistance = 420;
         splitDetail.Panel1MinSize = 420;
@@ -35,10 +46,11 @@ public partial class PipelineView : UserControl, IPipelineView
         splitDetail.SplitterMoved += (_, _) => SaveDetailWidth();
         btnMove.Click += (_, _) => _ = RunUiAsync(OpenMoveMenuAsync);
         btnLogCall.Click += (_, _) => _ = RunUiAsync(() => LogAsync(InteractionLogKinds.Call));
-        btnLogText.Click += (_, _) => _ = RunUiAsync(() => LogAsync(InteractionLogKinds.Text));
-        btnLogEmail.Click += (_, _) => _ = RunUiAsync(() => LogAsync(InteractionLogKinds.Email));
+        btnLogText.Click += (_, _) => _ = RunUiAsync(() => OpenContactChannelAsync(InteractionChannel.Sms));
+        btnLogEmail.Click += (_, _) => _ = RunUiAsync(() => OpenContactChannelAsync(InteractionChannel.Email));
         btnLogViewing.Click += (_, _) => _ = RunUiAsync(() => LogAsync(InteractionLogKinds.Viewing));
         btnAddNote.Click += (_, _) => _ = RunUiAsync(() => LogAsync(InteractionLogKinds.Note));
+        btnSaveViewingDate.Click += (_, _) => _ = RunUiAsync(SaveViewingDateAsync);
         btnRequestClosed.Click += (_, _) => _ = RunUiAsync(RequestClosedAsync);
         btnSwitchLot.Click += (_, _) => _ = RunUiAsync(SwitchLotAsync);
         btnCloseDetail.Click += (_, _) => CloseDetail();
@@ -61,6 +73,10 @@ public partial class PipelineView : UserControl, IPipelineView
         {
             _presenter = value;
             UpdateRoleActions();
+            // OnLoad can fire before the presenter is handed over. If that happened,
+            // start the one-time initial load here instead of losing it entirely.
+            if (_onLoadFired && value is not null)
+                _ = RunUiAsync(EnsureInitialLoadAsync);
         }
     }
 
@@ -72,23 +88,42 @@ public partial class PipelineView : UserControl, IPipelineView
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Action<Guid>? ShowContactRequested { get; set; }
 
+    private bool _onLoadFired;
+    private bool _initialLoadStarted;
+
     protected override async void OnLoad(EventArgs e)
     {
+        _onLoadFired = true;
         try
         {
             base.OnLoad(e);
+            AppLog.Info($"PipelineView.OnLoad: presenter={_presenter is not null}, designMode={DesignMode}");
             LoadDetailWidth();
-            if (_presenter is not null && !DesignMode)
-            {
-                await LoadFiltersAsync();
-                await ReloadAsync();
-            }
+            await EnsureInitialLoadAsync();
         }
         catch (Exception ex)
         {
             AppLog.Error("PipelineView.OnLoad", ex);
             if (!IsDisposed)
                 ShowStatus("Could not load the pipeline. Try again.", true);
+        }
+    }
+
+    /// <summary>Loads filters and the board once, whichever arrives first: OnLoad or the presenter.</summary>
+    private async Task EnsureInitialLoadAsync()
+    {
+        if (_initialLoadStarted || _presenter is null || DesignMode || IsDisposed) return;
+        _initialLoadStarted = true;
+        if (!await AppLog.TimeAsync(
+                "Pipeline.LoadFiltersAsync", LoadFiltersAsync, AppLog.ScreenLoadTimeout))
+        {
+            ShowStatus("Loading filters took too long. Try again.", true);
+            return;
+        }
+        if (!await AppLog.TimeAsync(
+                "Pipeline.ReloadAsync", ReloadAsync, AppLog.ScreenLoadTimeout))
+        {
+            ShowStatus("Loading the pipeline took too long. Try again.", true);
         }
     }
 
@@ -117,6 +152,9 @@ public partial class PipelineView : UserControl, IPipelineView
             ButtonStyle.Apply(button, false);
         ButtonStyle.Apply(btnConfigureStages, false);
         ButtonStyle.Apply(btnCloseDetail, false);
+        ButtonStyle.Apply(btnSaveViewingDate, false);
+        _tooltip.SetToolTip(btnLogText, "Opens your SMS app; WayPlot does not send messages.");
+        _tooltip.SetToolTip(btnLogEmail, "Opens your email app; WayPlot does not send messages.");
     }
 
     // Incremented while filter combos are being populated so the SelectedIndexChanged
@@ -130,7 +168,8 @@ public partial class PipelineView : UserControl, IPipelineView
         _filterLoading++;
         try
         {
-            var parcels = await _presenter.ParcelsAsync();
+            var parcels = await AppLog.TimeAsync(
+                "Pipeline.ParcelFilterOptionsAsync", () => _presenter.ParcelFilterOptionsAsync());
             if (parcels.Ok && parcels.Value is not null)
             {
                 cboParcel.Items.Clear();
@@ -148,7 +187,8 @@ public partial class PipelineView : UserControl, IPipelineView
 
             if (_presenter.IsAdmin)
             {
-                var staff = await _presenter.StaffAsync();
+                var staff = await AppLog.TimeAsync(
+                    "Pipeline.StaffAsync", () => _presenter.StaffAsync());
                 if (staff.Ok && staff.Value is not null)
                 {
                     cboAgent.Items.Clear();
@@ -182,6 +222,8 @@ public partial class PipelineView : UserControl, IPipelineView
     {
         if (IsDisposed) return;
         _board = board;
+        AppLog.Info($"PipelineView.ShowBoard: columns={board.Columns.Count}, cards=" +
+            board.Columns.Sum(column => column.Cards.Count));
         var selectedId = _selectedLeadId;
         boardPanel.SuspendLayout();
         boardPanel.Controls.Clear();
@@ -219,7 +261,7 @@ public partial class PipelineView : UserControl, IPipelineView
     {
         if (IsDisposed) return;
         lblStatus.Text = text;
-        lblStatus.ForeColor = isError ? ColorTranslator.FromHtml("#8F2A1B") : Theme.Muted;
+        lblStatus.ForeColor = isError ? Theme.ErrorText : Theme.Muted;
     }
 
     private async Task StartDragAsync(Guid leadId)
@@ -381,6 +423,75 @@ public partial class PipelineView : UserControl, IPipelineView
         await ReloadAsync();
     }
 
+    private void BuildQuickLogRow()
+    {
+        cboQuickChannel = new ComboBox
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            Width = LogicalToDeviceUnits(90)
+        };
+        cboQuickChannel.Items.AddRange(["Call", "Text", "Email"]);
+        cboQuickChannel.SelectedIndex = 0;
+        btnQuickReplied = new StyledButton { Text = "Customer replied", Primary = false, AutoSize = true };
+        btnQuickContacted = new StyledButton { Text = "We contacted", Primary = false, AutoSize = true };
+        btnQuickViewingAttended = new StyledButton { Text = "Viewing attended", Primary = false, AutoSize = true };
+        btnQuickViewingRequested = new StyledButton { Text = "Viewing requested", Primary = false, AutoSize = true };
+        detailButtons.Controls.Add(cboQuickChannel);
+        detailButtons.Controls.Add(btnQuickReplied);
+        detailButtons.Controls.Add(btnQuickContacted);
+        detailButtons.Controls.Add(btnQuickViewingAttended);
+        detailButtons.Controls.Add(btnQuickViewingRequested);
+
+        btnQuickReplied.Click += (_, _) => _ = RunUiAsync(
+            () => QuickLogAsync(QuickLogPresets.CustomerReplied(QuickChannel())));
+        btnQuickContacted.Click += (_, _) => _ = RunUiAsync(
+            () => QuickLogAsync(QuickLogPresets.WeContacted(QuickChannel())));
+        btnQuickViewingAttended.Click += (_, _) => _ = RunUiAsync(
+            () => QuickLogAsync(QuickLogPresets.ViewingAttended()));
+        btnQuickViewingRequested.Click += (_, _) => _ = RunUiAsync(
+            () => QuickLogAsync(QuickLogPresets.ViewingRequested()));
+    }
+
+    private InteractionChannel QuickChannel() => cboQuickChannel.SelectedIndex switch
+    {
+        1 => InteractionChannel.Sms,
+        2 => InteractionChannel.Email,
+        _ => InteractionChannel.Call
+    };
+
+    private static string QuickKind(InteractionChannel channel) => channel switch
+    {
+        InteractionChannel.Sms => InteractionLogKinds.Text,
+        InteractionChannel.Email => InteractionLogKinds.Email,
+        InteractionChannel.Viewing => InteractionLogKinds.Viewing,
+        _ => InteractionLogKinds.Call
+    };
+
+    private async Task QuickLogAsync(QuickLogPreset preset)
+    {
+        if (_presenter is null || _selectedLeadId is not { } leadId) return;
+        var card = _board?.Columns.SelectMany(column => column.Cards)
+            .FirstOrDefault(item => item.LeadId == leadId);
+
+        if (preset.TargetStage is { } stage)
+        {
+            var moved = await _presenter.MoveAsync(
+                new MoveStageRequest(leadId, stage, preset.Label));
+            ShowStatus(moved.Message, !moved.Ok);
+            if (!moved.Ok) return;
+        }
+        else if (preset.Channel is { } channel)
+        {
+            var saved = await _presenter.LogAsync(new LogInteractionRequest(
+                leadId, QuickKind(channel), channel, DateTime.Now, preset.Label, null, preset.Direction));
+            ShowStatus(saved.Message, !saved.Ok);
+            if (!saved.Ok) return;
+        }
+
+        await ReloadAsync();
+        await SelectCardAsync(card);
+    }
+
     private async Task LogAsync(string kind)
     {
         if (_presenter is null || _selectedLeadId is not { } leadId) return;
@@ -399,6 +510,59 @@ public partial class PipelineView : UserControl, IPipelineView
         await SelectCardAsync(card);
     }
 
+    private async Task OpenContactChannelAsync(InteractionChannel channel)
+    {
+        if (_presenter is null || _selectedLeadId is not { } leadId)
+            return;
+
+        var target = await _presenter.GetContactChannelAsync(leadId, channel);
+        if (!target.Ok || string.IsNullOrWhiteSpace(target.Value))
+        {
+            ShowStatus(target.Message, true);
+            return;
+        }
+
+        var uri = channel == InteractionChannel.Sms
+            ? $"sms:{Uri.EscapeDataString(target.Value)}"
+            : $"mailto:{Uri.EscapeDataString(target.Value)}";
+        try
+        {
+            var process = Process.Start(new ProcessStartInfo(uri) { UseShellExecute = true });
+            process?.Dispose();
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException
+                                   or SecurityException or UriFormatException or ArgumentException)
+        {
+            ShowStatus("Could not open the contact app. Try again.", true);
+            return;
+        }
+
+        var kind = channel == InteractionChannel.Sms ? InteractionLogKinds.Text : InteractionLogKinds.Email;
+        // Opening the app is us contacting the customer, so it never counts as a customer reply.
+        var logged = await _presenter.LogAsync(new LogInteractionRequest(
+            leadId, kind, channel, DateTime.Now, "Opened in the user's app", null,
+            InteractionDirection.UsToCustomer));
+        if (!logged.Ok)
+        {
+            ShowStatus(logged.Message, true);
+            return;
+        }
+
+        ShowStatus("Opened the app and logged the interaction.", false);
+        await ReloadAsync();
+    }
+
+    private async Task SaveViewingDateAsync()
+    {
+        if (_presenter is null || _selectedLeadId is not { } leadId)
+            return;
+        var result = await _presenter.SetAppointmentAsync(
+            leadId, dtpViewingDate.Checked ? dtpViewingDate.Value : null);
+        ShowStatus(result.Message, !result.Ok);
+        if (result.Ok)
+            await ReloadAsync();
+    }
+
     private async Task SelectCardAsync(LeadCardDto? card)
     {
         if (_presenter is null || card is null) return;
@@ -409,8 +573,21 @@ public partial class PipelineView : UserControl, IPipelineView
         lblParcel.Text = card.ParcelLabel;
         lblStage.Text = card.StageName;
         lblAgent.Text = card.AgentName ?? "Unassigned";
+        dtpViewingDate.Checked = card.AppointmentAtUtc is not null;
+        if (card.AppointmentAtUtc is { } appointment)
+            dtpViewingDate.Value = appointment.ToLocalTime();
         var timeline = await _presenter.TimelineAsync(card.LeadId);
         timelineList.Controls.Clear();
+        if (card.AppointmentAtUtc is { } viewingDate)
+        {
+            timelineList.Controls.Add(new Label
+            {
+                Text = $"Viewing date: {viewingDate.ToLocalTime():g}",
+                AutoSize = true,
+                MaximumSize = new Size(360, int.MaxValue),
+                Margin = new Padding(8)
+            });
+        }
         if (!timeline.Ok || timeline.Value is null)
         {
             timelineList.Controls.Add(new Label { Text = timeline.Message, AutoSize = true });
@@ -425,7 +602,7 @@ public partial class PipelineView : UserControl, IPipelineView
                            (string.IsNullOrWhiteSpace(item.Detail) ? "" : $" — {item.Detail}") +
                            (string.IsNullOrWhiteSpace(item.ByStaffName) ? "" : $" ({item.ByStaffName})"),
                     AutoSize = true,
-                    MaximumSize = new Size(360, 0),
+                    MaximumSize = new Size(360, int.MaxValue),
                     Margin = new Padding(8)
                 });
             }
@@ -457,6 +634,8 @@ public partial class PipelineView : UserControl, IPipelineView
     {
         if (_presenter is null) return;
         var canMutate = _presenter.CanMutate;
+        var selectedCard = _board?.Columns.SelectMany(column => column.Cards)
+            .FirstOrDefault(card => card.LeadId == _selectedLeadId);
         var selectedStage = _board?.Columns.SelectMany(column => column.Cards)
             .FirstOrDefault(card => card.LeadId == _selectedLeadId)?.Stage;
         var canRequestClosed = selectedStage == _presenter.ClosingStage;
@@ -466,16 +645,59 @@ public partial class PipelineView : UserControl, IPipelineView
                 ? null
                 : $"Request Closed is available only from {_presenter.StageDisplayName(_presenter.ClosingStage)}.";
         btnConfigureStages.Visible = _presenter.IsAdmin;
+        var canSetViewingDate = _presenter.CanManageViewingDates
+            && selectedStage is not (LeadStage.Closed or LeadStage.Lost);
+        var viewingDateReason = !_presenter.CanActOnLeads
+            ? "Only Agents and Tenant Admins can set a viewing date."
+            : !_presenter.CanManageViewingDates
+                ? _presenter.MutationUnavailableReason
+                : selectedStage is null
+                    ? "Select a lead first."
+                    : selectedStage is LeadStage.Closed or LeadStage.Lost
+                        ? "Viewing dates are available only for open leads."
+                        : null;
+        viewingDateLayout.Visible = _presenter.CanActOnLeads;
+        dtpViewingDate.Enabled = canSetViewingDate && selectedCard is not null;
+        _tooltip.SetToolTip(dtpViewingDate, viewingDateReason ?? string.Empty);
+        var canSendText = _presenter.CanSendContactMessages && selectedCard is { CanText: true }
+            && selectedCard.Stage is not (LeadStage.Closed or LeadStage.Lost);
+        var canSendEmail = _presenter.CanSendContactMessages && selectedCard is { CanEmail: true }
+            && selectedCard.Stage is not (LeadStage.Closed or LeadStage.Lost);
+        var textReason = selectedCard is null
+            ? "Select a lead first. WayPlot does not send messages; it only opens your SMS app."
+            : selectedCard.Stage is LeadStage.Closed or LeadStage.Lost
+                ? "This lead is already finished. WayPlot does not send messages; it only opens your SMS app."
+                : selectedCard.CanText
+                    ? null
+                    : "A mobile number and SMS consent are required. WayPlot does not send messages; it only opens your SMS app.";
+        var emailReason = selectedCard is null
+            ? "Select a lead first. WayPlot does not send messages; it only opens your email app."
+            : selectedCard.Stage is LeadStage.Closed or LeadStage.Lost
+                ? "This lead is already finished. WayPlot does not send messages; it only opens your email app."
+                : selectedCard.CanEmail
+                    ? null
+                    : "An email address and email consent are required. WayPlot does not send messages; it only opens your email app.";
         ButtonStyle.ApplyAvailability([
             new ButtonAvailability(btnMove, canMutate, canMutate, _presenter.MutationUnavailableReason, false),
             new ButtonAvailability(btnLogCall, canMutate, canMutate, _presenter.MutationUnavailableReason, false),
-            new ButtonAvailability(btnLogText, canMutate, canMutate, _presenter.MutationUnavailableReason, false),
-            new ButtonAvailability(btnLogEmail, canMutate, canMutate, _presenter.MutationUnavailableReason, false),
+            new ButtonAvailability(btnLogText, _presenter.CanSendContactMessages, canSendText, textReason, false),
+            new ButtonAvailability(btnLogEmail, _presenter.CanSendContactMessages, canSendEmail, emailReason, false),
             new ButtonAvailability(btnLogViewing, canMutate, canMutate, _presenter.MutationUnavailableReason, false),
             new ButtonAvailability(btnAddNote, canMutate, canMutate, _presenter.MutationUnavailableReason, false),
+            new ButtonAvailability(btnQuickReplied, canMutate, canMutate, _presenter.MutationUnavailableReason, false),
+            new ButtonAvailability(btnQuickContacted, canMutate, canMutate, _presenter.MutationUnavailableReason, false),
+            new ButtonAvailability(btnQuickViewingAttended, canMutate, canMutate, _presenter.MutationUnavailableReason, false),
+            new ButtonAvailability(btnQuickViewingRequested, canMutate, canMutate, _presenter.MutationUnavailableReason, false),
             new ButtonAvailability(btnRequestClosed, canMutate, canMutate && canRequestClosed, requestClosedReason, false),
-            new ButtonAvailability(btnSwitchLot, canMutate, canMutate, _presenter.MutationUnavailableReason, false)
+            new ButtonAvailability(btnSwitchLot, canMutate, canMutate, _presenter.MutationUnavailableReason, false),
+            new ButtonAvailability(btnSaveViewingDate, _presenter.CanActOnLeads,
+                canSetViewingDate && selectedCard is not null,
+                viewingDateReason ?? (selectedCard is null ? "Select a lead first." : null), false)
         ], _tooltip);
+        if (btnLogText.Enabled)
+            _tooltip.SetToolTip(btnLogText, "Opens your SMS app; WayPlot does not send messages.");
+        if (btnLogEmail.Enabled)
+            _tooltip.SetToolTip(btnLogEmail, "Opens your email app; WayPlot does not send messages.");
         btnOpenContact.Visible = true;
         btnShowMap.Visible = true;
     }

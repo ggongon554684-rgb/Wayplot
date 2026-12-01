@@ -101,6 +101,18 @@ public sealed class DealService(
 
     public async Task<ServiceResult<bool>> RefreshDealStatusesAsync()
     {
+        if (user.Role == Roles.SuperAdmin)
+            return ServiceResult<bool>.Fail("Cannot refresh deal statuses: Super Admin cannot access tenant records.");
+        if (!user.IsAuthenticated)
+            return ServiceResult<bool>.Fail(
+                "Cannot refresh deal statuses: your staff account could not be identified. Sign in again.");
+        if (access.IsBranchManager || user.ReadOnly && !user.IsSystemOperation)
+            return ServiceResult<bool>.Success(false, "No deal statuses were refreshed.");
+
+        var permission = access.RequireDataMutation("refresh deal statuses");
+        if (!permission.Ok)
+            return ServiceResult<bool>.Fail(permission.Message);
+
         Guid[] dealIds;
         await using (var readUow = uowFactory.Create())
             dealIds = (await readUow.Deals.ListAsync(null, null)).Select(deal => deal.Id).ToArray();
@@ -158,10 +170,12 @@ public sealed class DealService(
         var statuses = commissionsForDeal.Select(commission => commission.Status)
             .Concat(bonusesForDeal.Select(bonus => bonus.Status))
             .ToArray();
+        var landownerPayouts = await uow.LandownerPayouts.ListByDealAsync(dealId);
         return ServiceResult<DealTerminationSummary>.Success(new DealTerminationSummary(
             deal.Payments.Where(payment => payment.Status == PaymentStatus.Confirmed).Sum(payment => payment.Amount),
             statuses.Count(status => status is CommissionStatus.Pending or CommissionStatus.Approved),
-            statuses.Count(status => status == CommissionStatus.Paid)));
+            statuses.Count(status => status == CommissionStatus.Paid),
+            landownerPayouts.Sum(payout => payout.Amount)));
     }
 
     public async Task<ServiceResult<IReadOnlyList<DealCandidateItem>>> ListCandidatesAsync()
@@ -241,10 +255,10 @@ public sealed class DealService(
             }
 
             var closingStage = PipelineStageDefinition.ClosingStage(configuration);
-            if (lead.Stage != closingStage)
+            var closeRule = PipelineRules.CanRequestClosed(lead, closingStage);
+            if (!closeRule.Ok)
             {
-                result = ServiceResult<DealListItem>.Fail(
-                    "The pipeline stages were just changed. Refresh and try again.");
+                result = ServiceResult<DealListItem>.Fail(closeRule.Message);
                 return;
             }
             if (lead.CloseRequested)
@@ -684,8 +698,10 @@ public sealed class DealService(
         var accessFailure = DealAccessFailure(deal);
         if (accessFailure is not null)
             return ServiceResult<PaymentListItem>.Fail(accessFailure);
-        if (deal.Status != DealStatus.Current || deal.ConfirmedAtUtc is null || !deal.IsActive)
-            return ServiceResult<PaymentListItem>.Fail("Payments can only be recorded for an active, confirmed deal.");
+        if (deal.Status is not (DealStatus.Current or DealStatus.Overdue)
+            || deal.ConfirmedAtUtc is null || !deal.IsActive)
+            return ServiceResult<PaymentListItem>.Fail(
+                "Payments can only be recorded for an active, confirmed Current or Overdue deal.");
 
         var remaining = RemainingBalance(deal);
         if (request.Amount > remaining)

@@ -30,6 +30,25 @@ public sealed class TeamAdminPresenter(
     public bool HasBranching => hasBranching;
     public Guid? CurrentStaffId => currentStaffId;
 
+    private IReadOnlyList<StaffListItem> _staff = Array.Empty<StaffListItem>();
+
+    /// <summary>
+    /// Presentation mirror of the existing StaffService deactivation guard. The view uses this
+    /// member for the visible-but-muted reason; no new permission is introduced.
+    /// </summary>
+    public RuleResult CanDeactivate(StaffListItem? member) => CanDeactivate(member, _staff);
+
+    /// <summary>Overload used by headless tests and by LoadAsync's cached staff list.</summary>
+    public RuleResult CanDeactivate(StaffListItem? member, IReadOnlyList<StaffListItem> allStaff)
+    {
+        if (member is null) return RuleResult.Fail("Select a staff member first.");
+        if (!member.IsActive) return RuleResult.Fail("This staff account is already inactive.");
+        if (member.Id == currentStaffId) return RuleResult.Fail("You cannot deactivate your own account.");
+        if (StaffRolePolicy.IsLastActiveTenantAdmin(member, allStaff))
+            return RuleResult.Fail("The last active Tenant Admin cannot be deactivated.");
+        return RuleResult.Success();
+    }
+
     public async Task<ServiceResult<TeamAdminData>> LoadAsync()
     {
         try
@@ -73,6 +92,7 @@ public sealed class TeamAdminPresenter(
                     parcel.Id, $"{parcel.Label} — {parcel.Status}", parcel.AssignedStaffId))
                 .ToList();
 
+            _staff = staffResult.Value;
             return ServiceResult<TeamAdminData>.Success(new TeamAdminData(
                 staffResult.Value,
                 branches.Value,

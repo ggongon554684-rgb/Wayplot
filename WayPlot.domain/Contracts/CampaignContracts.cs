@@ -1,0 +1,119 @@
+using WayPlot.domain.Common;
+
+namespace WayPlot.domain.Contracts;
+
+/// <summary>
+/// Who a campaign is for. It is stored on the campaign and re-applied at every count, export and send,
+/// so consent is always read at the moment it matters instead of being frozen into a list of people.
+/// </summary>
+public sealed record CampaignAudienceFilter(
+    IReadOnlyList<LeadTemperature>? Temperatures = null,
+    IReadOnlyList<Guid>? ParcelIds = null,
+    LeadSource? Source = null)
+{
+    public static readonly CampaignAudienceFilter Everyone = new();
+
+    public IReadOnlyList<LeadTemperature> TemperatureList => Temperatures ?? [];
+
+    public IReadOnlyList<Guid> ParcelIdList => ParcelIds ?? [];
+}
+
+/// <summary>Counts only. Removed people are a number here and never a name.</summary>
+public sealed record CampaignAudiencePreview(int Eligible, int RemovedForNoConsent, int Matched);
+
+/// <summary>One row of the export file: a name and the address for the campaign's channel, nothing else.</summary>
+public sealed record CampaignRecipient(Guid ContactId, string Name, string Address);
+
+/// <summary>The exact rows written to the hand-off file, taken from the log rather than re-queried.</summary>
+public sealed record CampaignExport(IReadOnlyList<CampaignRecipient> Recipients, int Added);
+
+/// <summary>What the campaign editor saves. <paramref name="Version"/> is the row token the editor loaded.</summary>
+public sealed record CampaignDraft(
+    Guid? Id,
+    string Name,
+    Guid? ParcelId,
+    string Offer,
+    DateTime ValidFromUtc,
+    DateTime ValidToUtc,
+    CampaignChannel Channel,
+    string? Subject,
+    string Body,
+    CampaignAudienceFilter Filter,
+    int Version = 0,
+    IReadOnlyList<string>? Promotions = null);
+
+/// <summary>One row of the campaign list, with the buttons this session may use already decided.</summary>
+public sealed record CampaignListItem(
+    Guid Id,
+    string Name,
+    string? ParcelLabel,
+    CampaignChannel Channel,
+    CampaignStatus Status,
+    int RecipientCount,
+    DateTime ValidFromUtc,
+    DateTime ValidToUtc,
+    DateTime? SubmittedAtUtc,
+    string? ReviewNote,
+    string StatusText,
+    int Version,
+    bool CanEdit,
+    bool CanReview,
+    bool CanExport,
+    bool CanMarkSent,
+    bool CanCancel);
+
+/// <summary>A campaign loaded for editing, with its audience filter back in typed form.</summary>
+public sealed record CampaignDetail(
+    Guid Id,
+    string Name,
+    Guid? ParcelId,
+    string Offer,
+    DateTime ValidFromUtc,
+    DateTime ValidToUtc,
+    CampaignChannel Channel,
+    string? Subject,
+    string Body,
+    CampaignAudienceFilter Filter,
+    CampaignStatus Status,
+    string? ReviewNote,
+    int RecipientCount,
+    int Version,
+    IReadOnlyList<string> Promotions);
+
+/// <summary>The text a person copies for a payment reminder. The app prepares it and never sends it.</summary>
+public sealed record PaymentReminderText(Guid DealId, Guid ContactId, string Address, string Text);
+
+/// <summary>
+/// A campaign as the parcel it names shows it: either the lot the offer features, or a lot listed in
+/// the audience. It carries only what the parcel screen prints, never the audience itself.
+/// </summary>
+public sealed record ParcelCampaign(
+    string Name,
+    string StatusText,
+    IReadOnlyList<string> Promotions,
+    DateTime ValidFromUtc,
+    DateTime ValidToUtc,
+    CampaignChannel Channel,
+    int RecipientCount,
+    bool IsFeaturedParcel);
+
+/// <summary>One entry of the short "Messages" list on a contact.</summary>
+public sealed record ContactMessage(
+    Guid Id,
+    MessageKind Kind,
+    CampaignChannel Channel,
+    MessageLogStatus Status,
+    DateTime QueuedAtUtc,
+    DateTime? SentAtUtc,
+    string? CampaignName,
+    string? Reason);
+
+/// <summary>A row of the message log a campaign's own screen shows.</summary>
+public sealed record CampaignMessage(
+    Guid Id,
+    string ContactName,
+    string Address,
+    MessageLogStatus Status,
+    string? Reason,
+    DateTime QueuedAtUtc,
+    DateTime? SentAtUtc);

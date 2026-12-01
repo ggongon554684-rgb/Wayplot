@@ -30,6 +30,9 @@ public sealed class PipelinePresenter(
 
     public bool IsAdmin => user.Role == Roles.TenantAdmin;
     public bool CanMutate => access.CanMutateData;
+    public bool CanActOnLeads => (user.Role is Roles.Agent or Roles.TenantAdmin) && user.UserId is not null;
+    public bool CanSendContactMessages => CanActOnLeads;
+    public bool CanManageViewingDates => CanActOnLeads && !user.ReadOnly;
     public string MutationUnavailableReason => access.MutationUnavailableReason;
     public IReadOnlyList<PipelineStageInfo> Stages => stages.GetStages();
     public LeadStage ClosingStage => stages.ClosingStage;
@@ -44,6 +47,9 @@ public sealed class PipelinePresenter(
         {
             var result = await leads.GetPipelineBoardAsync(filter);
             if (ticket != _latest || view.IsDisposed) return;
+            WayPlot.UI.AppLog.Info("PipelinePresenter.LoadAsync: ok=" + result.Ok +
+                ", columns=" + (result.Value?.Columns.Count ?? -1) +
+                ", cards=" + (result.Value?.Columns.Sum(column => column.Cards.Count) ?? -1));
             if (!result.Ok || result.Value is null)
             {
                 view.ShowStatus(result.Message, true);
@@ -84,6 +90,9 @@ public sealed class PipelinePresenter(
     public Task<ServiceResult<IReadOnlyList<ParcelDto>>> ParcelsAsync() =>
         parcels.ListAsync();
 
+    public Task<ServiceResult<IReadOnlyList<ParcelFilterOption>>> ParcelFilterOptionsAsync() =>
+        parcels.ListFilterOptionsAsync();
+
     public Task<ServiceResult<IReadOnlyList<StaffListItem>>> StaffAsync() =>
         staff.ListStaffAsync();
 
@@ -92,6 +101,12 @@ public sealed class PipelinePresenter(
 
     public Task<ServiceResult<InteractionListItem>> LogAsync(LogInteractionRequest request) =>
         interactions.LogAsync(request);
+
+    public Task<ServiceResult<string>> GetContactChannelAsync(Guid leadId, InteractionChannel channel) =>
+        interactions.GetContactChannelAsync(leadId, channel);
+
+    public Task<ServiceResult<bool>> SetAppointmentAsync(Guid leadId, DateTime? localDateTime) =>
+        leads.SetAppointmentAsync(leadId, localDateTime);
 
     public Task<ServiceResult<DealListItem>> RequestClosedAsync(CreateDealRequest request) =>
         deals.RequestClosedAsync(request);

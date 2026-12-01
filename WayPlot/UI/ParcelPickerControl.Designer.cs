@@ -45,15 +45,20 @@ namespace WayPlot.UI
                 args.DrawBackground();
                 if (listParcels.Items[args.Index] is ParcelDto parcel)
                 {
+                    // The owner-drawn rows sit on the system highlight colour when selected;
+                    // the muted palette is only legible on the normal surface background.
+                    var selected = (args.State & DrawItemState.Selected) != 0;
+                    var labelColor = selected ? Theme.Surface : Theme.Text;
+                    var detailColor = selected ? Theme.Border : Theme.Muted;
                     var labelRect = new Rectangle(args.Bounds.X + 8, args.Bounds.Y + 4,
                         args.Bounds.Width - 16, 18);
                     var detailRect = new Rectangle(args.Bounds.X + 8, args.Bounds.Y + 22,
                         args.Bounds.Width - 16, 18);
-                    TextRenderer.DrawText(args.Graphics, parcel.Label, Theme.BodyBold, labelRect, Theme.Text,
+                    TextRenderer.DrawText(args.Graphics, parcel.Label, Theme.BodyBold, labelRect, labelColor,
                         TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
                     TextRenderer.DrawText(args.Graphics,
                         $"₱{parcel.Price:N0}  |  {parcel.AreaSqm:N1} sqm",
-                        Theme.Small, detailRect, Theme.Muted,
+                        Theme.Small, detailRect, detailColor,
                         TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
                 }
                 args.DrawFocusRectangle();

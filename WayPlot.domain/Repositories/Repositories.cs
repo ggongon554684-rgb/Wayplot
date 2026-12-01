@@ -23,8 +23,12 @@ public interface IParcelRepository
     /// <summary>All parcels with Owner loaded, ordered by Label.</summary>
     Task<IReadOnlyList<Parcel>> ListAsync();
     Task<IReadOnlyList<Parcel>> ListVisibleToAsync(TenantDataScope scope);
+    Task<IReadOnlyList<ParcelFilterOption>> ListFilterOptionsAsync();
+    Task<IReadOnlyList<ParcelAssignmentInfo>> ListAssignmentInfoAsync(TenantDataScope scope);
+    Task<IReadOnlyList<Guid>> ListOwnerIdsAsync(TenantDataScope scope);
     /// <summary>Checks labels across active and archived parcels, optionally excluding the edited parcel.</summary>
     Task<bool> LabelExistsAsync(string label, Guid? exceptParcelId = null);
+    Task<bool> HasNonArchivedForOwnerAsync(Guid ownerId);
     void Add(Parcel parcel);
     void Touch(Parcel parcel);
 }
@@ -39,6 +43,19 @@ public interface IParcelPhotoRepository
     void AddData(ParcelPhotoData data);
     void Remove(ParcelPhoto photo);
     Task<int> DeleteDataAsync(Guid photoId, CancellationToken cancellationToken = default);
+}
+
+public interface IDocumentRepository
+{
+    Task<int> CountForDealAsync(Guid dealId);
+    Task<int> CountForParcelAsync(Guid parcelId);
+    Task<IReadOnlyList<DocumentListItem>> ListForDealAsync(Guid dealId);
+    Task<IReadOnlyList<DocumentListItem>> ListForParcelAsync(Guid parcelId);
+    Task<Document?> GetAsync(Guid documentId);
+    Task<DocumentData?> GetDataAsync(Guid documentId);
+    void Add(Document document);
+    void AddData(DocumentData data);
+    void Remove(Document document);
 }
 
 public interface IContactRepository
@@ -113,6 +130,11 @@ public interface ILeadRepository
     Task<Lead?> GetForDisplayAsync(Guid id, TenantDataScope? scope = null);
     /// <summary>Leads matching the optional stage and contact/parcel search, newest activity first.</summary>
     Task<IReadOnlyList<Lead>> ListAsync(LeadStage? stage, string? search, Guid? assignedStaffId = null, TenantDataScope? scope = null);
+    /// <summary>
+    /// Every open lead in scope for the reminder inbox, with Contact and Parcel loaded, quietest first.
+    /// Never page-capped: the quietest leads are the ones the inbox exists to show.
+    /// </summary>
+    Task<IReadOnlyList<Lead>> ListForRemindersAsync(TenantDataScope scope);
     Task<int> CountOpenByStageAsync(LeadStage stage);
     /// <summary>Leads on the parcel with Contact and Parcel loaded, newest activity first.</summary>
     Task<IReadOnlyList<Lead>> ListByParcelAsync(Guid parcelId, TenantDataScope? scope = null);
@@ -147,8 +169,15 @@ public interface IDealRepository
 {
     /// <summary>The tracked deal with its lead, contact, parcel and payments loaded.</summary>
     Task<Deal?> GetAsync(Guid id);
+    Task<DealDocumentAccess?> GetDocumentAccessAsync(Guid id);
+    Task<Deal?> GetForDocumentMutationAsync(Guid id);
     /// <summary>Deals for the deal-management screen, without tracking.</summary>
     Task<IReadOnlyList<Deal>> ListAsync(Guid? agentStaffId, Guid? branchId);
+    /// <summary>
+    /// Every confirmed Current/Overdue deal in scope for the reminder inbox, with its lead, contact,
+    /// parcel and payments loaded. Never page-capped: the oldest unpaid deals must not fall off the end.
+    /// </summary>
+    Task<IReadOnlyList<Deal>> ListForRemindersAsync(TenantDataScope scope);
     /// <summary>Confirmed FullyPaid deals without any commission rows, for idempotent backfill.</summary>
     Task<IReadOnlyList<Deal>> ListFullyPaidMissingCommissionAsync();
     /// <summary>True when a deal already holds the parcel.</summary>
@@ -157,6 +186,8 @@ public interface IDealRepository
     Task<Deal?> GetActiveForParcelAsync(Guid parcelId);
     Task<bool> HasOtherLiveDealForContactAsync(Guid contactId, Guid exceptDealId);
     Task<IReadOnlyList<DealStatus>> ListStatusesByParcelAsync(Guid parcelId);
+    /// <summary>Parcel ids held by a FullyPaid deal. Those lots are sold, paid off and off the map.</summary>
+    Task<IReadOnlyList<Guid>> ListFullyPaidParcelIdsAsync();
     Task<IReadOnlyList<Deal>> ListByLeadAsync(Guid leadId);
     Task<IReadOnlyList<Deal>> ListByContactAsync(Guid contactId, TenantDataScope? scope = null);
     void Add(Deal deal);
@@ -171,4 +202,29 @@ public interface IPaymentRepository
     Task<IReadOnlyList<Payment>> ListByDealAsync(Guid dealId);
     Task<bool> ReceiptExistsAsync(string receiptNo);
     void Add(Payment payment);
+}
+
+public interface ILandownerPayoutRepository
+{
+    /// <summary>Payouts for one deal, newest first.</summary>
+    Task<IReadOnlyList<LandownerPayout>> ListByDealAsync(Guid dealId);
+    void Add(LandownerPayout payout);
+}
+
+/// <summary>Promo campaigns. Every read takes the caller's scope so a campaign never leaves its owner.</summary>
+public interface ICampaignRepository
+{
+    Task<Campaign?> GetAsync(Guid id, TenantDataScope? scope = null);
+    Task<IReadOnlyList<Campaign>> ListAsync(TenantDataScope? scope = null);
+    Task<IReadOnlyList<Campaign>> ListByParcelAsync(Guid parcelId, TenantDataScope? scope = null);
+    void Add(Campaign campaign);
+}
+
+/// <summary>The message log: what the app prepared and what a person says happened.</summary>
+public interface IMessageLogRepository
+{
+    Task<IReadOnlyList<MessageLog>> ListByCampaignAsync(Guid campaignId, TenantDataScope? scope = null);
+    Task<IReadOnlyList<MessageLog>> ListByContactAsync(Guid contactId, TenantDataScope? scope = null);
+    Task<bool> ExistsAsync(Guid campaignId, Guid contactId);
+    void Add(MessageLog log);
 }

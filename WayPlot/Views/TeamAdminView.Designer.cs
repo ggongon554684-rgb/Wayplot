@@ -1,9 +1,47 @@
 #nullable disable
+using WayPlot.UI;
 namespace WayPlot.Views
 {
     partial class TeamAdminView
     {
         private System.ComponentModel.IContainer components = null;
+        private TableLayoutPanel root;
+        private WayPlot.UI.Card headerCard;
+        private Label lblStatus;
+        private FlowLayoutPanel headerButtons;
+        private StyledButton btnInvite;
+        private StyledButton btnCompanyProfile;
+        private WayPlot.UI.Card staffCard;
+        private ListView listStaff;
+        private ColumnHeader colName;
+        private ColumnHeader colUsername;
+        private ColumnHeader colRole;
+        private ColumnHeader colState;
+        private ColumnHeader colLeads;
+        private ColumnHeader colParcels;
+        private ColumnHeader colBranch;
+        private FlowLayoutPanel staffActions;
+        private StyledButton btnDeactivate;
+        private StyledButton btnReactivate;
+        private Label lblBranch;
+        private ComboBox cboBranch;
+        private StyledButton btnChangeBranch;
+        private WayPlot.UI.Card reassignmentCard;
+        private TableLayoutPanel reassignmentLayout;
+        private Label lblRecordType;
+        private ComboBox cboRecordType;
+        private Label lblRecord;
+        private ComboBox cboRecord;
+        private Label lblTarget;
+        private ComboBox cboTarget;
+        private CheckBox chkIncludeOpenLeads;
+        private StyledButton btnReassign;
+        private Label lblSource;
+        private ComboBox cboSource;
+        private Label lblDestination;
+        private ComboBox cboDestination;
+        private StyledButton btnReassignAll;
+        private ToolTip toolTip;
 
         protected override void Dispose(bool disposing)
         {
@@ -15,13 +53,12 @@ namespace WayPlot.Views
         {
             components = new System.ComponentModel.Container();
             root = new TableLayoutPanel();
-            header = new TableLayoutPanel();
-            lblTitle = new Label();
-            headerButtons = new FlowLayoutPanel();
-            btnInvite = new Button();
-            btnChangeRole = new Button();
-            btnCompanyProfile = new Button();
+            headerCard = new WayPlot.UI.Card();
             lblStatus = new Label();
+            headerButtons = new FlowLayoutPanel();
+            btnInvite = new StyledButton();
+            btnCompanyProfile = new StyledButton();
+            staffCard = new WayPlot.UI.Card();
             listStaff = new ListView();
             colName = new ColumnHeader();
             colUsername = new ColumnHeader();
@@ -31,12 +68,12 @@ namespace WayPlot.Views
             colParcels = new ColumnHeader();
             colBranch = new ColumnHeader();
             staffActions = new FlowLayoutPanel();
-            btnDeactivate = new Button();
-            btnReactivate = new Button();
+            btnDeactivate = new StyledButton();
+            btnReactivate = new StyledButton();
             lblBranch = new Label();
             cboBranch = new ComboBox();
-            btnChangeBranch = new Button();
-            reassignment = new GroupBox();
+            btnChangeBranch = new StyledButton();
+            reassignmentCard = new WayPlot.UI.Card();
             reassignmentLayout = new TableLayoutPanel();
             lblRecordType = new Label();
             cboRecordType = new ComboBox();
@@ -45,66 +82,59 @@ namespace WayPlot.Views
             lblTarget = new Label();
             cboTarget = new ComboBox();
             chkIncludeOpenLeads = new CheckBox();
-            btnReassign = new Button();
+            btnReassign = new StyledButton();
             lblSource = new Label();
             cboSource = new ComboBox();
             lblDestination = new Label();
             cboDestination = new ComboBox();
-            btnReassignAll = new Button();
+            btnReassignAll = new StyledButton();
             toolTip = new ToolTip(components);
             root.SuspendLayout();
-            header.SuspendLayout();
             headerButtons.SuspendLayout();
             staffActions.SuspendLayout();
-            reassignment.SuspendLayout();
             reassignmentLayout.SuspendLayout();
             SuspendLayout();
+
             root.ColumnCount = 1;
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            root.Controls.Add(header, 0, 0);
-            root.Controls.Add(lblStatus, 0, 1);
-            root.Controls.Add(listStaff, 0, 2);
-            root.Controls.Add(staffActions, 0, 3);
-            root.Controls.Add(reassignment, 0, 4);
+            root.RowCount = 3;
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 50F));
             root.Dock = DockStyle.Fill;
-            root.Padding = new Padding(18);
-            root.RowCount = 5;
-            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            root.RowStyles.Add(new RowStyle(SizeType.Percent, 58F));
-            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            root.RowStyles.Add(new RowStyle(SizeType.Percent, 42F));
-            header.ColumnCount = 2;
-            header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            header.Controls.Add(lblTitle, 0, 0);
-            header.Controls.Add(headerButtons, 1, 0);
-            header.Dock = DockStyle.Fill;
-            header.Margin = new Padding(0, 0, 0, 8);
-            lblTitle.AutoSize = true;
-            lblTitle.Text = "Team";
-            lblTitle.UseMnemonic = false;
-            headerButtons.AutoSize = true;
-            headerButtons.Controls.Add(btnInvite);
-            headerButtons.Controls.Add(btnChangeRole);
-            headerButtons.Controls.Add(btnCompanyProfile);
-            headerButtons.FlowDirection = FlowDirection.RightToLeft;
-            headerButtons.WrapContents = false;
-            foreach (var button in new[] { btnInvite, btnChangeRole, btnCompanyProfile })
-            {
-                button.AutoSize = true;
-                button.Margin = new Padding(6, 0, 0, 0);
-                button.UseVisualStyleBackColor = false;
-            }
-            btnInvite.Text = "Invite";
-            btnChangeRole.Text = "Change role";
-            btnCompanyProfile.Text = "Company profile";
+            root.Padding = new Padding(WayPlot.UI.Theme.SpaceLg);
+
+            headerCard.Dock = DockStyle.Fill;
+            headerCard.Margin = new Padding(0, 0, 0, WayPlot.UI.Theme.SpaceMd);
             lblStatus.AutoSize = true;
-            lblStatus.Margin = new Padding(0, 0, 0, 8);
             lblStatus.Text = "Loading staff...";
             lblStatus.UseMnemonic = false;
+            lblStatus.Anchor = AnchorStyles.Left | AnchorStyles.Top;
+            headerButtons.AutoSize = true;
+            headerButtons.FlowDirection = FlowDirection.RightToLeft;
+            headerButtons.WrapContents = false;
+            headerButtons.Controls.Add(btnInvite);
+            headerButtons.Controls.Add(btnCompanyProfile);
+            btnInvite.Text = "Add user";
+            btnCompanyProfile.Text = "Company profile";
+            btnCompanyProfile.Primary = true;
+            var headerRow = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1,
+                BackColor = WayPlot.UI.Theme.Surface
+            };
+            headerRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            headerRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            headerRow.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            headerRow.Controls.Add(lblStatus, 0, 0);
+            headerRow.Controls.Add(headerButtons, 1, 0);
+            headerCard.Content.Controls.Add(headerRow);
+
+            staffCard.Title = "Staff";
+            staffCard.Dock = DockStyle.Fill;
+            staffCard.Margin = new Padding(0, 0, 0, WayPlot.UI.Theme.SpaceMd);
             listStaff.BorderStyle = BorderStyle.None;
-            listStaff.Columns.AddRange(new ColumnHeader[] { colName, colUsername, colRole, colState, colLeads, colParcels, colBranch });
+            listStaff.Columns.AddRange(new[] { colName, colUsername, colRole, colState, colLeads, colParcels, colBranch });
             listStaff.Dock = DockStyle.Fill;
             listStaff.FullRowSelect = true;
             listStaff.HideSelection = false;
@@ -124,31 +154,36 @@ namespace WayPlot.Views
             colParcels.Width = 120;
             colBranch.Text = "Branch";
             colBranch.Width = 150;
+            var staffBody = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2,
+                BackColor = WayPlot.UI.Theme.Surface
+            };
+            staffBody.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            staffBody.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            staffBody.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             staffActions.AutoSize = true;
+            staffActions.FlowDirection = FlowDirection.LeftToRight;
+            staffActions.WrapContents = false;
             staffActions.Controls.Add(btnDeactivate);
             staffActions.Controls.Add(btnReactivate);
             staffActions.Controls.Add(lblBranch);
             staffActions.Controls.Add(cboBranch);
             staffActions.Controls.Add(btnChangeBranch);
-            staffActions.Dock = DockStyle.Fill;
-            staffActions.Margin = new Padding(0, 8, 0, 10);
-            foreach (var button in new[] { btnDeactivate, btnReactivate, btnChangeBranch })
-            {
-                button.AutoSize = true;
-                button.UseVisualStyleBackColor = false;
-            }
             btnDeactivate.Text = "Deactivate";
             btnReactivate.Text = "Reactivate";
-            lblBranch.Anchor = AnchorStyles.Left;
             lblBranch.AutoSize = true;
-            lblBranch.Margin = new Padding(18, 0, 4, 0);
             lblBranch.Text = "Branch";
+            lblBranch.Margin = new Padding(WayPlot.UI.Theme.SpaceMd, WayPlot.UI.Theme.SpaceXs, WayPlot.UI.Theme.SpaceXs, WayPlot.UI.Theme.SpaceXs);
             cboBranch.DropDownStyle = ComboBoxStyle.DropDownList;
-            cboBranch.Width = 180;
+            cboBranch.Dock = DockStyle.Left;
             btnChangeBranch.Text = "Change branch";
-            reassignment.Dock = DockStyle.Fill;
-            reassignment.Text = "Reassign records";
-            reassignment.Padding = new Padding(10);
+            staffBody.Controls.Add(listStaff, 0, 0);
+            staffBody.Controls.Add(staffActions, 0, 1);
+            staffCard.Content.Controls.Add(staffBody);
+
+            reassignmentCard.Title = "Reassign records";
+            reassignmentCard.Dock = DockStyle.Fill;
             reassignmentLayout.ColumnCount = 4;
             reassignmentLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             reassignmentLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
@@ -171,12 +206,10 @@ namespace WayPlot.Views
             reassignmentLayout.Controls.Add(cboDestination, 3, 3);
             reassignmentLayout.Controls.Add(btnReassignAll, 3, 4);
             reassignmentLayout.Dock = DockStyle.Fill;
-            reassignmentLayout.Padding = new Padding(4);
             foreach (var label in new[] { lblRecordType, lblRecord, lblTarget, lblSource, lblDestination })
             {
-                label.Anchor = AnchorStyles.Left;
                 label.AutoSize = true;
-                label.Margin = new Padding(0, 4, 8, 8);
+                label.Margin = new Padding(0, WayPlot.UI.Theme.SpaceXs, WayPlot.UI.Theme.SpaceSm, WayPlot.UI.Theme.SpaceXs);
                 label.UseMnemonic = false;
             }
             lblRecordType.Text = "Record type";
@@ -188,75 +221,27 @@ namespace WayPlot.Views
             {
                 combo.Dock = DockStyle.Fill;
                 combo.DropDownStyle = ComboBoxStyle.DropDownList;
-                combo.Margin = new Padding(0, 0, 12, 8);
             }
             chkIncludeOpenLeads.AutoSize = true;
-            chkIncludeOpenLeads.Margin = new Padding(4, 4, 0, 8);
             chkIncludeOpenLeads.UseMnemonic = false;
-            foreach (var button in new[] { btnReassign, btnReassignAll })
-            {
-                button.AutoSize = true;
-                button.Anchor = AnchorStyles.Right;
-                button.UseVisualStyleBackColor = false;
-            }
             btnReassign.Text = "Reassign selected record";
             btnReassignAll.Text = "Reassign all from Agent";
-            reassignment.Controls.Add(reassignmentLayout);
+            btnReassignAll.Primary = true;
+            reassignmentCard.Content.Controls.Add(reassignmentLayout);
+
+            root.Controls.Add(headerCard, 0, 0);
+            root.Controls.Add(staffCard, 0, 1);
+            root.Controls.Add(reassignmentCard, 0, 2);
             Controls.Add(root);
+            AutoScaleDimensions = new System.Drawing.SizeF(96F, 96F);
+            AutoScaleMode = AutoScaleMode.Dpi;
             Name = "TeamAdminView";
-            Size = new Size(1100, 700);
+            Size = new System.Drawing.Size(1100, 700);
             root.ResumeLayout(false);
-            root.PerformLayout();
-            header.ResumeLayout(false);
-            header.PerformLayout();
             headerButtons.ResumeLayout(false);
-            headerButtons.PerformLayout();
             staffActions.ResumeLayout(false);
-            staffActions.PerformLayout();
-            reassignment.ResumeLayout(false);
-            reassignment.PerformLayout();
             reassignmentLayout.ResumeLayout(false);
-            reassignmentLayout.PerformLayout();
             ResumeLayout(false);
         }
-
-        private TableLayoutPanel root;
-        private TableLayoutPanel header;
-        private Label lblTitle;
-        private FlowLayoutPanel headerButtons;
-        private Button btnInvite;
-        private Button btnChangeRole;
-        private Button btnCompanyProfile;
-        private Label lblStatus;
-        private ListView listStaff;
-        private ColumnHeader colName;
-        private ColumnHeader colUsername;
-        private ColumnHeader colRole;
-        private ColumnHeader colState;
-        private ColumnHeader colLeads;
-        private ColumnHeader colParcels;
-        private ColumnHeader colBranch;
-        private FlowLayoutPanel staffActions;
-        private Button btnDeactivate;
-        private Button btnReactivate;
-        private Label lblBranch;
-        private ComboBox cboBranch;
-        private Button btnChangeBranch;
-        private GroupBox reassignment;
-        private TableLayoutPanel reassignmentLayout;
-        private Label lblRecordType;
-        private ComboBox cboRecordType;
-        private Label lblRecord;
-        private ComboBox cboRecord;
-        private Label lblTarget;
-        private ComboBox cboTarget;
-        private CheckBox chkIncludeOpenLeads;
-        private Button btnReassign;
-        private Label lblSource;
-        private ComboBox cboSource;
-        private Label lblDestination;
-        private ComboBox cboDestination;
-        private Button btnReassignAll;
-        private ToolTip toolTip;
     }
 }

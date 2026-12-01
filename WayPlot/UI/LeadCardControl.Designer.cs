@@ -37,7 +37,9 @@ namespace WayPlot.UI
             foreach (var label in new[] { lblContact, lblParcel, lblStageInfo, lblActivity, lblAgent, lblClosed, lblDeal })
             {
                 label.AutoSize = true;
-                label.MaximumSize = new Size(220, 0);
+                // Height 0 in MaximumSize is a hard limit and collapses an AutoSize label to
+                // zero height. Cap the width only.
+                label.MaximumSize = new Size(220, int.MaxValue);
             }
             lblClosed.Text = "Closed requested";
             lblClosed.Visible = false;
@@ -50,6 +52,8 @@ namespace WayPlot.UI
             BorderStyle = BorderStyle.FixedSingle;
             Cursor = Cursors.Hand;
             Controls.Add(layout);
+            AutoScaleDimensions = new SizeF(96F, 96F);
+            AutoScaleMode = AutoScaleMode.Dpi;
             Name = "LeadCardControl";
             // Height follows the content (admin cards show Agent, Closed and Deal lines); width is set by the column.
             AutoSize = true;

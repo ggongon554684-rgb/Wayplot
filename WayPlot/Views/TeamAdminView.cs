@@ -15,8 +15,8 @@ public partial class TeamAdminView : UserControl
     {
         InitializeComponent();
         ApplyTheme();
-        btnInvite.Click += (_, _) => { };
-        btnChangeRole.Click += (_, _) => { };
+        btnInvite.Click += (_, _) =>
+            AsyncUiEvent.Run(this, OpenAddUserAsync, "The add-user dialog could not be opened.");
         btnCompanyProfile.Click += (_, _) =>
             AsyncUiEvent.Run(this, OpenCompanyProfileAsync, "The company profile could not be opened.");
         btnDeactivate.Click += (_, _) =>
@@ -45,6 +45,16 @@ public partial class TeamAdminView : UserControl
         set => _presenter = value;
     }
 
+    /// <summary>The signed-in admin, named in the add-user dialog as the person confirming it.</summary>
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public string CurrentUsername { get; set; } = string.Empty;
+
+    /// <summary>Creates a login through the API. Null when the app has no API client.</summary>
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Func<CreateStaffAccountRequest, Task<ServiceResult<CreateStaffAccountResult>>>? AddUserHandler { get; set; }
+
     protected override async void OnLoad(EventArgs e)
     {
         try
@@ -62,9 +72,7 @@ public partial class TeamAdminView : UserControl
 
     private void ApplyTheme()
     {
-        BackColor = Theme.Page;
-        lblTitle.Font = Theme.Heading;
-        lblTitle.ForeColor = Theme.Navy;
+        BackColor = Theme.Canvas;
         lblStatus.Font = Theme.Small;
         lblStatus.ForeColor = Theme.Muted;
         foreach (var label in new[] { lblRecordType, lblRecord, lblTarget, lblSource, lblDestination, lblBranch })
@@ -75,14 +83,9 @@ public partial class TeamAdminView : UserControl
         listStaff.Font = Theme.Body;
         listStaff.BackColor = Theme.Surface;
         listStaff.ForeColor = Theme.Text;
-        foreach (var button in new[] { btnInvite, btnChangeRole, btnCompanyProfile, btnDeactivate,
+        foreach (var button in new[] { btnInvite, btnCompanyProfile, btnDeactivate,
                      btnReactivate, btnChangeBranch, btnReassign, btnReassignAll })
             ButtonStyle.Apply(button, button == btnCompanyProfile || button == btnReassignAll);
-        ButtonStyle.ApplyAvailability(
-        [
-            new(btnInvite, true, false, "Needs the account service (planned)", false),
-            new(btnChangeRole, true, false, "Needs the account service (planned)", false)
-        ], toolTip);
         cboRecordType.Items.AddRange(["Lead", "Contact", "Parcel"]);
         cboRecordType.SelectedIndex = 0;
         chkIncludeOpenLeads.Checked = true;
@@ -177,27 +180,33 @@ public partial class TeamAdminView : UserControl
     private void UpdateStaffActions()
     {
         var member = SelectedStaff;
+        var hasBranching = _presenter?.HasBranching == true;
+        lblBranch.Visible = hasBranching;
+        cboBranch.Visible = hasBranching;
+        if (hasBranching && !listStaff.Columns.Contains(colBranch))
+            listStaff.Columns.Add(colBranch);
+        else if (!hasBranching && listStaff.Columns.Contains(colBranch))
+            listStaff.Columns.Remove(colBranch);
         var selectedBranch = cboBranch.SelectedItem as BranchListItem;
         var branchUnavailable = member is null ? "Select a staff member first."
             : selectedBranch is null ? "No existing branches are available."
             : member.BranchId == selectedBranch.Id ? "This staff member is already assigned to that branch."
             : null;
-        var activeAdmins = _data?.Staff.Count(item => item.IsActive && item.Role == Roles.TenantAdmin) ?? 0;
-        var deactivateReason = member is null ? "Select a staff member first."
-            : member.Id == _presenter?.CurrentStaffId ? "You cannot deactivate your own account."
-            : member.Role == Roles.TenantAdmin && activeAdmins <= 1
-                ? "The last active Tenant Admin cannot be deactivated."
-                : null;
+        var deactivate = _presenter?.CanDeactivate(member)
+            ?? RuleResult.Fail("The Team screen is not ready. Try again.");
+        // State-based unavailability stays visible and muted with a reason (S6/N2).
         ButtonStyle.ApplyAvailability(
         [
-            new(btnDeactivate, member?.IsActive == true, member?.IsActive == true && deactivateReason is null,
-                deactivateReason, false),
-            new(btnReactivate, member is not null && !member.IsActive,
-                member is not null && !member.IsActive,
-                member is null ? "Select a staff member first." : null, false),
-            new(btnChangeBranch, _presenter?.HasBranching == true,
-                _presenter?.HasBranching == true && branchUnavailable is null,
-                branchUnavailable, false)
+            new(btnDeactivate, true, deactivate.Ok, deactivate.Ok ? null : deactivate.Message, false),
+            new(btnReactivate, true, member is not null && !member.IsActive,
+                member is null ? "Select a staff member first."
+                : member.IsActive ? "This staff account is already active." : null, false),
+            // Branch management is a Tier C feature: a workspace without it has no branches, so
+            // the button is hidden rather than shown muted.
+            new(btnChangeBranch, hasBranching,
+                hasBranching && branchUnavailable is null,
+                branchUnavailable,
+                false)
         ], toolTip);
     }
 
@@ -346,6 +355,21 @@ public partial class TeamAdminView : UserControl
         }
     }
 
+    private async Task OpenAddUserAsync()
+    {
+        if (AddUserHandler is null)
+        {
+            ShowStatus("Adding a user needs the API. Start WayPlot.api and try again.", true);
+            return;
+        }
+
+        using var dialog = new StaffAccountDialog(CurrentUsername) { CreateHandler = AddUserHandler };
+        if (dialog.ShowDialog(FindForm()) != DialogResult.OK)
+            return;
+
+        await LoadAsync(dialog.ResultMessage);
+    }
+
     private async Task OpenCompanyProfileAsync()
     {
         if (_presenter is null) return;
@@ -381,6 +405,6 @@ public partial class TeamAdminView : UserControl
     {
         if (IsDisposed) return;
         lblStatus.Text = message;
-        lblStatus.ForeColor = isError ? ColorTranslator.FromHtml("#8F2A1B") : Theme.Muted;
+        lblStatus.ForeColor = isError ? Theme.ErrorText : Theme.Muted;
     }
 }

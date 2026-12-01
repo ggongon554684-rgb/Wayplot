@@ -44,6 +44,22 @@ internal sealed class ParcelRepository(TenantDbContext db) : IParcelRepository
             .OrderBy(parcel => parcel.Label)
             .ToListAsync();
 
+    public async Task<IReadOnlyList<ParcelFilterOption>> ListFilterOptionsAsync() =>
+        await db.Parcels.AsNoTracking()
+            .OrderBy(parcel => parcel.Label)
+            .Select(parcel => new ParcelFilterOption(parcel.Id, parcel.Label))
+            .ToListAsync();
+
+    public async Task<IReadOnlyList<ParcelAssignmentInfo>> ListAssignmentInfoAsync(TenantDataScope scope) =>
+        await ApplyParcelScope(db.Parcels.AsNoTracking(), scope)
+            .Select(parcel => new ParcelAssignmentInfo(parcel.AssignedStaffId, parcel.Status))
+            .ToListAsync();
+
+    public async Task<IReadOnlyList<Guid>> ListOwnerIdsAsync(TenantDataScope scope) =>
+        await ApplyParcelScope(db.Parcels.AsNoTracking(), scope)
+            .Select(parcel => parcel.OwnerId)
+            .ToListAsync();
+
     public Task<bool> LabelExistsAsync(string label, Guid? exceptParcelId = null)
     {
         var normalizedLabel = label.Trim().ToUpper();
@@ -53,6 +69,9 @@ internal sealed class ParcelRepository(TenantDbContext db) : IParcelRepository
             query = query.Where(parcel => parcel.Id != parcelId);
         return query.AnyAsync();
     }
+
+    public Task<bool> HasNonArchivedForOwnerAsync(Guid ownerId) =>
+        db.Parcels.AnyAsync(parcel => parcel.OwnerId == ownerId);
 
     public void Add(Parcel parcel) => db.Parcels.Add(parcel);
 
@@ -103,6 +122,67 @@ internal sealed class ParcelPhotoRepository(TenantDbContext db) : IParcelPhotoRe
 
     public Task<int> DeleteDataAsync(Guid photoId, CancellationToken cancellationToken = default) =>
         db.ParcelPhotoData.Where(data => data.ParcelPhotoId == photoId).ExecuteDeleteAsync(cancellationToken);
+}
+
+internal sealed class DocumentRepository(TenantDbContext db) : IDocumentRepository
+{
+    public Task<int> CountForDealAsync(Guid dealId) =>
+        db.Documents.CountAsync(document => document.DealId == dealId);
+
+    public Task<int> CountForParcelAsync(Guid parcelId) =>
+        db.Documents.CountAsync(document => document.ParcelId == parcelId);
+
+    public Task<IReadOnlyList<DocumentListItem>> ListForDealAsync(Guid dealId) =>
+        ListAsync(dealId, null);
+
+    public Task<IReadOnlyList<DocumentListItem>> ListForParcelAsync(Guid parcelId) =>
+        ListAsync(null, parcelId);
+
+    public Task<Document?> GetAsync(Guid documentId) =>
+        db.Documents.FirstOrDefaultAsync(document => document.Id == documentId);
+
+    public Task<DocumentData?> GetDataAsync(Guid documentId) =>
+        db.DocumentData.FirstOrDefaultAsync(data => data.DocumentId == documentId);
+
+    public void Add(Document document) => db.Documents.Add(document);
+
+    public void AddData(DocumentData data) => db.DocumentData.Add(data);
+
+    public void Remove(Document document) => db.Documents.Remove(document);
+
+    private async Task<IReadOnlyList<DocumentListItem>> ListAsync(Guid? dealId, Guid? parcelId)
+    {
+        IQueryable<Document> documents = db.Documents.AsNoTracking();
+        if (dealId is { } targetDealId)
+            documents = documents.Where(document => document.DealId == targetDealId);
+        else if (parcelId is { } targetParcelId)
+            documents = documents.Where(document => document.ParcelId == targetParcelId);
+        else
+            return [];
+
+        var query =
+            from document in documents
+            join data in db.DocumentData.AsNoTracking()
+                on document.Id equals data.DocumentId into documentData
+            from data in documentData.DefaultIfEmpty()
+            join staff in db.Staffs.AsNoTracking()
+                on document.UploadedByStaffId equals (Guid?)staff.Id into uploaders
+            from uploader in uploaders.DefaultIfEmpty()
+            orderby document.CreatedAtUtc descending, document.Id descending
+            select new DocumentListItem(
+                document.Id,
+                document.Type,
+                document.FileName,
+                data == null ? 0 : data.SizeBytes,
+                uploader == null ? null : uploader.FullName,
+                document.CreatedAtUtc);
+
+        var items = await query.ToListAsync();
+        return items.Select(item => item with
+        {
+            UploadedAtLocal = item.UploadedAtLocal.ToLocalTime()
+        }).ToArray();
+    }
 }
 
 internal sealed class ContactRepository(TenantDbContext db) : IContactRepository
@@ -382,6 +462,19 @@ internal sealed class LeadRepository(TenantDbContext db) : ILeadRepository
             .ToListAsync();
     }
 
+    /// <summary>
+    /// Open leads for the reminder inbox. Deliberately uncapped and ordered quietest first: the browse
+    /// list's newest-500 order would drop the quietest leads, which are the ones the inbox exists to show.
+    /// </summary>
+    public async Task<IReadOnlyList<Lead>> ListForRemindersAsync(TenantDataScope scope) =>
+        await ApplyScope(db.Leads.AsNoTracking()
+                .Include(l => l.Contact)
+                .Include(l => l.Parcel)
+                .Where(l => l.Stage != LeadStage.Closed && l.Stage != LeadStage.Lost), scope)
+            .OrderBy(l => l.LastActivityAtUtc)
+            .ThenBy(l => l.Id)
+            .ToListAsync();
+
     public Task<int> CountOpenByStageAsync(LeadStage stage) =>
         db.Leads.CountAsync(lead => lead.Stage == stage
             && lead.Stage != LeadStage.Closed
@@ -495,8 +588,18 @@ internal sealed class DealRepository(TenantDbContext db) : IDealRepository
         db.Deals
             .Include(d => d.Lead).ThenInclude(l => l.Contact)
             .Include(d => d.Lead).ThenInclude(l => l.Parcel)
+            .Include(d => d.Parcel).ThenInclude(parcel => parcel.Owner)
             .Include(d => d.Payments)
             .FirstOrDefaultAsync(d => d.Id == id);
+
+    public Task<DealDocumentAccess?> GetDocumentAccessAsync(Guid id) =>
+        db.Deals.AsNoTracking()
+            .Where(deal => deal.Id == id)
+            .Select(deal => new DealDocumentAccess(deal.AgentStaffId, deal.BranchId))
+            .FirstOrDefaultAsync();
+
+    public Task<Deal?> GetForDocumentMutationAsync(Guid id) =>
+        db.Deals.FirstOrDefaultAsync(deal => deal.Id == id);
 
     public async Task<IReadOnlyList<Deal>> ListAsync(Guid? agentStaffId, Guid? branchId)
     {
@@ -514,6 +617,31 @@ internal sealed class DealRepository(TenantDbContext db) : IDealRepository
             .OrderByDescending(d => d.CreatedAtUtc)
             .ThenByDescending(d => d.Id)
             .Take(500)
+            .ToListAsync();
+    }
+
+    /// <summary>
+    /// Confirmed live deals for the reminder inbox. Deliberately uncapped and ordered oldest first: the
+    /// browse list's newest-500 order would drop the oldest unpaid deals, whose balances matter most.
+    /// </summary>
+    public async Task<IReadOnlyList<Deal>> ListForRemindersAsync(TenantDataScope scope)
+    {
+        IQueryable<Deal> query = db.Deals.AsNoTracking()
+            .Include(d => d.Lead).ThenInclude(l => l.Contact)
+            .Include(d => d.Lead).ThenInclude(l => l.Parcel)
+            .Include(d => d.Payments)
+            .Where(d => d.IsActive
+                && d.ConfirmedAtUtc != null
+                && (d.Status == DealStatus.Current || d.Status == DealStatus.Overdue));
+
+        if (scope.Kind == TenantDataScopeKind.Agent && scope.StaffId is { } staffId)
+            query = query.Where(d => d.AgentStaffId == staffId);
+        else if (scope.Kind == TenantDataScopeKind.Branch && scope.BranchId is { } branchId)
+            query = query.Where(d => d.BranchId == branchId);
+
+        return await query
+            .OrderBy(d => d.CreatedAtUtc)
+            .ThenBy(d => d.Id)
             .ToListAsync();
     }
 
@@ -548,6 +676,13 @@ internal sealed class DealRepository(TenantDbContext db) : IDealRepository
         await db.Deals.IgnoreQueryFilters()
             .Where(deal => deal.ParcelId == parcelId)
             .Select(deal => deal.Status)
+            .ToListAsync();
+
+    public async Task<IReadOnlyList<Guid>> ListFullyPaidParcelIdsAsync() =>
+        await db.Deals.AsNoTracking()
+            .Where(deal => deal.Status == DealStatus.FullyPaid)
+            .Select(deal => deal.ParcelId)
+            .Distinct()
             .ToListAsync();
 
     public async Task<IReadOnlyList<Deal>> ListByLeadAsync(Guid leadId) =>
@@ -606,4 +741,16 @@ internal sealed class PaymentRepository(TenantDbContext db) : IPaymentRepository
         db.Payments.AnyAsync(payment => payment.ReceiptNo == receiptNo);
 
     public void Add(Payment payment) => db.Payments.Add(payment);
+}
+
+internal sealed class LandownerPayoutRepository(TenantDbContext db) : ILandownerPayoutRepository
+{
+    public async Task<IReadOnlyList<LandownerPayout>> ListByDealAsync(Guid dealId) =>
+        await db.LandownerPayouts.AsNoTracking()
+            .Where(payout => payout.DealId == dealId)
+            .OrderByDescending(payout => payout.PaidAtUtc)
+            .ThenByDescending(payout => payout.Id)
+            .ToListAsync();
+
+    public void Add(LandownerPayout payout) => db.LandownerPayouts.Add(payout);
 }

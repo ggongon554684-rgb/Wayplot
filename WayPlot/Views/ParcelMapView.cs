@@ -10,8 +10,11 @@ namespace WayPlot.Views;
 
 /// <summary>The Parcel map tab: the map on the left, the parcel inspector on the right. Layout is in ParcelMapView.Designer.cs.
 /// The fact rows in the inspector are created in code (BuildFacts) because they are a fixed list of captions.</summary>
-public partial class ParcelMapView : UserControl, IParcelMapView
+public partial class ParcelMapView : UserControl, IParcelMapView, IScreenView
 {
+    private const string ParcelDetailExtensionTag = "parcel-detail-section-extension";
+    private const int NativeDetailRows = 7;
+
     private static readonly string[] FactCaptions =
     [
         "Price", "Per sqm", "Area", "Zoning", "Reservation",
@@ -21,15 +24,21 @@ public partial class ParcelMapView : UserControl, IParcelMapView
 
     private readonly List<Label> _factValues = [];
     private readonly List<ParcelPhotoThumbnailDto> _parcelPhotos = [];
+    private readonly List<Control> _extensionToolbarControls = [];
+    private readonly List<Control> _extensionSectionControls = [];
     private IParcelMapControl _map = null!;
     private ParcelMapPresenter? _presenter;
     private ParcelDto? _currentParcel;
     private Guid? _currentParcelId;
     private readonly ToolTip _actionToolTip = new();
     private readonly ToolTip _photoToolTip = new();
+    private readonly ToolTip _documentToolTip = new();
     private CancellationTokenSource? _photoLoadCancellation;
     private Guid? _selectedPhotoId;
     private bool _photoOperationInProgress;
+    private bool _addPhotoActionVisible;
+    private bool _removePhotoActionVisible;
+    private bool _documentActionVisible;
     private int _preferredInspectorWidth = 356;
     private bool _settingsLoaded;
     private bool _settingsWarningShown;
@@ -37,6 +46,15 @@ public partial class ParcelMapView : UserControl, IParcelMapView
     private int _modeVertexCount;
     private bool _savingGeometry;
     private Guid? _pendingParcelId;
+    private Guid? _pendingLeadId;
+    private bool _applyingSplitterLayout;
+    private string? _archiveNote;
+    private bool _promosInPlan = true;
+    private readonly DataGridView _archivedGrid = new();
+    private readonly Label _archivedEmpty = new();
+    private readonly StyledButton _mapTab = new();
+    private readonly StyledButton _archivedTab = new();
+    private Panel _archivedBody = null!;
 
     [Browsable(false)]
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -51,21 +69,203 @@ public partial class ParcelMapView : UserControl, IParcelMapView
         }
     }
 
+    /// <summary>
+    /// Set by the shell when another screen hands off one lead (the dashboard's tables do this).
+    /// The file opens once the screen has loaded its presenter.
+    /// </summary>
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Guid? PendingLeadId
+    {
+        get => _pendingLeadId;
+        set
+        {
+            _pendingLeadId = value;
+            if (IsHandleCreated && value is { } id && _presenter is not null)
+                _ = OpenLeadFileAsync(id);
+        }
+    }
+
+    public string Title => "Parcel map";
+
+    /// <summary>
+    /// The map and the archived lots are two tabs of this screen. A sold and fully paid lot leaves
+    /// the map, so this is where it stays readable without plotting it again.
+    /// </summary>
+    private void BuildLotsTabs()
+    {
+        Controls.Remove(layoutMain);
+
+        var strip = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false,
+            BackColor = Theme.Canvas,
+            Margin = Padding.Empty,
+            Padding = new Padding(0, 0, 0, Theme.SpaceSm)
+        };
+        ConfigureTabButton(_mapTab, "Map", () => ShowLotsTab(false));
+        ConfigureTabButton(_archivedTab, "Archived lots", () => ShowLotsTab(true));
+        strip.Controls.Add(_mapTab);
+        strip.Controls.Add(_archivedTab);
+
+        var card = new Card
+        {
+            Title = "Archived lots",
+            Dock = DockStyle.Fill,
+            Margin = Padding.Empty,
+            BackColor = Theme.Surface
+        };
+        var hint = new Label
+        {
+            AutoSize = true,
+            Dock = DockStyle.Top,
+            Font = Theme.Small,
+            ForeColor = Theme.TextMuted,
+            Text = "Lots that are sold and fully paid leave the map and stay here with their transaction.",
+            UseMnemonic = false,
+            Padding = new Padding(Theme.SpaceMd, Theme.SpaceSm, Theme.SpaceMd, Theme.SpaceSm)
+        };
+
+        _archivedGrid.Name = "gridArchivedLots";
+        _archivedGrid.Dock = DockStyle.Fill;
+        _archivedGrid.ReadOnly = true;
+        _archivedGrid.AllowUserToAddRows = false;
+        _archivedGrid.AllowUserToDeleteRows = false;
+        _archivedGrid.AllowUserToResizeRows = false;
+        _archivedGrid.MultiSelect = false;
+        _archivedGrid.RowHeadersVisible = false;
+        _archivedGrid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+        _archivedGrid.AutoGenerateColumns = false;
+        _archivedGrid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+        AddArchivedColumn("Lot", 150);
+        AddArchivedColumn("Owner", 180);
+        AddArchivedColumn("Area", 90);
+        AddArchivedColumn("Price", 110);
+        AddArchivedColumn("Title no.", 100);
+        AddArchivedColumn("Last updated", 110);
+        Theme.StyleGrid(_archivedGrid);
+
+        _archivedEmpty.Name = "lblArchivedEmpty";
+        _archivedEmpty.Dock = DockStyle.Fill;
+        _archivedEmpty.Font = Theme.Body;
+        _archivedEmpty.ForeColor = Theme.TextMuted;
+        _archivedEmpty.Text = "No archived lots yet.";
+        _archivedEmpty.TextAlign = ContentAlignment.MiddleCenter;
+
+        card.Content.Controls.Add(_archivedGrid);
+        card.Content.Controls.Add(_archivedEmpty);
+        card.Content.Controls.Add(hint);
+
+        _archivedBody = new Panel
+        {
+            Dock = DockStyle.Fill,
+            BackColor = Theme.Canvas,
+            Margin = Padding.Empty,
+            Visible = false
+        };
+        _archivedBody.Controls.Add(card);
+
+        var content = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Canvas, Margin = Padding.Empty };
+        content.Controls.Add(layoutMain);
+        content.Controls.Add(_archivedBody);
+
+        var host = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 2,
+            BackColor = Theme.Canvas,
+            Margin = Padding.Empty,
+            Padding = Padding.Empty
+        };
+        host.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        host.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        host.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+        host.Controls.Add(strip, 0, 0);
+        host.Controls.Add(content, 0, 1);
+
+        Controls.Add(host);
+        StyleTab(_mapTab, true);
+        StyleTab(_archivedTab, false);
+    }
+
+    private void ConfigureTabButton(StyledButton button, string text, Action onClick)
+    {
+        button.Text = text;
+        button.AutoSize = true;
+        button.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        button.MinimumSize = new Size(0, LogicalToDeviceUnits(Theme.ControlHeight));
+        button.Padding = new Padding(Theme.SpaceMd, 0, Theme.SpaceMd, 0);
+        button.Margin = new Padding(0, 0, Theme.SpaceSm, 0);
+        button.Click += (_, _) => onClick();
+    }
+
+    private void AddArchivedColumn(string header, int weight)
+    {
+        _archivedGrid.Columns.Add(new DataGridViewTextBoxColumn
+        {
+            HeaderText = header,
+            Name = header,
+            ReadOnly = true,
+            FillWeight = weight,
+            SortMode = DataGridViewColumnSortMode.Automatic
+        });
+    }
+
+    private static void StyleTab(StyledButton button, bool active) =>
+        button.Kind = active ? ButtonKind.Primary : ButtonKind.Secondary;
+
+    private void ShowLotsTab(bool archived)
+    {
+        layoutMain.Visible = !archived;
+        _archivedBody.Visible = archived;
+        StyleTab(_mapTab, !archived);
+        StyleTab(_archivedTab, archived);
+    }
+
+    public void ShowArchivedLots(IReadOnlyList<ParcelDto> lots)
+    {
+        if (IsDisposed) return;
+
+        _archivedGrid.Rows.Clear();
+        foreach (var lot in lots)
+        {
+            _archivedGrid.Rows.Add(
+                lot.Label,
+                lot.OwnerName,
+                lot.AreaSqm.ToString("N0", CultureInfo.InvariantCulture) + " sqm",
+                Peso(lot.Price),
+                string.IsNullOrWhiteSpace(lot.TitleNo) ? "—" : lot.TitleNo,
+                lot.UpdatedAtUtc == default
+                    ? "—"
+                    : lot.UpdatedAtUtc.ToLocalTime().ToString("dd MMM yyyy"));
+        }
+
+        var any = lots.Count > 0;
+        _archivedGrid.Visible = any;
+        _archivedEmpty.Visible = !any;
+        _archivedTab.Text = any ? $"Archived lots ({lots.Count})" : "Archived lots";
+    }
+
     public ParcelMapView()
     {
         InitializeComponent();
-        layoutMain.SplitterDistance = 742;
-        layoutMain.Panel1MinSize = 420;
-        layoutMain.Panel2MinSize = 300;
         _map = mapControl;
+        BuildLotsTabs();
         BuildFacts();
         ApplyTheme();
-        // Allow the inspector panel to scroll when parcel details exceed the visible height.
-        inspector.AutoScroll = true;
+        ApplySplitBounds(moveSplitter: false);
         layoutMain.Panel2Collapsed = true;
 
         transientStatusTimer.Tick += (_, _) => ClearTransientStatus();
         listLeads.Resize += (_, _) => FitLeadColumns();
+        // All painting happens in DrawSubItem. A DrawItem background fill is raised spuriously
+        // by the native list view on hover and wipes out the already painted row text.
+        listLeads.DrawSubItem += DrawLeadSubItem;
         listLeads.ItemActivate += (_, _) => AsyncUiEvent.Run(this, OpenLeadFileAsync, "Could not open the lead. Try again.");
         btnAttachLead.Click += (_, _) => AttachLead();
         btnNewParcel.Click += (_, _) => StartDraw();
@@ -73,12 +273,15 @@ public partial class ParcelMapView : UserControl, IParcelMapView
         btnFinish.Click += (_, _) => _map.FinishMode();
         btnCancel.Click += (_, _) => _map.CancelMode();
         btnEditDetails.Click += (_, _) => AsyncUiEvent.Run(this, EditDetailsAsync, "Could not edit parcel details. Try again.");
+        btnEditOwner.Click += (_, _) => AsyncUiEvent.Run(this, EditOwnerAsync, "Could not edit the owner. Try again.");
+        btnArchiveOwner.Click += (_, _) => AsyncUiEvent.Run(this, ArchiveOwnerAsync, "Could not archive the owner. Try again.");
         btnEditShape.Click += (_, _) => StartShapeEdit();
         btnChangePrice.Click += (_, _) => AsyncUiEvent.Run(this, ChangePriceAsync, "Could not change parcel price. Try again.");
         btnReassign.Click += (_, _) => AsyncUiEvent.Run(this, ReassignAsync, "Could not reassign the parcel. Try again.");
         btnArchive.Click += (_, _) => AsyncUiEvent.Run(this, ArchiveAsync, "Could not archive the parcel. Try again.");
         btnAddPhotos.Click += (_, _) => AsyncUiEvent.Run(this, AddPhotosAsync, "Could not add parcel photos. Try again.");
         btnRemovePhoto.Click += (_, _) => AsyncUiEvent.Run(this, RemovePhotoAsync, "Could not remove the photo. Try again.");
+        btnDocuments.Click += (_, _) => AsyncUiEvent.Run(this, OpenParcelDocumentsAsync, "Could not load parcel documents. Try again.");
         btnClosePanel.Click += (_, _) => AsyncUiEvent.Run(this, async () =>
         {
             if (_presenter is not null)
@@ -109,6 +312,9 @@ public partial class ParcelMapView : UserControl, IParcelMapView
             UpdateMapActions();
         };
         layoutMain.SplitterMoved += (_, _) => SaveInspectorWidth();
+        layoutMain.Resize += (_, _) => ApplySplitBounds(moveSplitter: true);
+        DpiChangedAfterParent += (_, _) => ApplySplitBounds(moveSplitter: true);
+        btnRetryMap.Click += (_, _) => RetryParcelLoad();
 
         ClearParcel();
     }
@@ -121,11 +327,18 @@ public partial class ParcelMapView : UserControl, IParcelMapView
         set
         {
             _presenter = value;
+            ApplyExtensionSlots();
             UpdateAttachAction();
             UpdateParcelActions();
+            UpdatePhotoActions();
+            UpdateDocumentActions();
             UpdateMapActions();
         }
     }
+
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Func<DocumentsDialog>? DocumentsDialogFactory { get; set; }
 
     protected override async void OnLoad(EventArgs e)
     {
@@ -133,6 +346,8 @@ public partial class ParcelMapView : UserControl, IParcelMapView
         {
             base.OnLoad(e);
             LoadInspectorWidth();
+            ApplySplitBounds(moveSplitter: true);
+            ApplyExtensionSlots();
             UpdateAttachAction();
             UpdateParcelActions();
             UpdateMapActions();
@@ -143,6 +358,11 @@ public partial class ParcelMapView : UserControl, IParcelMapView
                 {
                     _pendingParcelId = null;
                     await _presenter.SelectAsync(parcelId);
+                }
+                if (_pendingLeadId is { } leadId)
+                {
+                    _pendingLeadId = null;
+                    await OpenLeadFileAsync(leadId);
                 }
             }
         }
@@ -166,71 +386,105 @@ public partial class ParcelMapView : UserControl, IParcelMapView
 
     private void ApplyTheme()
     {
-        BackColor = Theme.Page;
-        layoutMain.BackColor = Theme.Page;
-        lblParcelLabel.ForeColor = Theme.Navy;
-        lblDescription.ForeColor = Theme.Muted;
-        lblMapStatus.ForeColor = Theme.Muted;
-        lblLeadsHeader.ForeColor = Theme.Navy;
-        listLeads.ForeColor = Theme.Text;
+        BackColor = Theme.Canvas;
+        layoutMain.BackColor = Theme.Canvas;
+        inspector.BackColor = Theme.Surface;
+        inspector.Content.BackColor = Theme.Canvas;
+        headerCard.BackColor = Theme.Surface;
+        descriptionCard.BackColor = Theme.Surface;
+        actionsCard.BackColor = Theme.Surface;
+        lblParcelLabel.ForeColor = Theme.TextPrimary;
+        lblDescription.ForeColor = Theme.TextMuted;
+        lblLastChanged.ForeColor = Theme.TextMuted;
+        lblMapStatus.ForeColor = Theme.TextMuted;
+        lblMapError.ForeColor = Theme.TextPrimary;
+        mapErrorBanner.BackColor = Theme.DangerTint;
+        lblLeadsHeader.ForeColor = Theme.TextPrimary;
+        lblPhotosHeader.ForeColor = Theme.TextPrimary;
+        lblPhotoCount.ForeColor = Theme.TextMuted;
+        lblPhotoEmpty.ForeColor = Theme.TextMuted;
+        lblPhotoStatus.ForeColor = Theme.TextMuted;
+        listLeads.ForeColor = Theme.TextPrimary;
         listLeads.BackColor = Theme.Surface;
-        ButtonStyle.Apply(btnAttachLead, primary: false);
-        ButtonStyle.Apply(btnNewParcel, primary: true);
-        ButtonStyle.Apply(btnUndo, primary: false);
-        ButtonStyle.Apply(btnFinish, primary: true);
-        ButtonStyle.Apply(btnCancel, primary: false);
-        ButtonStyle.Apply(btnEditDetails, primary: false);
-        ButtonStyle.Apply(btnEditShape, primary: false);
-        ButtonStyle.Apply(btnChangePrice, primary: false);
-        ButtonStyle.Apply(btnReassign, primary: false);
-        ButtonStyle.Apply(btnArchive, primary: false);
-        ButtonStyle.Apply(btnAddPhotos, primary: false);
-        ButtonStyle.Apply(btnRemovePhoto, primary: false);
-        lblPhotosHeader.ForeColor = Theme.Navy;
-        lblPhotoStatus.ForeColor = Theme.Muted;
+        _archivedBody.BackColor = Theme.Canvas;
+        _archivedEmpty.ForeColor = Theme.TextMuted;
+        _archivedGrid.ForeColor = Theme.TextPrimary;
         flowPhotos.BackColor = Theme.Surface;
+        ButtonStyle.Apply(btnClosePanel, primary: false);
     }
 
     private void BuildFacts()
     {
-        facts.SuspendLayout();
-        facts.RowStyles.Clear();
-        facts.RowCount = FactCaptions.Length;
+        factsSection.SuspendLayout();
+        factsSection.Clear();
+        factsSection.Content.AutoScroll = false;
+        factsSection.Content.AutoSize = true;
+        _factValues.Clear();
 
         for (var i = 0; i < FactCaptions.Length; i++)
         {
-            facts.RowStyles.Add(new RowStyle());
-
-            var caption = new Label
-            {
-                AutoSize = true,
-                Text = FactCaptions[i],
-                ForeColor = Theme.Muted,
-                Margin = new Padding(0, 0, LogicalToDeviceUnits(14), LogicalToDeviceUnits(6)),
-                UseMnemonic = false   // an owner such as "Santos & Sons" must not turn the & into an underline
-            };
             var value = new Label
             {
                 AutoSize = true,
-                Text = string.Empty,
-                ForeColor = Theme.Text,
-                Margin = new Padding(0, 0, 0, LogicalToDeviceUnits(6)),
-                MaximumSize = new Size(LogicalToDeviceUnits(170), 0),
-                UseMnemonic = false
+                Font = Theme.Body,
+                ForeColor = Theme.TextPrimary,
+                MaximumSize = new Size(LogicalToDeviceUnits(360), 0),
+                UseMnemonic = false   // an owner such as "Santos & Sons" must not turn the & into an underline
             };
-
-            facts.Controls.Add(caption, 0, i);
-            facts.Controls.Add(value, 1, i);
+            factsSection.AddRow(FactCaptions[i], value);
+            value.Dock = DockStyle.Top; // let AutoSize measure wrapped text in the value column
             _factValues.Add(value);
         }
 
-        facts.ResumeLayout(true);
+        factsSection.ResumeLayout(true);
     }
 
     private void FitLeadColumns()
     {
         colStage.Width = LogicalToDeviceUnits(100);
         colContact.Width = Math.Max(LogicalToDeviceUnits(60), listLeads.ClientSize.Width - colStage.Width);
+    }
+
+    /// <summary>Sizes the leads list to its rows, capped at six. Only the overflowing list scrolls.</summary>
+    private void ApplyLeadsHeight(int leadCount)
+    {
+        var rowHeight = LogicalToDeviceUnits(ParcelMapPresentation.LeadRowLogicalHeight);
+        var headerHeight = LogicalToDeviceUnits(ParcelMapPresentation.LeadHeaderLogicalHeight);
+        listLeads.Visible = leadCount > 0;
+        listLeads.Height = ParcelMapPresentation.LeadsViewportHeight(leadCount, rowHeight, headerHeight);
+    }
+
+    private void DrawLeadSubItem(object? sender, DrawListViewSubItemEventArgs e)
+    {
+        var selected = e.Item?.Selected == true;
+        var text = e.SubItem?.Text ?? string.Empty;
+        var background = selected ? Theme.PrimaryTint : Theme.Surface;
+        using (var brush = new SolidBrush(background))
+            e.Graphics.FillRectangle(brush, e.Bounds);
+
+        if (e.ColumnIndex == 0)
+        {
+            TextRenderer.DrawText(
+                e.Graphics, text, Theme.Body, e.Bounds, Theme.TextPrimary,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
+                TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+            return;
+        }
+
+        if (e.ColumnIndex != 1 || string.IsNullOrWhiteSpace(text))
+            return;
+
+        var height = LogicalToDeviceUnits(22);
+        var textWidth = TextRenderer.MeasureText(text, Theme.Small).Width;
+        var width = Math.Min(
+            Math.Max(0, e.Bounds.Width - UI.Theme.SpaceXs),
+            textWidth + LogicalToDeviceUnits(UI.Theme.SpaceLg));
+        var bounds = new Rectangle(
+            e.Bounds.Left + UI.Theme.SpaceXs / 2,
+            e.Bounds.Top + Math.Max(0, (e.Bounds.Height - height) / 2),
+            width,
+            height);
+        StatusPill.DrawStagePill(e.Graphics, bounds, text, Theme.Small, background);
     }
 
     // ---- IParcelMapView ----
@@ -241,9 +495,46 @@ public partial class ParcelMapView : UserControl, IParcelMapView
         _map.SetMessage(text);
     }
 
+    /// <summary>
+    /// The archive footnote lives in the status line under the map, where it cannot hide the lots.
+    /// A transient message takes the line for a moment and the note comes back when it clears.
+    /// </summary>
+    public void ShowArchiveNote(string? text)
+    {
+        if (IsDisposed) return;
+        _archiveNote = string.IsNullOrWhiteSpace(text) ? null : text;
+        if (transientStatusTimer.Enabled) return;   // the note returns when the timer clears the line
+        lblMapStatus.Text = _archiveNote ?? string.Empty;
+        lblMapStatus.Visible = _archiveNote is not null;
+    }
+
+    public void ShowParcelLoadError(string message)
+    {
+        if (IsDisposed) return;
+        lblMapError.Text = message;
+        mapErrorBanner.Visible = true;
+        mapErrorBanner.BringToFront();
+    }
+
+    public void ClearParcelLoadError()
+    {
+        if (IsDisposed) return;
+        mapErrorBanner.Visible = false;
+        lblMapError.Text = string.Empty;
+    }
+
+    private void RetryParcelLoad()
+    {
+        if (_presenter is null) return;
+        ClearParcelLoadError();
+        var presenter = _presenter;
+        AsyncUiEvent.Run(this, () => presenter.LoadAsync(), "Could not retry the parcel map. Try again.");
+    }
+
     public void ShowParcels(string featureCollectionJson, int featureCount, int unplotted)
     {
         if (IsDisposed) return;
+        ClearParcelLoadError();
         _map.LoadParcels(featureCollectionJson);
         _map.SetNote(unplotted > 0
             ? $"{unplotted} parcel{(unplotted == 1 ? "" : "s")} not shown (no map position)."
@@ -261,21 +552,22 @@ public partial class ParcelMapView : UserControl, IParcelMapView
             CancelPhotoLoad();
             ClearPhotoThumbnails();
             _selectedPhotoId = null;
+            ResetPromos();
         }
         _currentParcelId = parcel.Id;
         _currentParcel = parcel;
         var wasCollapsed = layoutMain.Panel2Collapsed;
+        layoutMain.Panel2Collapsed = !ParcelMapPresentation.InspectorVisible(_currentParcelId);
         if (wasCollapsed)
-            ApplyPreferredInspectorWidth();
-        layoutMain.Panel2Collapsed = false;
+            ApplySplitBounds(moveSplitter: true);
         layoutMain.PerformLayout();
         detailsLayout.Visible = true;
         _map.SelectParcel(parcel.Id);
         _map.FitParcel(parcel.Id);
 
         lblParcelLabel.Text = parcel.Label;
-        lblParcelStatus.Text = "● " + parcel.Status;
-        lblParcelStatus.ForeColor = ParcelColors.For(parcel.Status);
+        var statusText = ParcelMapPresentation.StatusText(parcel.Status);
+        parcelStatus.SetStatus("ParcelStatus", statusText, statusText);
 
         SetFact(0, Peso(parcel.Price));
         SetFact(1, Peso(parcel.PricePerSqm) + " / sqm");
@@ -292,9 +584,14 @@ public partial class ParcelMapView : UserControl, IParcelMapView
         SetFact(12, parcel.RoadAccess);
 
         lblDescription.Text = string.IsNullOrWhiteSpace(parcel.Description) ? "No description." : parcel.Description;
+        lblLastChanged.Text = $"Last changed by {parcel.UpdatedBy} on {parcel.UpdatedAtUtc:g}";
+        ApplyDetailExtensionSections(parcel.Id);
+        factsSection.PerformLayout();
+        detailsLayout.PerformLayout();
         UpdateAttachAction();
         UpdateParcelActions();
         UpdatePhotoActions();
+        UpdateDocumentActions();
         if (parcelChanged)
             StartPhotoLoad(parcel.Id);
 
@@ -316,6 +613,7 @@ public partial class ParcelMapView : UserControl, IParcelMapView
         }
         listLeads.EndUpdate();
         FitLeadColumns();
+        ApplyLeadsHeight(leads?.Count ?? 0);
     }
 
     public void ShowLeadsError(string message)
@@ -323,6 +621,74 @@ public partial class ParcelMapView : UserControl, IParcelMapView
         if (IsDisposed) return;
         listLeads.Items.Clear();
         lblLeadsHeader.Text = message;
+        ApplyLeadsHeight(0);
+    }
+
+    public void ShowParcelPromos(IReadOnlyList<ParcelCampaign> campaigns)
+    {
+        if (IsDisposed) return;
+        _promosInPlan = true;
+        promoSection.Visible = true;
+        promoSection.Clear();
+        if (campaigns.Count == 0)
+        {
+            promoSection.AddRow("Promos", "No campaign has included this parcel yet.");
+        }
+        else
+        {
+            foreach (var campaign in campaigns)
+                promoSection.AddRow(campaign.Name, PromoText(campaign));
+        }
+        promoSection.PerformLayout();
+        detailsLayout.PerformLayout();
+    }
+
+    public void ShowParcelPromosError(string message)
+    {
+        if (IsDisposed) return;
+        _promosInPlan = true;
+        promoSection.Visible = true;
+        promoSection.Clear();
+        promoSection.AddRow("Details", message);
+        promoSection.PerformLayout();
+        detailsLayout.PerformLayout();
+    }
+
+    public void HideParcelPromos()
+    {
+        if (IsDisposed) return;
+        _promosInPlan = false;
+        promoSection.Clear();
+        promoSection.Visible = false;
+    }
+
+    /// <summary>Drops the previous lot's promos the moment another lot is selected.</summary>
+    private void ResetPromos()
+    {
+        promoSection.Clear();
+        promoSection.Visible = _promosInPlan;
+        if (_promosInPlan)
+            promoSection.AddRow("Promos", "Checking campaigns...");
+    }
+
+    /// <summary>One campaign in the parcel's promo log: what was offered, to whom and for how long.</summary>
+    private static string PromoText(ParcelCampaign campaign)
+    {
+        var role = campaign.IsFeaturedParcel ? "Offer for this lot" : "This lot is in the audience";
+        var promotions = campaign.Promotions.Count == 0
+            ? "No promotions listed."
+            : string.Join(", ", campaign.Promotions);
+        var recipients = campaign.RecipientCount switch
+        {
+            0 => "recipients not counted yet",
+            1 => "1 recipient",
+            _ => $"{campaign.RecipientCount} recipients"
+        };
+        var from = campaign.ValidFromUtc.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture);
+        var to = campaign.ValidToUtc.ToLocalTime().ToString("d MMM yyyy", CultureInfo.CurrentCulture);
+        return $"{campaign.StatusText} — {EnumText.Pretty(campaign.Channel)} — {role}\n"
+            + $"{promotions}\n"
+            + $"Valid {from} to {to} · {recipients}";
     }
 
     public void ClearParcel()
@@ -334,13 +700,160 @@ public partial class ParcelMapView : UserControl, IParcelMapView
         CancelPhotoLoad();
         ClearPhotoThumbnails();
         _selectedPhotoId = null;
+        RemoveDetailExtensionSections();
+        promoSection.Clear();
+        promoSection.Visible = false;
         lblPhotoStatus.Text = "Select a parcel to view photos.";
         progressPhotos.Visible = false;
         _map.SelectParcel(null);
         UpdateAttachAction();
         UpdateParcelActions();
         UpdatePhotoActions();
-        layoutMain.Panel2Collapsed = true;
+        UpdateDocumentActions();
+        layoutMain.Panel2Collapsed = !ParcelMapPresentation.InspectorVisible(_currentParcelId);
+    }
+
+    private void ApplyExtensionSlots()
+    {
+        ClearMapExtensionControls();
+        if (_presenter is null) return;
+
+        var user = _presenter.CurrentUser;
+        var features = _presenter.Features;
+        var index = 0;
+        foreach (var item in ScreenExtensions.Resolve(SlotKeys.ParcelMapToolbar, user, features))
+        {
+            if (item.Factory() is not RecordActionContribution action || action.Click is null) continue;
+            index++;
+            var button = new StyledButton
+            {
+                Name = $"extensionMapToolbar{index}",
+                Text = action.Text,
+                Primary = action.Kind == ButtonKind.Primary,
+                Margin = new Padding(Theme.SpaceXs)
+            };
+            mapToolbar.Controls.Add(button);
+            _extensionToolbarControls.Add(button);
+
+            var muted = item.Visibility == ModuleVisibility.Muted;
+            var reason = string.IsNullOrWhiteSpace(item.Reason) ? "Not available for this workspace." : item.Reason;
+            ButtonStyle.ApplyAvailability([
+                new ButtonAvailability(button, true, !muted, muted ? reason : null, action.Kind == ButtonKind.Primary)
+            ], _actionToolTip);
+            if (muted) _actionToolTip.SetToolTip(button, reason);
+
+            var click = action.Click;
+            button.Click += (_, _) =>
+            {
+                if (!button.Enabled) return;
+                AsyncUiEvent.Run(this, () =>
+                {
+                    click(_currentParcelId ?? Guid.Empty);
+                    return Task.CompletedTask;
+                }, "Could not complete the map action. Try again.");
+            };
+        }
+        mapToolbar.PerformLayout();
+    }
+
+    private void ClearMapExtensionControls()
+    {
+        foreach (var control in _extensionToolbarControls)
+        {
+            control.Parent?.Controls.Remove(control);
+            control.Dispose();
+        }
+        _extensionToolbarControls.Clear();
+    }
+
+    private void ApplyDetailExtensionSections(Guid parcelId)
+    {
+        RemoveDetailExtensionSections();
+        if (_presenter is null || _currentParcelId is null) return;
+
+        var user = _presenter.CurrentUser;
+        var features = _presenter.Features;
+        while (detailsLayout.RowStyles.Count > NativeDetailRows)
+            detailsLayout.RowStyles.RemoveAt(detailsLayout.RowStyles.Count - 1);
+        detailsLayout.RowCount = NativeDetailRows;
+
+        var index = 0;
+        foreach (var item in ScreenExtensions.Resolve(SlotKeys.ParcelDetailSections, user, features))
+        {
+            if (item.Factory() is not SectionContribution section || section.Build is null) continue;
+            index++;
+            var content = section.Build(parcelId);
+            var muted = item.Visibility == ModuleVisibility.Muted;
+            var reason = string.IsNullOrWhiteSpace(item.Reason) ? "Not available for this workspace." : item.Reason;
+            var host = new TableLayoutPanel
+            {
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 1,
+                Dock = DockStyle.Top,
+                Margin = new Padding(Theme.SpaceSm, Theme.SpaceXs, Theme.SpaceSm, Theme.SpaceMd),
+                BackColor = Theme.Surface,
+                Name = $"extensionParcelSection{index}",
+                Tag = ParcelDetailExtensionTag,
+                Enabled = !muted
+            };
+            host.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            host.RowCount = muted ? 2 : 1;
+            host.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            if (muted)
+            {
+                host.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+                host.Controls.Add(new Label
+                {
+                    AutoSize = true,
+                    Text = reason,
+                    ForeColor = Theme.DisabledText,
+                    Margin = new Padding(Theme.SpaceXs),
+                    UseMnemonic = false
+                }, 0, 0);
+                MuteContribution(content, reason);
+            }
+            content.Dock = DockStyle.Fill;
+            content.Margin = Padding.Empty;
+            host.Controls.Add(content, 0, muted ? 1 : 0);
+            if (muted) SetExtensionReason(host, reason);
+
+            var row = detailsLayout.RowCount;
+            detailsLayout.RowCount = row + 1;
+            detailsLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            detailsLayout.Controls.Add(host, 0, row);
+            _extensionSectionControls.Add(host);
+        }
+        detailsLayout.PerformLayout();
+    }
+
+    private void RemoveDetailExtensionSections()
+    {
+        foreach (var control in _extensionSectionControls)
+        {
+            control.Parent?.Controls.Remove(control);
+            control.Dispose();
+        }
+        _extensionSectionControls.Clear();
+        while (detailsLayout.RowStyles.Count > NativeDetailRows)
+            detailsLayout.RowStyles.RemoveAt(detailsLayout.RowStyles.Count - 1);
+        detailsLayout.RowCount = NativeDetailRows;
+    }
+
+    private void MuteContribution(Control control, string reason)
+    {
+        control.Enabled = false;
+        if (control is Panel or TableLayoutPanel or FlowLayoutPanel)
+            control.BackColor = Theme.DisabledBack;
+        SetExtensionReason(control, reason);
+    }
+
+    private void SetExtensionReason(Control control, string reason)
+    {
+        _actionToolTip.SetToolTip(control, reason);
+        if (control is Label label) label.ForeColor = Theme.DisabledText;
+        foreach (Control child in control.Controls)
+            SetExtensionReason(child, reason);
     }
 
     private void AttachLead()
@@ -355,65 +868,211 @@ public partial class ParcelMapView : UserControl, IParcelMapView
         dialog.ShowDialog(FindForm());
     }
 
+    private static ParcelActionState ApplyAction(Button button, ParcelActionState state, ToolTip toolTip)
+    {
+        ButtonStyle.ApplyAvailability(
+            [new ButtonAvailability(
+                button, state.Visible, state.Enabled, state.Reason, state.Kind)],
+            toolTip);
+        return state;
+    }
+
+    /// <summary>Rebuilds a two-column grid from the buttons whose applied state is visible. The state
+    /// is passed in because Control.Visible also depends on ancestor visibility; reading it here
+    /// would keep a hidden action group hidden forever. Hidden role-denied buttons are not placed
+    /// in a cell, so there is no empty gap; Danger buttons are supplied last by the caller and
+    /// therefore land last in the grid.</summary>
+    private static void ArrangeActionGrid(TableLayoutPanel grid, params (Button Button, bool Visible)[] buttons)
+    {
+        grid.SuspendLayout();
+        grid.Controls.Clear();
+        grid.RowStyles.Clear();
+        var visible = buttons.Where(button => button.Visible).Select(button => button.Button).ToArray();
+        grid.RowCount = (visible.Length + 1) / 2;
+        for (var row = 0; row < grid.RowCount; row++)
+        {
+            grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            for (var column = 0; column < 2; column++)
+            {
+                var index = row * 2 + column;
+                if (index >= visible.Length) continue;
+                var button = visible[index];
+                button.Dock = DockStyle.Fill;
+                button.AutoSize = false;
+                button.Margin = new Padding(UI.Theme.SpaceXs);
+                grid.Controls.Add(button, column, row);
+            }
+        }
+        grid.ResumeLayout(true);
+    }
+
+    private static void SetActionGroupVisible(TableLayoutPanel group, Label caption, bool visible)
+    {
+        group.Visible = visible;
+        caption.Visible = visible;
+    }
+
     private void UpdateAttachAction()
     {
-        var visible = _presenter?.CanShowAttachLead == true;
-        var canAttach = _presenter?.CanAttachLeads == true;
-        ButtonStyle.ApplyAvailability(
-            [new ButtonAvailability(btnAttachLead, visible, canAttach,
-                canAttach ? null : _presenter?.AttachUnavailableReason, Primary: false)],
-            _actionToolTip);
+        var selected = _currentParcelId is not null;
+        var state = ParcelMapPresentation.Gate(
+            _presenter?.CanShowAttachLead == true,
+            ParcelMapPresentation.AttachLead(
+                _presenter?.CanAttachLeads == true,
+                selected,
+                _presenter?.AttachUnavailableReason ?? "Attachments are unavailable for your role."));
+        ApplyAction(btnAttachLead, state, _actionToolTip);
     }
 
     private void UpdateParcelActions()
     {
         var selected = _currentParcelId is not null && _currentParcel is not null;
-        var showEdit = selected && _presenter?.CanShowParcelActions == true;
-        var editPermission = showEdit
-            ? _presenter!.GetEditPermission(_currentParcelId)
-            : RuleResult.Fail("Select a parcel first.");
-        var shapePermission = showEdit
-            ? _presenter!.GetShapeEditPermission(_currentParcelId)
-            : RuleResult.Fail("Select a parcel first.");
-        var showAdmin = selected && _presenter?.CanShowAdminParcelActions == true;
+        var canParcel = _presenter?.CanShowParcelActions == true;
+        var canAdminParcel = _presenter?.CanShowAdminParcelActions == true;
+        var canOwner = _presenter?.CanShowOwnerActions == true;
+        var canOwnerArchive = _presenter?.CanShowOwnerArchive == true;
+        var noSelection = RuleResult.Fail(ParcelMapPresentation.SelectParcelReason);
+        var editPermission = _presenter?.GetEditPermission(_currentParcelId) ?? noSelection;
+        var shapePermission = _presenter?.GetShapeEditPermission(_currentParcelId) ?? noSelection;
+        var pricePermission = _presenter?.ChangeParcelPricePermission ?? noSelection;
+        var reassignPermission = _presenter?.ReassignParcelPermission ?? noSelection;
+        var archivePermission = _presenter?.ArchiveParcelPermission ?? noSelection;
+        var ownerEditPermission = _presenter?.OwnerEditPermission ?? noSelection;
+        var ownerArchivePermission = _presenter?.OwnerArchivePermission ?? noSelection;
 
-        ButtonStyle.ApplyAvailability(
-        [
-            new ButtonAvailability(btnEditDetails, showEdit, editPermission.Ok,
-                editPermission.Ok ? null : editPermission.Message, Primary: false),
-            new ButtonAvailability(btnEditShape, showEdit, shapePermission.Ok,
-                shapePermission.Ok ? null : shapePermission.Message, Primary: false),
-            new ButtonAvailability(btnChangePrice, showAdmin, showAdmin,
-                showAdmin ? null : "Only the Tenant Admin can change parcel prices.", Primary: false),
-            new ButtonAvailability(btnReassign, showAdmin, showAdmin,
-                showAdmin ? null : "Only the Tenant Admin can reassign parcels.", Primary: false),
-            new ButtonAvailability(btnArchive, showAdmin, showAdmin,
-                showAdmin ? null : "Only the Tenant Admin can archive parcels.", Primary: false)
-        ], _actionToolTip);
+        var editState = ApplyAction(btnEditDetails, ParcelMapPresentation.Gate(
+            canParcel, ParcelMapPresentation.EditParcel(selected, editPermission)), _actionToolTip);
+        var shapeState = ApplyAction(btnEditShape, ParcelMapPresentation.Gate(
+            canParcel, ParcelMapPresentation.EditShape(selected, shapePermission)), _actionToolTip);
+        var priceState = ApplyAction(btnChangePrice, ParcelMapPresentation.Gate(
+            canParcel && canAdminParcel, ParcelMapPresentation.ChangePrice(selected, pricePermission)), _actionToolTip);
+        var reassignState = ApplyAction(btnReassign, ParcelMapPresentation.Gate(
+            canParcel && canAdminParcel, ParcelMapPresentation.Reassign(selected, reassignPermission)), _actionToolTip);
+        // Danger actions are passed last so they occupy the last cells of each group.
+        var archiveState = ApplyAction(btnArchive, ParcelMapPresentation.Gate(
+            canParcel && canAdminParcel, ParcelMapPresentation.ArchiveParcel(selected, archivePermission)), _actionToolTip);
+        var ownerEditState = ApplyAction(btnEditOwner, ParcelMapPresentation.Gate(
+            canOwner, ParcelMapPresentation.EditOwner(selected, ownerEditPermission)), _actionToolTip);
+        var ownerArchiveState = ApplyAction(btnArchiveOwner, ParcelMapPresentation.Gate(
+            canOwner && canOwnerArchive, ParcelMapPresentation.ArchiveOwner(selected, ownerArchivePermission)), _actionToolTip);
+
+        var parcelButtons = new[]
+        {
+            (btnEditDetails, editState.Visible), (btnEditShape, shapeState.Visible),
+            (btnChangePrice, priceState.Visible), (btnReassign, reassignState.Visible),
+            (btnArchive, archiveState.Visible)
+        };
+        var ownerButtons = new[]
+        {
+            (btnEditOwner, ownerEditState.Visible), (btnArchiveOwner, ownerArchiveState.Visible)
+        };
+        var parcelGroupVisible = parcelButtons.Any(button => button.Visible);
+        var ownerGroupVisible = ownerButtons.Any(button => button.Visible);
+        ArrangeActionGrid(parcelActions, parcelButtons);
+        ArrangeActionGrid(ownerActions, ownerButtons);
+        SetActionGroupVisible(parcelActionGroup, lblParcelActionsCaption, parcelGroupVisible);
+        SetActionGroupVisible(ownerActionGroup, lblOwnerActionsCaption, ownerGroupVisible);
+        actionsCard.Visible = parcelGroupVisible || ownerGroupVisible;
+    }
+
+    private async Task EditOwnerAsync()
+    {
+        if (_presenter is null || _currentParcel is not { } parcel)
+            return;
+
+        var permission = _presenter.OwnerEditPermission;
+        if (!permission.Ok)
+        {
+            ShowActionMessage(permission.Message);
+            return;
+        }
+
+        using var dialog = new OwnerDialog(new OwnerDto(
+            parcel.OwnerId, parcel.OwnerName, parcel.OwnerPhone, parcel.OwnerEmail,
+            parcel.OwnerListingAgreementOnFile))
+        {
+            UpdateHandler = _presenter.UpdateOwnerAsync
+        };
+        if (dialog.ShowDialog(FindForm()) != DialogResult.OK || dialog.UpdatedOwner is not { } saved)
+            return;
+        ShowServiceResult(saved.Ok, saved.Message);
+    }
+
+    private async Task ArchiveOwnerAsync()
+    {
+        if (_presenter is null || _currentParcel is not { } parcel)
+            return;
+        if (!_presenter.CanShowOwnerArchive)
+        {
+            ShowActionMessage("Only the Tenant Admin can archive owners.");
+            return;
+        }
+        if (MessageBox.Show(
+                FindForm(),
+                $"Archive owner {parcel.OwnerName}? Owners with a non-archived parcel cannot be archived.",
+                "Archive owner",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning) != DialogResult.Yes)
+            return;
+
+        var result = await _presenter.ArchiveOwnerAsync(parcel.OwnerId);
+        ShowServiceResult(result.Ok, result.Message);
     }
 
     private void UpdatePhotoActions()
     {
-        var visible = _presenter?.CanShowPhotoActions == true;
-        var parcelSelected = _currentParcelId is not null;
-        var permission = visible
-            ? _presenter!.GetPhotoMutationPermission(_currentParcelId)
-            : RuleResult.Fail("Photo changes are unavailable for your role.");
-        var canChangePhotos = parcelSelected && permission.Ok && !_photoOperationInProgress;
-        var disabledReason = parcelSelected
-            ? permission.Message
-            : "Select a parcel first.";
-        ButtonStyle.ApplyAvailability(
-        [
-            new ButtonAvailability(btnAddPhotos, visible, canChangePhotos,
-                canChangePhotos ? null : disabledReason, Primary: false),
-            new ButtonAvailability(btnRemovePhoto, visible,
-                canChangePhotos && _selectedPhotoId is not null,
-                canChangePhotos
-                    ? _selectedPhotoId is null ? "Select a photo first." : null
-                    : disabledReason,
-                Primary: false)
-        ], _photoToolTip);
+        var selected = _currentParcelId is not null;
+        var canPhotos = _presenter?.CanShowPhotoActions == true;
+        var permission = _presenter?.GetPhotoMutationPermission(_currentParcelId)
+            ?? RuleResult.Fail("Photo changes are unavailable for your role.");
+        var addState = ApplyAction(
+            btnAddPhotos,
+            ParcelMapPresentation.Gate(canPhotos,
+                ParcelMapPresentation.AddPhoto(selected, permission, _photoOperationInProgress)),
+            _photoToolTip);
+        var removeState = ApplyAction(
+            btnRemovePhoto,
+            ParcelMapPresentation.Gate(canPhotos,
+                ParcelMapPresentation.RemovePhoto(
+                    selected, permission, _photoOperationInProgress, _selectedPhotoId is not null)),
+            _photoToolTip);
+        _addPhotoActionVisible = addState.Visible;
+        _removePhotoActionVisible = removeState.Visible;
+        photoActions.Visible = _addPhotoActionVisible || _documentActionVisible || _removePhotoActionVisible;
+        UpdatePhotoPresentation();
+    }
+
+    private void UpdateDocumentActions()
+    {
+        var selected = _currentParcelId is not null;
+        var permission = _presenter?.DocumentReadPermission
+            ?? RuleResult.Fail("Documents are unavailable for your role.");
+        var documentState = ApplyAction(
+            btnDocuments,
+            ParcelMapPresentation.Gate(_presenter?.CanShowDocumentActions == true,
+                ParcelMapPresentation.Documents(selected, permission)),
+            _documentToolTip);
+        _documentActionVisible = documentState.Visible;
+        photoActions.Visible = _addPhotoActionVisible || _documentActionVisible || _removePhotoActionVisible;
+    }
+
+    /// <summary>Keeps the compact photo strip and its inline captions in step with the loaded
+    /// thumbnails. This is presentation only; photo loading and mutation logic is unchanged.</summary>
+    private void UpdatePhotoPresentation()
+    {
+        var count = _parcelPhotos.Count;
+        lblPhotoCount.Text = count == 1 ? "1 photo" : $"{count} photos";
+        lblPhotoEmpty.Visible = count == 0;
+        flowPhotos.Visible = count > 0;
+        UpdatePhotoStatusVisibility();
+    }
+
+    private void UpdatePhotoStatusVisibility()
+    {
+        var text = lblPhotoStatus.Text;
+        var duplicateEmptyMessage = _parcelPhotos.Count == 0 && text == "No photos yet.";
+        photoStatusLayout.Visible = progressPhotos.Visible ||
+            (!string.IsNullOrWhiteSpace(text) && !duplicateEmptyMessage);
     }
 
     private void StartPhotoLoad(Guid parcelId)
@@ -438,6 +1097,7 @@ public partial class ParcelMapView : UserControl, IParcelMapView
 
         lblPhotoStatus.Text = "Loading photos...";
         progressPhotos.Visible = true;
+        UpdatePhotoStatusVisibility();
         try
         {
             var result = await Task.Run(
@@ -448,6 +1108,7 @@ public partial class ParcelMapView : UserControl, IParcelMapView
             if (!result.Ok || result.Value is null)
             {
                 lblPhotoStatus.Text = result.Message;
+                UpdatePhotoStatusVisibility();
                 return;
             }
 
@@ -465,6 +1126,7 @@ public partial class ParcelMapView : UserControl, IParcelMapView
             lblPhotoStatus.Text = photos.Count == 0
                 ? "No photos yet."
                 : $"{photos.Count} photo{(photos.Count == 1 ? string.Empty : "s")}.";
+            UpdatePhotoStatusVisibility();
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -472,12 +1134,18 @@ public partial class ParcelMapView : UserControl, IParcelMapView
         catch (Exception ex)
         {
             if (!IsDisposed && _currentParcelId == parcelId)
+            {
                 lblPhotoStatus.Text = $"Could not load parcel photos. {ex.Message}";
+                UpdatePhotoStatusVisibility();
+            }
         }
         finally
         {
             if (!IsDisposed && _currentParcelId == parcelId)
+            {
                 progressPhotos.Visible = _photoOperationInProgress;
+                UpdatePhotoStatusVisibility();
+            }
         }
     }
 
@@ -523,8 +1191,10 @@ public partial class ParcelMapView : UserControl, IParcelMapView
                 BorderStyle = BorderStyle.FixedSingle,
                 Cursor = Cursors.Hand,
                 Image = image,
-                Margin = new Padding(3),
-                Size = new Size(LogicalToDeviceUnits(78), LogicalToDeviceUnits(78)),
+                Margin = new Padding(ParcelMapPresentation.PhotoStripGapLogical / 2),
+                Size = new Size(
+                    LogicalToDeviceUnits(ParcelMapPresentation.ThumbnailLogicalSize),
+                    LogicalToDeviceUnits(ParcelMapPresentation.ThumbnailLogicalSize)),
                 SizeMode = PictureBoxSizeMode.Zoom,
                 Tag = photo
             };
@@ -585,6 +1255,7 @@ public partial class ParcelMapView : UserControl, IParcelMapView
         if (flowPhotos is not null)
             ClearPhotoThumbnails();
         _photoToolTip.Dispose();
+        _documentToolTip.Dispose();
         _actionToolTip.Dispose();
     }
 
@@ -615,6 +1286,7 @@ public partial class ParcelMapView : UserControl, IParcelMapView
 
                 var filePath = dialog.FileNames[index];
                 lblPhotoStatus.Text = $"Processing {index + 1} of {dialog.FileNames.Length}: {Path.GetFileName(filePath)}";
+                UpdatePhotoStatusVisibility();
                 try
                 {
                     var processed = await Task.Run(() => PhotoProcessor.Process(filePath));
@@ -669,6 +1341,7 @@ public partial class ParcelMapView : UserControl, IParcelMapView
         _photoOperationInProgress = true;
         progressPhotos.Visible = true;
         lblPhotoStatus.Text = "Removing photo...";
+        UpdatePhotoStatusVisibility();
         UpdatePhotoActions();
         try
         {
@@ -697,6 +1370,27 @@ public partial class ParcelMapView : UserControl, IParcelMapView
         }
     }
 
+    private async Task OpenParcelDocumentsAsync()
+    {
+        var presenter = _presenter;
+        if (presenter is null || _currentParcelId is not { } parcelId)
+            return;
+
+        using var dialog = DocumentsDialogFactory?.Invoke() ?? new DocumentsDialog();
+        dialog.Target = DocumentTargetKind.Parcel;
+        dialog.LoadHandler = () => presenter.ListDocumentsForParcelAsync(parcelId);
+        dialog.AddHandler = (type, fileName, bytes) =>
+            presenter.AddDocumentForParcelAsync(new AddParcelDocumentRequest(parcelId, type, fileName, bytes));
+        dialog.OpenHandler = presenter.OpenDocumentAsync;
+        dialog.RemoveHandler = presenter.RemoveDocumentAsync;
+
+        var addPermission = presenter.GetDocumentAddPermission(parcelId);
+        dialog.SetAccess(addPermission.Ok, addPermission.Message, presenter.CanRemoveDocuments);
+        await dialog.LoadAsync();
+        if (!IsDisposed)
+            dialog.ShowDialog(FindForm());
+    }
+
     private Task OpenPhotoViewerAsync(Guid photoId)
     {
         if (_presenter is null)
@@ -717,29 +1411,20 @@ public partial class ParcelMapView : UserControl, IParcelMapView
     private void UpdateMapActions()
     {
         var canPlot = _presenter?.CanPlotParcel == true;
+        var plotReason = _presenter?.PlotPermission.Message ?? "Plotting parcels is unavailable for your role.";
         var active = _mapMode != "none";
-        var canStart = canPlot && !active && !_savingGeometry;
-        var enabledReason = active ? "Finish or cancel the current map mode first." : null;
-        var polygonMode = _mapMode == "polygon";
-        var canFinish = active && !_savingGeometry && (_mapMode != "polygon" || _modeVertexCount >= 3);
-        var finishReason = _mapMode == "polygon" && _modeVertexCount < 3
-            ? "Add at least 3 boundary points before finishing."
-            : null;
-        var undoReason = polygonMode
-            ? "Add a point before undoing."
-            : "Undo is available only while drawing a polygon.";
+        var polygon = _mapMode == "polygon";
+        var saving = _savingGeometry;
+        var vertices = _modeVertexCount;
 
-        ButtonStyle.ApplyAvailability(
-        [
-            new ButtonAvailability(btnNewParcel, canPlot, canStart,
-                enabledReason ?? _presenter?.PlotPermission.Message, Primary: true),
-            new ButtonAvailability(btnUndo, canPlot && active, polygonMode && _modeVertexCount > 0 && !_savingGeometry,
-                undoReason, Primary: false),
-            new ButtonAvailability(btnFinish, canPlot && active, canFinish,
-                finishReason ?? "Finish is available during a map mode.", Primary: true),
-            new ButtonAvailability(btnCancel, canPlot && active, active && !_savingGeometry,
-                "Cancel the current map mode.", Primary: false)
-        ], _actionToolTip);
+        ApplyAction(btnNewParcel, ParcelMapPresentation.Toolbar(
+            ParcelToolbarAction.NewParcel, canPlot, plotReason, active, saving, polygon, vertices), _actionToolTip);
+        ApplyAction(btnUndo, ParcelMapPresentation.Toolbar(
+            ParcelToolbarAction.Undo, canPlot, plotReason, active, saving, polygon, vertices), _actionToolTip);
+        ApplyAction(btnFinish, ParcelMapPresentation.Toolbar(
+            ParcelToolbarAction.Finish, canPlot, plotReason, active, saving, polygon, vertices), _actionToolTip);
+        ApplyAction(btnCancel, ParcelMapPresentation.Toolbar(
+            ParcelToolbarAction.Cancel, canPlot, plotReason, active, saving, polygon, vertices), _actionToolTip);
 
         lblMapHint.Visible = canPlot && active;
         lblMapHint.Text = _mapMode switch
@@ -1069,8 +1754,7 @@ public partial class ParcelMapView : UserControl, IParcelMapView
             return;
 
         transientStatusTimer.Stop();
-        lblMapStatus.Text = string.Empty;
-        lblMapStatus.Visible = false;
+        ShowArchiveNote(_archiveNote);
     }
 
     private void ResetMapModeUi()
@@ -1092,9 +1776,17 @@ public partial class ParcelMapView : UserControl, IParcelMapView
 
     private async Task OpenLeadFileAsync()
     {
-        if (_presenter is null || listLeads.SelectedItems.Count == 0 ||
+        if (listLeads.SelectedItems.Count == 0 ||
             listLeads.SelectedItems[0].Tag is not Guid leadId)
             return;
+
+        await OpenLeadFileAsync(leadId);
+    }
+
+    /// <summary>Opens one lead's file by id, so a hand-off from another screen needs no selection.</summary>
+    public async Task OpenLeadFileAsync(Guid leadId)
+    {
+        if (_presenter is null) return;
 
         var result = await _presenter.GetLeadFileAsync(leadId);
         if (IsDisposed) return;
@@ -1109,12 +1801,21 @@ public partial class ParcelMapView : UserControl, IParcelMapView
             MoveHandler = _presenter.MoveStageAsync,
             LoadHandler = _presenter.GetLeadFileAsync,
             LeadSearchHandler = _presenter.SearchLeadsAsync,
-            InteractionSaveHandler = _presenter.LogInteractionAsync
+            InteractionSaveHandler = _presenter.LogInteractionAsync,
+            AllowedMovesHandler = _presenter.GetAllowedMovesAsync,
+            DealCandidatesHandler = _presenter.GetDealCandidatesAsync,
+            RequestClosedHandler = _presenter.RequestClosedAsync
         };
         dialog.ConfigureMutationActions(
             _presenter.CanMutateLeads,
             _presenter.CanMutateLeads,
             _presenter.MutationUnavailableReason);
+        await dialog.ConfigureStageActionsAsync(
+            result.Value.Id,
+            _presenter.CanMutateLeads,
+            _presenter.CurrentUser.ReadOnly,
+            _presenter.MutationUnavailableReason);
+        if (IsDisposed) return;
         dialog.ShowDialog(FindForm());
     }
 
@@ -1128,6 +1829,15 @@ public partial class ParcelMapView : UserControl, IParcelMapView
         "WayPlot",
         "parcel-map.settings");
 
+    private int CurrentDeviceDpi => DeviceDpi > 0 ? DeviceDpi : 96;
+
+    private ParcelSplitMetrics SplitMetrics(int preferredWidth) =>
+        ParcelMapPresentation.ClampSplit(
+            layoutMain.ClientSize.Width,
+            layoutMain.SplitterWidth,
+            CurrentDeviceDpi,
+            preferredWidth);
+
     private void LoadInspectorWidth()
     {
         _settingsLoaded = true;
@@ -1135,9 +1845,12 @@ public partial class ParcelMapView : UserControl, IParcelMapView
         {
             if (File.Exists(InspectorWidthPath)
                 && int.TryParse(File.ReadAllText(InspectorWidthPath), NumberStyles.Integer,
-                    CultureInfo.InvariantCulture, out var width)
-                && width >= layoutMain.Panel2MinSize)
-                _preferredInspectorWidth = width;
+                    CultureInfo.InvariantCulture, out var storedWidth))
+            {
+                // The file remains DEVICE pixels in the original invariant-integer format.
+                // It is shared with other panes, so clamp what this screen uses without rewriting it here.
+                _preferredInspectorWidth = SplitMetrics(storedWidth).PanelWidth;
+            }
         }
         catch (IOException ex)
         {
@@ -1149,33 +1862,51 @@ public partial class ParcelMapView : UserControl, IParcelMapView
         }
     }
 
-    private void ApplyPreferredInspectorWidth()
+    private void ApplySplitBounds(bool moveSplitter)
     {
-        var maxInspectorWidth = layoutMain.ClientSize.Width
-            - layoutMain.Panel1MinSize
-            - layoutMain.SplitterWidth;
-        if (maxInspectorWidth < layoutMain.Panel2MinSize)
+        if (IsDisposed)
             return;
 
-        var inspectorWidth = Math.Clamp(_preferredInspectorWidth, layoutMain.Panel2MinSize, maxInspectorWidth);
-        layoutMain.SplitterDistance = layoutMain.ClientSize.Width - inspectorWidth - layoutMain.SplitterWidth;
+        var metrics = SplitMetrics(_preferredInspectorWidth);
+        layoutMain.Panel1MinSize = metrics.MinMapWidth;
+        layoutMain.Panel2MinSize = metrics.EffectiveMinPanelWidth;
+
+        if (!moveSplitter || layoutMain.Panel2Collapsed || metrics.MaxPanelWidth <= 0)
+            return;
+
+        if (layoutMain.SplitterDistance != metrics.SplitterDistance)
+            layoutMain.SplitterDistance = metrics.SplitterDistance;
     }
 
     private void SaveInspectorWidth()
     {
-        if (!_settingsLoaded || layoutMain.Panel2Collapsed || IsDisposed)
+        if (!_settingsLoaded || layoutMain.Panel2Collapsed || IsDisposed || _applyingSplitterLayout)
             return;
 
-        var width = layoutMain.ClientSize.Width - layoutMain.SplitterDistance - layoutMain.SplitterWidth;
-        if (width < layoutMain.Panel2MinSize)
+        var currentWidth = layoutMain.ClientSize.Width - layoutMain.SplitterDistance - layoutMain.SplitterWidth;
+        var metrics = SplitMetrics(currentWidth);
+        if (metrics.MaxPanelWidth <= 0)
             return;
 
-        _preferredInspectorWidth = width;
+        _preferredInspectorWidth = metrics.PanelWidth;
+        if (metrics.PanelWidth != currentWidth)
+        {
+            _applyingSplitterLayout = true;
+            try
+            {
+                layoutMain.SplitterDistance = metrics.SplitterDistance;
+            }
+            finally
+            {
+                _applyingSplitterLayout = false;
+            }
+        }
+
         try
         {
             var path = InspectorWidthPath;
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path, width.ToString(CultureInfo.InvariantCulture));
+            File.WriteAllText(path, metrics.PanelWidth.ToString(CultureInfo.InvariantCulture));
         }
         catch (IOException ex)
         {

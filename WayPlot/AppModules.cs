@@ -1,0 +1,225 @@
+using Microsoft.Extensions.DependencyInjection;
+using WayPlot.domain.Common;
+using WayPlot.domain.Contracts;
+using WayPlot.domain.Interfaces;
+using WayPlot.domain.Services.Actions;
+using WayPlot.domain.Services.Campaigns;
+using WayPlot.domain.Services.Admin;
+using WayPlot.domain.Services.DataCollection;
+using WayPlot.domain.Services.Intelligence;
+using WayPlot.domain.Services.MainTransaction;
+using WayPlot.infrastructure;
+using WayPlot.Presenters;
+using WayPlot.UI;
+using WayPlot.Views;
+
+namespace WayPlot;
+
+/// <summary>
+/// The one registration place for Tier A shell modules. Factories are the existing Program.cs
+/// factories, moved here unchanged; keys are exactly the existing view keys.
+/// </summary>
+public static class AppModules
+{
+    public static IReadOnlyList<AppModuleDescriptor> Build(
+        IServiceProvider services,
+        MapTileOptions mapTileOptions) =>
+    [
+        AppModuleDescriptor.Create(
+                "parcel-map", "Parcel map", NavSection.Main, 10, Tier.A,
+                () =>
+                {
+                    var view = new ParcelMapView();
+                    view.ConfigureMapTiles(mapTileOptions);
+                    view.Presenter = new ParcelMapPresenter(
+                        view, services.GetRequiredService<ParcelService>(), services.GetRequiredService<LeadService>(),
+                        services.GetRequiredService<DealService>(),
+                        services.GetRequiredService<ContactService>(), services.GetRequiredService<InteractionService>(),
+                        services.GetRequiredService<ParcelPhotoService>(),
+                        services.GetRequiredService<DocumentService>(),
+                        services.GetRequiredService<TenantAccessPolicy>(),
+                        services.GetRequiredService<ICurrentUser>(),
+                        services.GetRequiredService<ITenantFeatures>(),
+                        services.GetRequiredService<CampaignService>());
+                    view.DocumentsDialogFactory = () => services.GetRequiredService<DocumentsDialog>();
+                    return view;
+                },
+                Roles.TenantAdmin, Roles.BranchManager, Roles.Agent)
+            .WithFeature(features => features.DataCollection),
+
+        AppModuleDescriptor.Create(
+                "contacts", "Contacts", NavSection.Main, 20, Tier.A,
+                () =>
+                {
+                    var view = new ContactsView();
+                    view.Presenter = new ContactsPresenter(
+                        view,
+                        services.GetRequiredService<ContactService>(),
+                        services.GetRequiredService<ContactImportService>(),
+                        services.GetRequiredService<LeadService>(),
+                        services.GetRequiredService<ParcelService>(),
+                        services.GetRequiredService<StaffService>(),
+                        services.GetRequiredService<DealService>(),
+                        services.GetRequiredService<DocumentService>(),
+                        services.GetRequiredService<ICurrentUser>(),
+                        services.GetRequiredService<ITenantFeatures>(),
+                        services.GetRequiredService<TenantAccessPolicy>(),
+                        services.GetRequiredService<IPipelineStageProvider>(),
+                        services.GetRequiredService<CampaignService>());
+                    view.DocumentsDialogFactory = () => services.GetRequiredService<DocumentsDialog>();
+                    return view;
+                },
+                Roles.TenantAdmin, Roles.BranchManager, Roles.Agent)
+            .WithFeature(features => features.DataCollection),
+
+        AppModuleDescriptor.Create(
+                "pipeline-summary", "Pipeline summary", NavSection.Main, 30, Tier.A,
+                () =>
+                {
+                    var view = new PipelineSummaryView();
+                    view.Presenter = new PipelineSummaryPresenter(
+                        view,
+                        services.GetRequiredService<LeadService>(),
+                        services.GetRequiredService<ParcelService>(),
+                        services.GetRequiredService<StaffService>(),
+                        services.GetRequiredService<PipelineConfigService>(),
+                        services.GetRequiredService<LeadScoringRulesService>(),
+                        services.GetRequiredService<ICurrentUser>(),
+                        services.GetRequiredService<ITenantFeatures>());
+                    return view;
+                },
+                Roles.TenantAdmin, Roles.BranchManager, Roles.Agent)
+            .WithFeature(features => features.MainTransaction),
+
+        AppModuleDescriptor.Create(
+                "deals", "Deals & payments", NavSection.Main, 40, Tier.A,
+                () =>
+                {
+                    var view = new DealsView();
+                    view.Presenter = new DealsPresenter(
+                        view,
+                        services.GetRequiredService<DealService>(),
+                        services.GetRequiredService<LandownerPayoutService>(),
+                        services.GetRequiredService<DocumentService>(),
+                        services.GetRequiredService<ICurrentUser>(),
+                        services.GetRequiredService<IPipelineStageProvider>(),
+                        services.GetRequiredService<ITenantFeatures>());
+                    view.DocumentsDialogFactory = () => services.GetRequiredService<DocumentsDialog>();
+                    return view;
+                },
+                Roles.TenantAdmin, Roles.BranchManager)
+            .WithFeature(features => features.DealsPayments),
+
+        AppModuleDescriptor.Create(
+                "commissions", "Commissions", NavSection.Main, 50, Tier.A,
+                () =>
+                {
+                    var view = new CommissionsView();
+                    view.Presenter = new CommissionsPresenter(
+                        view,
+                        services.GetRequiredService<CommissionService>(),
+                        services.GetRequiredService<ICurrentUser>(),
+                        services.GetRequiredService<ITenantFeatures>(),
+                        services.GetRequiredService<CompanyProfileService>(),
+                        services.GetRequiredService<StaffService>(),
+                        services.GetRequiredService<ParcelService>());
+                    return view;
+                },
+                Roles.TenantAdmin, Roles.BranchManager, Roles.Agent)
+            .WithFeature(features => features.DealsPayments),
+
+        AppModuleDescriptor.Create(
+                "intelligence", "Business intelligence", NavSection.Intelligence, 10, Tier.B,
+                () =>
+                {
+                    var view = new BusinessIntelligenceView();
+                    view.ConfigureMapTiles(mapTileOptions);
+                    view.Presenter = new BusinessIntelligencePresenter(
+                        view,
+                        services.GetRequiredService<BusinessIntelligenceService>());
+                    return view;
+                },
+                Roles.TenantAdmin, Roles.BranchManager)
+            .WithFeature(features => features.BusinessIntelligence),
+
+        // The Agent's reduced dashboard. Same view and calculator, forced to the caller by the service,
+        // with no agent filter and no "Top agents" chart.
+        AppModuleDescriptor.Create(
+                "my-performance", "My performance", NavSection.Intelligence, 20, Tier.B,
+                () =>
+                {
+                    var view = new BusinessIntelligenceView { Personal = true };
+                    view.ConfigureMapTiles(mapTileOptions);
+                    view.Presenter = new BusinessIntelligencePresenter(
+                        view,
+                        services.GetRequiredService<BusinessIntelligenceService>());
+                    return view;
+                },
+                Roles.Agent)
+            .WithFeature(features => features.BusinessIntelligence),
+
+        AppModuleDescriptor.Create(
+                "actions", "Actions", NavSection.Actions, 10, Tier.B,
+                () =>
+                {
+                    var view = new ActionsView();
+                    view.Presenter = new ActionInboxPresenter(
+                        view,
+                        services.GetRequiredService<ActionInboxService>(),
+                        services.GetRequiredService<ActionRulesService>(),
+                        services.GetRequiredService<MessageService>());
+                    return view;
+                },
+                Roles.TenantAdmin, Roles.BranchManager, Roles.Agent)
+            .WithFeature(features => features.Actions),
+
+        AppModuleDescriptor.Create(
+                "campaigns", "Campaigns", NavSection.Actions, 20, Tier.B,
+                () =>
+                {
+                    var view = new CampaignsView();
+                    view.Presenter = new CampaignsPresenter(
+                        view,
+                        services.GetRequiredService<CampaignService>(),
+                        services.GetRequiredService<ParcelService>());
+                    return view;
+                },
+                Roles.TenantAdmin, Roles.BranchManager, Roles.Agent)
+            .WithFeature(features => features.Actions),
+
+        AppModuleDescriptor.Create(
+                "team", "Team", NavSection.Admin, 10, Tier.A,
+                () =>
+                {
+                    var view = new TeamAdminView();
+                    view.Presenter = new TeamAdminPresenter(
+                        services.GetRequiredService<StaffService>(),
+                        services.GetRequiredService<LeadService>(),
+                        services.GetRequiredService<ContactService>(),
+                        services.GetRequiredService<ParcelService>(),
+                        services.GetRequiredService<CompanyProfileService>(),
+                        services.GetRequiredService<ITenantFeatures>().Branching,
+                        services.GetRequiredService<ICurrentUser>().UserId);
+                    view.CurrentUsername = services.GetRequiredService<ICurrentUser>().UserName;
+                    if (services.GetService<AuthClient>() is { } auth)
+                        view.AddUserHandler = request => auth.CreateStaffAccountAsync(request);
+                    return view;
+                },
+                Roles.TenantAdmin)
+            .WithFeature(features => features.DataCollection),
+
+        AppModuleDescriptor.Create(
+                "review", "Review", NavSection.Admin, 20, Tier.A,
+                () =>
+                {
+                    var view = new AdminReviewView();
+                    view.Presenter = new AdminReviewPresenter(
+                        services.GetRequiredService<DealService>(),
+                        services.GetRequiredService<CommissionService>(),
+                        services.GetRequiredService<IPipelineStageProvider>());
+                    return view;
+                },
+                Roles.TenantAdmin)
+            .WithFeature(features => features.DealsPayments)
+    ];
+}

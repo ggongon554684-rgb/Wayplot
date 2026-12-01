@@ -38,6 +38,16 @@ public static class PipelineRules
         return RuleResult.Success();
     }
 
+    public static RuleResult CanRequestClosed(Lead lead, LeadStage closingStage)
+    {
+        if (lead.Stage is LeadStage.Closed or LeadStage.Lost)
+            return RuleResult.Fail("This customer is already finished; a sale cannot be requested again.");
+
+        return lead.Stage == closingStage
+            ? RuleResult.Success()
+            : RuleResult.Fail("The pipeline stages were just changed. Refresh and try again.");
+    }
+
     public static RuleResult CanConfirmDeal(Lead lead, LeadStage closingStage, string closingStageName)
     {
         if (lead.Stage is LeadStage.Closed or LeadStage.Lost)

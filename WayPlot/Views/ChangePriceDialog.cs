@@ -3,34 +3,62 @@ using WayPlot.UI;
 
 namespace WayPlot.Views;
 
-public partial class ChangePriceDialog : Form
+/// <summary>
+/// DialogBase template: fields are FieldRows inside a FormSection, validation is inline in the
+/// Danger colour and the actions are themed footer buttons. No absolute positions (S5/M8).
+/// </summary>
+public partial class ChangePriceDialog : DialogBase
 {
     private readonly Guid _parcelId;
+    private readonly FieldRow _priceRow;
+    private readonly FieldRow _feeRow;
 
     public ChangePriceDialog(Guid parcelId, decimal price, decimal reservationFee)
     {
         _parcelId = parcelId;
-        InitializeComponent();
-        BackColor = Theme.Page;
-        Font = Theme.Body;
-        lblTitle.Font = Theme.Heading;
-        lblTitle.ForeColor = Theme.Navy;
-        lblError.ForeColor = Color.Firebrick;
-        numPrice.Value = price;
-        numReservationFee.Value = reservationFee;
-        ButtonStyle.Apply(btnSave, primary: true);
-        ButtonStyle.Apply(btnCancel, primary: false);
-        btnSave.Click += (_, _) => Save();
-        btnCancel.Click += (_, _) => Close();
+        Heading = "Change price";
+        Text = "Change price";
+
+        numPrice = NewMoneyInput(price);
+        numReservationFee = NewMoneyInput(reservationFee);
+        _priceRow = new FieldRow(numPrice) { LabelText = "Price", Required = true };
+        _feeRow = new FieldRow(numReservationFee) { LabelText = "Reservation fee" };
+
+        var section = new FormSection("Parcel price");
+        section.AddRows([_priceRow, _feeRow]);
+        AddSection(section);
+
+        var cancel = AddFooterButton("Cancel", false, DialogResult.Cancel);
+        var save = AddFooterButton("Save", true, DialogResult.OK);
+        AcceptButton = save;
+        CancelButton = cancel;
+        save.Click += (_, _) => Save();
+        FitToContent();
     }
 
     public ChangeParcelPriceRequest? Request { get; private set; }
 
+    private static NumericUpDown NewMoneyInput(decimal value) => new()
+    {
+        Dock = DockStyle.Fill,
+        DecimalPlaces = 2,
+        Increment = 1000,
+        Maximum = decimal.MaxValue,
+        Value = value
+    };
+
     private void Save()
     {
+        _priceRow.ClearError();
+        _feeRow.ClearError();
+        if (!_priceRow.IsValid)
+        {
+            _priceRow.SetError("Enter a price.");
+            return;
+        }
         if (numReservationFee.Value > numPrice.Value)
         {
-            lblError.Text = "The reservation fee cannot be higher than the price.";
+            _feeRow.SetError("The reservation fee cannot be higher than the price.");
             return;
         }
 

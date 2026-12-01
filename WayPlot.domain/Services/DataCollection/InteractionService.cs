@@ -32,6 +32,10 @@ public sealed class InteractionService(
             return ServiceResult<InteractionListItem>.Fail(
                 "Choose a valid interaction type and channel.");
 
+        var direction = ResolveDirection(channel, request.Direction, out var directionError);
+        if (directionError is not null)
+            return ServiceResult<InteractionListItem>.Fail(directionError);
+
         if (request.Kind == InteractionLogKinds.Feedback)
         {
             if (request.Rating is null)
@@ -66,6 +70,7 @@ public sealed class InteractionService(
             Lead = lead,
             Type = type,
             Channel = channel,
+            Direction = direction,
             OccurredAtUtc = occurredAtUtc,
             Note = note,
             Rating = request.Rating,
@@ -84,6 +89,46 @@ public sealed class InteractionService(
         await events.DispatchAsync(new InteractionLogged(lead.Id, type, channel, occurredAtUtc));
 
         return ServiceResult<InteractionListItem>.Success(ToListItem(interaction), "Interaction logged.");
+    }
+
+    public async Task<ServiceResult<string>> GetContactChannelAsync(Guid leadId, InteractionChannel channel)
+    {
+        var permission = access.RequireDataMutation("open a contact channel");
+        if (!permission.Ok)
+            return ServiceResult<string>.Fail(permission.Message);
+
+        if (channel is not (InteractionChannel.Sms or InteractionChannel.Email))
+            return ServiceResult<string>.Fail("Choose Text or Email.");
+
+        var scope = access.GetDataReadScope("leads");
+        if (!scope.Ok)
+            return ServiceResult<string>.Fail(scope.Message);
+
+        await using var uow = uowFactory.Create();
+        var lead = await uow.Leads.GetAsync(leadId, scope.Value);
+        if (lead is null)
+            return ServiceResult<string>.Fail("That lead was not found or is outside your access scope.");
+
+        var leadPermission = access.RequireLeadMutation(lead, "contact this lead");
+        if (!leadPermission.Ok)
+            return ServiceResult<string>.Fail(leadPermission.Message);
+        if (lead.Stage is LeadStage.Closed or LeadStage.Lost)
+            return ServiceResult<string>.Fail("This lead is already finished.");
+
+        if (channel == InteractionChannel.Sms)
+        {
+            if (!lead.Contact.ConsentSms)
+                return ServiceResult<string>.Fail("SMS consent has not been recorded.");
+            if (string.IsNullOrWhiteSpace(lead.Contact.Phone))
+                return ServiceResult<string>.Fail("This contact has no mobile number.");
+            return ServiceResult<string>.Success(lead.Contact.Phone, "SMS contact channel available.");
+        }
+
+        if (!lead.Contact.ConsentEmail)
+            return ServiceResult<string>.Fail("Email consent has not been recorded.");
+        if (string.IsNullOrWhiteSpace(lead.Contact.Email))
+            return ServiceResult<string>.Fail("This contact has no email address.");
+        return ServiceResult<string>.Success(lead.Contact.Email, "Email contact channel available.");
     }
 
     public async Task<ServiceResult<IReadOnlyList<InteractionListItem>>> ListAsync(
@@ -147,6 +192,26 @@ public sealed class InteractionService(
                selectedChannel == channel;
     }
 
+    /// <summary>
+    /// A Call, SMS or Email must say who made contact, so an outbound message can never be scored as a
+    /// customer reply. The other channels have no direction and always store <c>NotApplicable</c>.
+    /// </summary>
+    private static InteractionDirection ResolveDirection(
+        InteractionChannel channel,
+        InteractionDirection requested,
+        out string? error)
+    {
+        error = null;
+        if (channel is not (InteractionChannel.Call or InteractionChannel.Sms or InteractionChannel.Email))
+            return InteractionDirection.NotApplicable;
+
+        if (requested is InteractionDirection.CustomerToUs or InteractionDirection.UsToCustomer)
+            return requested;
+
+        error = "Choose who made contact: Customer to us, or Us to customer.";
+        return InteractionDirection.Unknown;
+    }
+
     private static InteractionListItem ToListItem(Interaction interaction) => new(
         interaction.Id,
         interaction.LeadId,
@@ -157,5 +222,6 @@ public sealed class InteractionService(
         interaction.Channel,
         interaction.Note,
         interaction.Rating,
-        interaction.ComplaintStatus);
+        interaction.ComplaintStatus,
+        interaction.Direction);
 }

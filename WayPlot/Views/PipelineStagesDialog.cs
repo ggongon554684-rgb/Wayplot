@@ -5,7 +5,7 @@ using WayPlot.UI;
 
 namespace WayPlot.Views;
 
-public partial class PipelineStagesDialog : Form
+public partial class PipelineStagesDialog : DialogBase
 {
     private sealed record StageRow(
         PipelineStageAdminInfo Stage,
@@ -17,62 +17,161 @@ public partial class PipelineStagesDialog : Form
     private readonly List<StageRow> _rows = [];
     private readonly int _expectedVersion;
     private readonly Func<PipelineStageSaveRequest, Task<ServiceResult<PipelineStageConfigSnapshot>>> _save;
+    private readonly FieldRow _statusRow;
 
     public PipelineStagesDialog(
         PipelineStageAdminSnapshot snapshot,
         Func<PipelineStageSaveRequest, Task<ServiceResult<PipelineStageConfigSnapshot>>> save)
     {
-        InitializeComponent();
         _expectedVersion = snapshot.ExpectedVersion;
         _save = save;
-        ApplyTheme();
+        Heading = "Configure pipeline stages";
+        Text = "Configure pipeline stages";
+
+        lblInstructions = new Label
+        {
+            AutoSize = true,
+            Font = Theme.Small,
+            ForeColor = Theme.TextMuted,
+            MaximumSize = new Size(LogicalToDeviceUnits(620), 0),
+            Text = "New, Closed and Lost are fixed. Keep at least one configurable stage active.",
+            UseMnemonic = false
+        };
+        lblVersion = new Label
+        {
+            AutoSize = true,
+            Font = Theme.Small,
+            ForeColor = Theme.TextMuted,
+            Text = _expectedVersion == 0
+                ? "No saved configuration yet (version 0)."
+                : $"Current configuration version {_expectedVersion}.",
+            UseMnemonic = false
+        };
+        lblNewFixed = NewFixedLabel("New (fixed; always first)");
+        lblClosedFixed = NewFixedLabel("Closed (fixed; always before Lost)");
+        lblLostFixed = NewFixedLabel("Lost (fixed; always last)");
+        lblStatus = new Label
+        {
+            AutoSize = true,
+            Font = Theme.Small,
+            ForeColor = Theme.TextMuted,
+            UseMnemonic = false
+        };
+        _statusRow = new FieldRow(lblStatus) { LabelText = "Status" };
+
+        columnHeaders = new TableLayoutPanel
+        {
+            AutoSize = false,
+            ColumnCount = 5,
+            Dock = DockStyle.Fill,
+            Height = LogicalToDeviceUnits(Theme.SpaceLg + Theme.SpaceMd),
+            RowCount = 1
+        };
+        ApplyColumnStyles(columnHeaders);
+        columnHeaders.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        lblSlotHeader = NewHeaderLabel("Slot");
+        lblActiveHeader = NewHeaderLabel("Active");
+        lblNameHeader = NewHeaderLabel("Display name");
+        lblCountHeader = NewHeaderLabel("Open leads");
+        lblOrderHeader = NewHeaderLabel("Order");
+        columnHeaders.Controls.Add(lblSlotHeader, 0, 0);
+        columnHeaders.Controls.Add(lblActiveHeader, 1, 0);
+        columnHeaders.Controls.Add(lblNameHeader, 2, 0);
+        columnHeaders.Controls.Add(lblCountHeader, 3, 0);
+        columnHeaders.Controls.Add(lblOrderHeader, 4, 0);
+
+        flowStages = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            FlowDirection = FlowDirection.TopDown,
+            Margin = Padding.Empty,
+            Padding = Padding.Empty,
+            WrapContents = false
+        };
+
+        var section = new FormSection("Stage configuration");
+        section.AddRows([
+            new FieldRow(lblInstructions) { LabelText = string.Empty },
+            new FieldRow(lblVersion) { LabelText = string.Empty },
+            new FieldRow(lblNewFixed) { LabelText = string.Empty },
+            new FieldRow(columnHeaders) { LabelText = string.Empty },
+            new FieldRow(flowStages) { LabelText = string.Empty },
+            new FieldRow(lblClosedFixed) { LabelText = string.Empty },
+            new FieldRow(lblLostFixed) { LabelText = string.Empty },
+            _statusRow
+        ]);
+        AddSection(section);
+
+        btnCancel = AddFooterButton("Cancel", false, DialogResult.None);
+        btnSave = AddFooterButton("Save", true, DialogResult.None);
+        AcceptButton = btnSave;
+        CancelButton = btnCancel;
+
         flowStages.SizeChanged += (_, _) =>
         {
-            var width = Math.Max(200, flowStages.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 8);
+            var width = Math.Max(
+                LogicalToDeviceUnits(200),
+                flowStages.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - LogicalToDeviceUnits(8));
             foreach (var row in _rows)
                 row.Panel.Width = width;
         };
-        lblVersion.Text = _expectedVersion == 0
-            ? "No saved configuration yet (version 0)."
-            : $"Current configuration version {_expectedVersion}.";
 
         foreach (var stage in snapshot.Stages.OrderBy(item => item.SortOrder))
             AddStageRow(stage);
 
+        flowStages.MinimumSize = new Size(0, _rows.Sum(row => row.Panel.Height + row.Panel.Margin.Vertical));
+
         btnSave.Click += (_, _) => AsyncUiEvent.Run(
             this, SaveAsync, "Pipeline stages could not be saved. Reload and try again.");
         btnCancel.Click += (_, _) => Close();
-        AcceptButton = btnSave;
-        CancelButton = btnCancel;
+        FitToContent();
+        ClientSize = new Size(Math.Max(ClientSize.Width, LogicalToDeviceUnits(700)), ClientSize.Height);
+    }
+
+    /// <summary>
+    /// Content-sized columns: fixed slot, checkbox, lead count and reorder buttons leave the
+    /// remaining width to the display-name box, so headers never wrap and rows line up.
+    /// </summary>
+    private void ApplyColumnStyles(TableLayoutPanel table)
+    {
+        table.ColumnStyles.Clear();
+        table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, LogicalToDeviceUnits(92)));
+        table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, LogicalToDeviceUnits(58)));
+        table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, LogicalToDeviceUnits(82)));
+        table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, LogicalToDeviceUnits(170)));
     }
 
     [Browsable(false)]
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public ServiceResult<PipelineStageConfigSnapshot>? Result { get; private set; }
 
-    private void ApplyTheme()
+    private static Label NewFixedLabel(string text) => new()
     {
-        BackColor = Theme.Page;
-        Font = Theme.Body;
-        lblTitle.Font = Theme.Heading;
-        lblTitle.ForeColor = Theme.Navy;
-        foreach (var label in new[] { lblInstructions, lblVersion, lblNewFixed, lblClosedFixed, lblLostFixed })
-        {
-            label.Font = Theme.Small;
-            label.ForeColor = Theme.Muted;
-        }
-        lblStatus.ForeColor = Theme.Muted;
-        ButtonStyle.Apply(btnSave, primary: true);
-        ButtonStyle.Apply(btnCancel, primary: false);
-    }
+        AutoSize = true,
+        Font = Theme.Small,
+        ForeColor = Theme.TextMuted,
+        Text = text,
+        UseMnemonic = false
+    };
+
+    private static Label NewHeaderLabel(string text) => new()
+    {
+        AutoSize = true,
+        Font = Theme.SmallBold,
+        ForeColor = Theme.TextMuted,
+        Text = text,
+        UseMnemonic = false
+    };
 
     private void AddStageRow(PipelineStageAdminInfo stage)
     {
+        var rowHeight = LogicalToDeviceUnits(Theme.ControlHeight + Theme.SpaceXs);
         var rowPanel = new Panel
         {
-            Height = 40,
-            Width = flowStages.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 8,
-            Margin = new Padding(0, 0, 0, 4),
+            MinimumSize = new Size(0, rowHeight),
+            Size = new Size(LogicalToDeviceUnits(200), rowHeight),
+            Margin = new Padding(0, 0, 0, LogicalToDeviceUnits(Theme.SpaceXs)),
             AccessibleName = $"{PipelineStageDefinition.Key(stage.Stage)} stage settings"
         };
         var layout = new TableLayoutPanel
@@ -80,25 +179,27 @@ public partial class PipelineStagesDialog : Form
             ColumnCount = 5,
             RowCount = 1,
             Dock = DockStyle.Fill,
-            Margin = new Padding(0)
+            Margin = Padding.Empty
         };
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20F));
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 12F));
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 38F));
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 15F));
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 15F));
+        ApplyColumnStyles(layout);
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
         var slot = new Label
         {
             Text = PipelineStageDefinition.Key(stage.Stage),
             AutoSize = true,
+            Font = Theme.Body,
+            ForeColor = Theme.TextPrimary,
             Anchor = AnchorStyles.Left,
+            UseMnemonic = false,
             AccessibleName = $"{PipelineStageDefinition.Key(stage.Stage)} fixed stage slot"
         };
         var active = new CheckBox
         {
             Checked = stage.IsActive,
             AutoSize = true,
+            Font = Theme.Body,
+            ForeColor = Theme.TextPrimary,
             Anchor = AnchorStyles.Left,
             AccessibleName = $"Enable {PipelineStageDefinition.Key(stage.Stage)}"
         };
@@ -106,6 +207,7 @@ public partial class PipelineStagesDialog : Form
         {
             Text = stage.Name,
             MaxLength = 30,
+            Font = Theme.Body,
             Dock = DockStyle.Fill,
             AccessibleName = $"{PipelineStageDefinition.Key(stage.Stage)} display name"
         };
@@ -113,7 +215,10 @@ public partial class PipelineStagesDialog : Form
         {
             Text = stage.OpenLeadCount.ToString(),
             AutoSize = true,
+            Font = Theme.Body,
+            ForeColor = Theme.TextPrimary,
             Anchor = AnchorStyles.Left,
+            UseMnemonic = false,
             AccessibleName = $"Open leads in {PipelineStageDefinition.Key(stage.Stage)}: {stage.OpenLeadCount}"
         };
         var orderButtons = new FlowLayoutPanel
@@ -121,7 +226,7 @@ public partial class PipelineStagesDialog : Form
             AutoSize = true,
             Dock = DockStyle.Fill,
             WrapContents = false,
-            Margin = new Padding(0)
+            Margin = Padding.Empty
         };
         var up = new Button { Text = "Up", AutoSize = true, AccessibleName = $"Move {stage.Name} up" };
         var down = new Button { Text = "Down", AutoSize = true, AccessibleName = $"Move {stage.Name} down" };
@@ -140,6 +245,9 @@ public partial class PipelineStagesDialog : Form
         rowPanel.Controls.Add(layout);
         flowStages.Controls.Add(rowPanel);
         _rows.Add(new StageRow(stage, rowPanel, active, name, count));
+        rowPanel.Width = Math.Max(
+            LogicalToDeviceUnits(200),
+            flowStages.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - LogicalToDeviceUnits(8));
     }
 
     private void MoveRow(Panel rowPanel, int offset)
@@ -160,6 +268,7 @@ public partial class PipelineStagesDialog : Form
     private async Task SaveAsync()
     {
         btnSave.Enabled = false;
+        _statusRow.ClearError();
         lblStatus.Text = string.Empty;
         try
         {
@@ -192,7 +301,15 @@ public partial class PipelineStagesDialog : Form
 
     private void ShowStatus(string message, bool isError)
     {
-        lblStatus.Text = message;
-        lblStatus.ForeColor = isError ? ColorTranslator.FromHtml("#8F2A1B") : Theme.Muted;
+        _statusRow.ClearError();
+        if (isError)
+        {
+            lblStatus.Text = string.Empty;
+            _statusRow.SetError(message);
+        }
+        else
+        {
+            lblStatus.Text = message;
+        }
     }
 }

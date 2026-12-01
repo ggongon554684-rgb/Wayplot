@@ -7,19 +7,26 @@ namespace WayPlot.Views;
 
 public sealed record MoveStageDialogResult(LeadStage TargetStage, string? Note, string? LostReason);
 
-public partial class MoveStageDialog : Form
+public partial class MoveStageDialog : DialogBase
 {
     private IReadOnlyList<PipelineStageInfo> _stages = [];
+    private readonly FieldRow _stageRow;
+    private readonly FieldRow _noteRow;
     private sealed record StageChoice(LeadStage Stage, string Name);
 
     public MoveStageDialog() : this(new DefaultPipelineStageProvider().GetStages()) { }
 
     public MoveStageDialog(IReadOnlyList<PipelineStageInfo> stages)
     {
-        InitializeComponent();
-        ApplyTheme();
-
         _stages = stages;
+        Heading = "Move lead stage";
+        Text = "Move lead stage";
+
+        cboStage = new ComboBox
+        {
+            Dock = DockStyle.Fill,
+            DropDownStyle = ComboBoxStyle.DropDownList
+        };
         foreach (var stage in stages)
         {
             if (Enum.TryParse<LeadStage>(stage.Key, out var leadStage))
@@ -27,11 +34,41 @@ public partial class MoveStageDialog : Form
         }
         cboStage.DisplayMember = nameof(StageChoice.Name);
 
-        txtNote.MaxLength = 0;
+        txtNote = new TextBox
+        {
+            Dock = DockStyle.Fill,
+            Font = Theme.Body,
+            Multiline = true,
+            ScrollBars = ScrollBars.Vertical,
+            MaxLength = 0,
+            MinimumSize = new Size(0, LogicalToDeviceUnits(88))
+        };
+        lblHelp = new Label
+        {
+            AutoSize = true,
+            Font = Theme.Small,
+            ForeColor = Theme.TextMuted,
+            Text = "Add an optional note to the stage history.",
+            UseMnemonic = false
+        };
+
+        _stageRow = new FieldRow(cboStage) { LabelText = "Target stage", Required = true };
+        _noteRow = new FieldRow(txtNote) { LabelText = "Notes (optional)" };
+        var helpRow = new FieldRow(lblHelp) { LabelText = string.Empty };
+        var section = new FormSection("Stage change");
+        section.AddRows([_stageRow, _noteRow, helpRow]);
+        AddSection(section);
+
+        btnCancel = AddFooterButton("Cancel", false, DialogResult.Cancel);
+        btnSave = AddFooterButton("Move stage", true, DialogResult.None);
+        AcceptButton = btnSave;
+        CancelButton = btnCancel;
+
         cboStage.SelectedIndexChanged += (_, _) => UpdateNotePrompt();
         btnSave.Click += (_, _) => Save();
         btnCancel.Click += (_, _) => Close();
         UpdateNotePrompt();
+        FitToContent();
     }
 
     public MoveStageDialogResult? Result { get; private set; }
@@ -48,24 +85,12 @@ public partial class MoveStageDialog : Form
         }
     }
 
-    private void ApplyTheme()
-    {
-        BackColor = Theme.Page;
-        Font = Theme.Body;
-        lblTitle.Font = Theme.Heading;
-        lblTitle.ForeColor = Theme.Navy;
-        lblHelp.ForeColor = Theme.Muted;
-        lblNote.ForeColor = Theme.Text;
-        lblStatus.ForeColor = Theme.Muted;
-        ButtonStyle.Apply(btnSave, primary: true);
-        ButtonStyle.Apply(btnCancel, primary: false);
-    }
-
     private void UpdateNotePrompt()
     {
         var lost = cboStage.SelectedItem is StageChoice choice
             && choice.Stage == LeadStage.Lost;
-        lblNote.Text = lost ? "Notes / lost reason" : "Notes (optional)";
+        _noteRow.LabelText = lost ? "Notes / lost reason" : "Notes (optional)";
+        _noteRow.Required = lost;
         lblHelp.Text = lost
             ? "Enter the reason for marking this lead Lost."
             : "Add an optional note to the stage history.";
@@ -73,22 +98,24 @@ public partial class MoveStageDialog : Form
 
     private void Save()
     {
+        _stageRow.ClearError();
+        _noteRow.ClearError();
         if (cboStage.SelectedIndex < 0)
         {
-            ShowStatus("Select a target stage.", true);
+            _stageRow.SetError("Select a target stage.");
             return;
         }
 
         if (cboStage.SelectedItem is not StageChoice choice)
         {
-            ShowStatus("Select a target stage.", true);
+            _stageRow.SetError("Select a target stage.");
             return;
         }
         var targetStage = choice.Stage;
         var note = string.IsNullOrWhiteSpace(txtNote.Text) ? null : txtNote.Text.Trim();
         if (targetStage == LeadStage.Lost && note is null)
         {
-            ShowStatus("Enter the reason for marking this lead Lost.", true);
+            _noteRow.SetError("Enter the reason for marking this lead Lost.");
             return;
         }
 
@@ -98,11 +125,5 @@ public partial class MoveStageDialog : Form
             targetStage == LeadStage.Lost ? note : null);
         DialogResult = DialogResult.OK;
         Close();
-    }
-
-    private void ShowStatus(string text, bool isError)
-    {
-        lblStatus.Text = text;
-        lblStatus.ForeColor = isError ? ColorTranslator.FromHtml("#8F2A1B") : Theme.Muted;
     }
 }

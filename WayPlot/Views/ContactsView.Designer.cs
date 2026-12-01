@@ -18,293 +18,304 @@ namespace WayPlot.Views
         private void InitializeComponent()
         {
             components = new System.ComponentModel.Container();
-            card = new WayPlot.UI.RoundedPanel();
-            layout = new TableLayoutPanel();
-            toolbar = new TableLayoutPanel();
-            lblTitle = new Label();
-            txtSearch = new TextBox();
-            btnImport = new Button();
-            btnNew = new Button();
-            lblSummary = new Label();
-            filters = new TableLayoutPanel();
-            btnKindAll = new Button();
-            btnKindCustomers = new Button();
-            btnKindClients = new Button();
-            btnKindLandowners = new Button();
+            root = new TableLayoutPanel();
+            detailSplitter = new Panel();
+            screen = new ListScreenLayout();
+            btnKindAll = new StyledButton();
+            btnKindCustomers = new StyledButton();
+            btnKindClients = new StyledButton();
+            btnKindLandowners = new StyledButton();
             cboAgent = new ComboBox();
-            splitMain = new SplitContainer();
-            listContacts = new ListView();
-            colName = new ColumnHeader();
-            colKind = new ColumnHeader();
-            colPhone = new ColumnHeader();
-            colEmail = new ColumnHeader();
-            colAgent = new ColumnHeader();
-            colOpenLeads = new ColumnHeader();
-            colDeals = new ColumnHeader();
-            colBalance = new ColumnHeader();
-            colParcels = new ColumnHeader();
-            detailPanel = new Panel();
+            btnNew = new StyledButton();
+            btnImport = new StyledButton();
+            detailPanel = new Card();
+            detailLayout = new TableLayoutPanel();
             detailTop = new TableLayoutPanel();
+            avatarBadge = new AvatarBadge();
             lblDetailName = new Label();
-            btnCloseDetail = new Button();
+            clientTagPill = new StatusPill();
+            btnCloseDetail = new StyledButton();
             detailScroll = new Panel();
+            detailContent = new TableLayoutPanel();
             detailBody = new TableLayoutPanel();
-            searchTimer = new System.Windows.Forms.Timer(components);
+            detailActions = new TableLayoutPanel();
+            contactActions = new TableLayoutPanel();
+            actionGroups = new TableLayoutPanel();
+            statusTimer = new System.Windows.Forms.Timer(components);
             actionToolTip = new ToolTip(components);
-            card.SuspendLayout();
-            layout.SuspendLayout();
-            toolbar.SuspendLayout();
+            root.SuspendLayout();
+            detailPanel.SuspendLayout();
+            detailPanel.Content.SuspendLayout();
+            detailLayout.SuspendLayout();
+            detailTop.SuspendLayout();
+            detailScroll.SuspendLayout();
+            detailContent.SuspendLayout();
+            detailActions.SuspendLayout();
+            contactActions.SuspendLayout();
+            actionGroups.SuspendLayout();
             SuspendLayout();
-            // 
-            // card
-            // 
-            card.Controls.Add(layout);
-            card.Dock = DockStyle.Fill;
-            card.Location = new Point(0, 0);
-            card.Name = "card";
-            card.Size = new Size(1100, 560);
-            card.TabIndex = 0;
-            // 
-            // layout
-            // 
-            layout.ColumnCount = 1;
-            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            layout.Controls.Add(toolbar, 0, 0);
-            layout.Controls.Add(filters, 0, 1);
-            layout.Controls.Add(lblSummary, 0, 2);
-            layout.Controls.Add(splitMain, 0, 3);
-            layout.Dock = DockStyle.Fill;
-            layout.Location = new Point(24, 24);
-            layout.Name = "layout";
-            layout.RowCount = 4;
-            layout.RowStyles.Add(new RowStyle());
-            layout.RowStyles.Add(new RowStyle());
-            layout.RowStyles.Add(new RowStyle());
-            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-            layout.Size = new Size(1052, 512);
-            layout.TabIndex = 0;
-            // 
-            // toolbar
-            // 
-            toolbar.AutoSize = true;
-            toolbar.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-            toolbar.ColumnCount = 4;
-            toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 300F));
-            toolbar.ColumnStyles.Add(new ColumnStyle());
-            toolbar.ColumnStyles.Add(new ColumnStyle());
-            toolbar.Controls.Add(lblTitle, 0, 0);
-            toolbar.Controls.Add(txtSearch, 1, 0);
-            toolbar.Controls.Add(btnImport, 2, 0);
-            toolbar.Controls.Add(btnNew, 3, 0);
-            toolbar.Dock = DockStyle.Fill;
-            toolbar.Margin = new Padding(0);
-            toolbar.Name = "toolbar";
-            toolbar.RowCount = 1;
-            toolbar.RowStyles.Add(new RowStyle());
-            toolbar.Size = new Size(1052, 40);
-            toolbar.TabIndex = 0;
-            // 
-            // lblTitle
-            // 
-            lblTitle.Anchor = AnchorStyles.Left;
-            lblTitle.AutoSize = true;
-            lblTitle.Margin = new Padding(0);
-            lblTitle.Name = "lblTitle";
-            lblTitle.TabIndex = 0;
-            lblTitle.Text = "Contacts";
-            lblTitle.UseMnemonic = false;
-            // 
-            // txtSearch
-            // 
-            txtSearch.Anchor = AnchorStyles.Left | AnchorStyles.Right;
-            txtSearch.Margin = new Padding(0, 0, 12, 0);
-            txtSearch.Name = "txtSearch";
-            txtSearch.TabIndex = 1;
             //
-            // btnImport
+            // root — list, explicit 6 px Canvas splitter, detail pane.
             //
-            btnImport.AutoSize = true;
-            btnImport.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-            btnImport.Margin = new Padding(0, 0, 10, 0);
-            btnImport.Name = "btnImport";
-            btnImport.TabIndex = 2;
-            btnImport.Text = "Import CSV";
-            btnImport.UseVisualStyleBackColor = false;
+            root.ColumnCount = 3;
+            root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 0F));
+            root.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 0F));
+            root.Controls.Add(screen, 0, 0);
+            root.Controls.Add(detailSplitter, 1, 0);
+            root.Controls.Add(detailPanel, 2, 0);
+            root.Dock = DockStyle.Fill;
+            root.Margin = new Padding(0);
+            root.Name = "root";
+            root.BackColor = Theme.Canvas;
+            root.RowCount = 1;
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
             //
-            // btnNew
+            // detailSplitter
             //
-            btnNew.AutoSize = true;
-            btnNew.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-            btnNew.Margin = new Padding(0);
-            btnNew.Name = "btnNew";
-            btnNew.TabIndex = 3;
-            btnNew.Text = "New contact";
-            btnNew.UseVisualStyleBackColor = false;
-            // 
-            // lblSummary
-            // 
-            lblSummary.Anchor = AnchorStyles.Left;
-            lblSummary.AutoSize = true;
-            lblSummary.Margin = new Padding(0, 10, 0, 10);
-            lblSummary.Name = "lblSummary";
-            lblSummary.TabIndex = 1;
-            lblSummary.Text = "Loading contacts...";
-            lblSummary.UseMnemonic = false;
+            detailSplitter.BackColor = Theme.Canvas;
+            detailSplitter.Dock = DockStyle.Fill;
+            detailSplitter.Margin = new Padding(0);
+            detailSplitter.Name = "detailSplitter";
+            detailSplitter.Visible = false;
+            //
+            // screen
+            //
+            screen.Dock = DockStyle.Fill;
+            screen.Margin = new Padding(0);
+            screen.Name = "screen";
+            screen.Subtitle = "Loading people...";
             //
             // filters
             //
-            filters.ColumnCount = 5;
-            filters.Dock = DockStyle.Fill;
-            filters.AutoSize = true;
-            filters.Controls.Add(btnKindAll, 0, 0);
-            filters.Controls.Add(btnKindCustomers, 1, 0);
-            filters.Controls.Add(btnKindClients, 2, 0);
-            filters.Controls.Add(btnKindLandowners, 3, 0);
-            filters.Controls.Add(cboAgent, 4, 0);
-            filters.Name = "filters";
+            btnKindAll.Name = "btnKindAll";
             btnKindAll.Text = "All";
+            btnKindCustomers.Name = "btnKindCustomers";
             btnKindCustomers.Text = "Customers";
+            btnKindClients.Name = "btnKindClients";
             btnKindClients.Text = "Clients";
+            btnKindLandowners.Name = "btnKindLandowners";
             btnKindLandowners.Text = "Landowners";
-            // Without AutoSize the buttons stay 75 px wide and the labels clip ("Cust", "Clien", "Land").
             foreach (var kindButton in new[] { btnKindAll, btnKindCustomers, btnKindClients, btnKindLandowners })
             {
-                kindButton.AutoSize = true;
-                kindButton.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-                kindButton.Margin = new Padding(0, 0, 8, 0);
+                kindButton.Primary = false;
+                kindButton.Margin = new Padding(0, 0, 4, 0);
+                screen.FiltersPanel.Controls.Add(kindButton);
             }
             cboAgent.DropDownStyle = ComboBoxStyle.DropDownList;
-            cboAgent.MinimumSize = new Size(180, 0);
-            cboAgent.Visible = false;
+            cboAgent.Name = "cboAgent";
+            cboAgent.MinimumSize = new Size(LogicalToDeviceUnits(120), 0);
+            cboAgent.Margin = new Padding(4, 0, 0, 0);
+            screen.FiltersPanel.Controls.Add(cboAgent);
             //
-            // splitMain
+            // actions
             //
-            splitMain.Dock = DockStyle.Fill;
-            splitMain.Orientation = Orientation.Vertical;
-            splitMain.Size = new Size(1052, 400);
-            splitMain.SplitterWidth = 6;
-            splitMain.Panel1.Controls.Add(listContacts);
-            splitMain.Panel2.Controls.Add(detailPanel);
-            splitMain.Panel2Collapsed = true;
-            splitMain.Name = "splitMain";
-            //
-            // listContacts
-            //
-            listContacts.BorderStyle = BorderStyle.None;
-            listContacts.Columns.AddRange(new ColumnHeader[] {
-                colName, colKind, colPhone, colEmail, colAgent, colOpenLeads, colDeals, colBalance, colParcels });
-            listContacts.Dock = DockStyle.Fill;
-            listContacts.FullRowSelect = true;
-            listContacts.HideSelection = false;
-            listContacts.Margin = new Padding(0);
-            listContacts.MultiSelect = false;
-            listContacts.Name = "listContacts";
-            listContacts.View = View.Details;
+            btnNew.Primary = true;
+            btnNew.Name = "btnNew";
+            btnNew.Text = "New contact";
+            btnImport.Primary = false;
+            btnImport.Name = "btnImport";
+            btnImport.Text = "Import CSV";
+            screen.ActionsPanel.Controls.Add(btnNew);
+            screen.ActionsPanel.Controls.Add(btnImport);
             //
             // detailPanel
             //
             detailPanel.Dock = DockStyle.Fill;
-            detailPanel.Controls.Add(detailTop);
-            detailPanel.Controls.Add(detailScroll);
-            detailPanel.Padding = new Padding(1, 0, 0, 0); // 1-px left border gap
-            detailTop.Dock = DockStyle.Top;
-            detailTop.Height = 52;
-            detailTop.Padding = new Padding(12, 8, 8, 8);
-            detailTop.ColumnCount = 2;
+            detailPanel.Margin = new Padding(0);
+            detailPanel.Name = "detailPanel";
+            detailPanel.Visible = false;
+            detailPanel.Content.Controls.Add(detailLayout);
+            //
+            // detailLayout
+            //
+            detailLayout.ColumnCount = 1;
+            detailLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            detailLayout.Controls.Add(detailTop, 0, 0);
+            detailLayout.Controls.Add(detailScroll, 0, 1);
+            detailLayout.Dock = DockStyle.Fill;
+            detailLayout.Margin = new Padding(0);
+            detailLayout.Name = "detailLayout";
+            detailLayout.RowCount = 2;
+            detailLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            detailLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            //
+            // detailTop
+            //
+            detailTop.AutoSize = true;
+            detailTop.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            detailTop.BackColor = Theme.Surface;
+            detailTop.ColumnCount = 4;
+            detailTop.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             detailTop.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            detailTop.ColumnStyles.Add(new ColumnStyle());
-            detailTop.Controls.Add(lblDetailName, 0, 0);
-            detailTop.Controls.Add(btnCloseDetail, 1, 0);
+            detailTop.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            detailTop.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            detailTop.Controls.Add(avatarBadge, 0, 0);
+            detailTop.Controls.Add(lblDetailName, 1, 0);
+            detailTop.Controls.Add(clientTagPill, 2, 0);
+            detailTop.Controls.Add(btnCloseDetail, 3, 0);
+            detailTop.Dock = DockStyle.Fill;
+            detailTop.Margin = new Padding(0);
+            detailTop.Name = "detailTop";
+            detailTop.RowCount = 1;
+            detailTop.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            //
+            // avatarBadge
+            //
+            avatarBadge.BadgeSize = AvatarSize.Medium;
+            avatarBadge.Name = "avatarBadge";
+            avatarBadge.PersonName = string.Empty;
+            //
+            // lblDetailName
+            //
             lblDetailName.AutoSize = true;
-            lblDetailName.Font = Theme.Heading;
             lblDetailName.Dock = DockStyle.Fill;
+            lblDetailName.Name = "lblDetailName";
+            lblDetailName.Font = Theme.Heading;
+            lblDetailName.ForeColor = Theme.TextPrimary;
+            lblDetailName.Margin = new Padding(LogicalToDeviceUnits(Theme.SpaceSm), 0, 0, 0);
             lblDetailName.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            lblDetailName.UseMnemonic = false;
+            //
+            // clientTagPill
+            //
+            clientTagPill.Name = "clientTagPill";
+            clientTagPill.Visible = false;
+            //
+            // btnCloseDetail
+            //
+            btnCloseDetail.Primary = false;
+            btnCloseDetail.Name = "btnCloseDetail";
             btnCloseDetail.Text = "Close";
-            btnCloseDetail.AutoSize = true;
-            btnCloseDetail.Anchor = AnchorStyles.Right | AnchorStyles.Top;
-            detailScroll.Dock = DockStyle.Fill;
+            //
+            // detailScroll
+            //
             detailScroll.AutoScroll = true;
+            detailScroll.BackColor = Theme.Canvas;
+            detailScroll.Controls.Add(detailContent);
+            detailScroll.Dock = DockStyle.Fill;
+            detailScroll.Margin = new Padding(0);
+            detailScroll.Name = "detailScroll";
             detailScroll.Padding = new Padding(0, 4, 0, 0);
-            detailScroll.Controls.Add(detailBody);
-            detailBody.Dock = DockStyle.Top;
+            //
+            // detailContent
+            //
+            detailContent.AutoSize = true;
+            detailContent.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            detailContent.ColumnCount = 1;
+            detailContent.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            detailContent.BackColor = Theme.Canvas;
+            detailContent.Controls.Add(detailBody, 0, 0);
+            detailContent.Controls.Add(detailActions, 0, 1);
+            detailContent.Dock = DockStyle.Top;
+            detailContent.Margin = new Padding(0);
+            detailContent.Name = "detailContent";
+            detailContent.RowCount = 2;
+            detailContent.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            detailContent.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            //
+            // detailBody
+            //
+            detailBody.AutoSize = true;
+            detailBody.BackColor = Theme.Canvas;
             detailBody.ColumnCount = 1;
             detailBody.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            detailBody.AutoSize = true;
-            detailBody.Padding = new Padding(0, 0, 0, 16);
+            detailBody.Dock = DockStyle.Top;
+            detailBody.Margin = new Padding(0);
+            detailBody.Name = "detailBody";
+            detailBody.Padding = new Padding(0, 0, 0, Theme.SpaceLg);
             //
-            // columns
+            // detailActions — one contact-level grid plus dynamically grouped detail actions.
             //
-            colName.Text = "Name";
-            colName.Width = 210;
-            colKind.Text = "Kind";
-            colKind.Width = 110;
-            colPhone.Text = "Phone";
-            colPhone.Width = 140;
-            colEmail.Text = "Email";
-            colEmail.Width = 240;
-            colAgent.Text = "Agent";
-            colAgent.Width = 140;
-            colOpenLeads.Text = "Open leads";
-            colOpenLeads.Width = 90;
-            colDeals.Text = "Deals";
-            colDeals.Width = 70;
-            colBalance.Text = "Balance";
-            colBalance.Width = 120;
-            colParcels.Text = "Parcels";
-            colParcels.Width = 80;
-            // 
-            // searchTimer
-            // 
-            searchTimer.Interval = 300;
-            // 
+            detailActions.AutoSize = true;
+            detailActions.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            detailActions.BackColor = Theme.Canvas;
+            detailActions.ColumnCount = 1;
+            detailActions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            detailActions.Controls.Add(contactActions, 0, 0);
+            detailActions.Controls.Add(actionGroups, 0, 1);
+            detailActions.Dock = DockStyle.Top;
+            detailActions.Name = "detailActions";
+            detailActions.Margin = new Padding(0);
+            detailActions.Padding = new Padding(Theme.SpaceSm, 0, Theme.SpaceSm, Theme.SpaceSm);
+            detailActions.RowCount = 2;
+            detailActions.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            detailActions.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            //
+            // contactActions — equal-width 2-column wrapping row; Primary is added last.
+            //
+            contactActions.AutoSize = true;
+            contactActions.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            contactActions.BackColor = Theme.Canvas;
+            contactActions.ColumnCount = 2;
+            contactActions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            contactActions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            contactActions.Dock = DockStyle.Top;
+            contactActions.Margin = Padding.Empty;
+            contactActions.Name = "contactActions";
+            contactActions.RowCount = 0;
+            //
+            // actionGroups — one small-caption group per lead, deal or parcel.
+            //
+            actionGroups.AutoSize = true;
+            actionGroups.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            actionGroups.BackColor = Theme.Canvas;
+            actionGroups.ColumnCount = 1;
+            actionGroups.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            actionGroups.Dock = DockStyle.Top;
+            actionGroups.Margin = Padding.Empty;
+            actionGroups.Name = "actionGroups";
+            actionGroups.RowCount = 0;
+            //
+            // statusTimer
+            //
+            statusTimer.Interval = 4000;
+            //
             // ContactsView
-            // 
+            //
             AutoScaleDimensions = new SizeF(96F, 96F);
             AutoScaleMode = AutoScaleMode.Dpi;
-            Controls.Add(card);
+            Controls.Add(root);
             Name = "ContactsView";
-            Size = new Size(1100, 560);
-            card.ResumeLayout(false);
-            layout.ResumeLayout(false);
-            layout.PerformLayout();
-            toolbar.ResumeLayout(false);
-            toolbar.PerformLayout();
+            root.ResumeLayout(false);
+            root.PerformLayout();
+            detailPanel.Content.ResumeLayout(false);
+            detailPanel.ResumeLayout(false);
+            detailLayout.ResumeLayout(false);
+            detailTop.ResumeLayout(false);
+            detailTop.PerformLayout();
+            detailScroll.ResumeLayout(false);
+            detailContent.ResumeLayout(false);
+            detailActions.ResumeLayout(false);
+            contactActions.ResumeLayout(false);
+            actionGroups.ResumeLayout(false);
             ResumeLayout(false);
         }
 
-        private WayPlot.UI.RoundedPanel card;
-        private TableLayoutPanel layout;
-        private TableLayoutPanel toolbar;
-        private Label lblTitle;
-        private TextBox txtSearch;
-        private Button btnImport;
-        private Button btnNew;
-        private Label lblSummary;
-        private TableLayoutPanel filters;
-        private Button btnKindAll;
-        private Button btnKindCustomers;
-        private Button btnKindClients;
-        private Button btnKindLandowners;
+        private TableLayoutPanel root;
+        private Panel detailSplitter;
+        private ListScreenLayout screen;
+        private StyledButton btnKindAll;
+        private StyledButton btnKindCustomers;
+        private StyledButton btnKindClients;
+        private StyledButton btnKindLandowners;
         private ComboBox cboAgent;
-        private SplitContainer splitMain;
-        private ListView listContacts;
-        private ColumnHeader colName;
-        private ColumnHeader colKind;
-        private ColumnHeader colPhone;
-        private ColumnHeader colEmail;
-        private ColumnHeader colAgent;
-        private ColumnHeader colOpenLeads;
-        private ColumnHeader colDeals;
-        private ColumnHeader colBalance;
-        private ColumnHeader colParcels;
-        private Panel detailPanel;
+        private StyledButton btnNew;
+        private StyledButton btnImport;
+        private Card detailPanel;
+        private TableLayoutPanel detailLayout;
         private TableLayoutPanel detailTop;
+        private AvatarBadge avatarBadge;
         private Label lblDetailName;
-        private Button btnCloseDetail;
+        private StatusPill clientTagPill;
+        private StyledButton btnCloseDetail;
         private Panel detailScroll;
+        private TableLayoutPanel detailContent;
         private TableLayoutPanel detailBody;
-        private System.Windows.Forms.Timer searchTimer;
+        private TableLayoutPanel detailActions;
+        private TableLayoutPanel contactActions;
+        private TableLayoutPanel actionGroups;
+        private System.Windows.Forms.Timer statusTimer;
         private ToolTip actionToolTip;
     }
 }

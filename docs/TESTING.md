@@ -240,3 +240,57 @@
 - Sign in as a Branch Manager; verify no move, log, switch or Request Closed controls appear, while the drawer and timeline remain readable.
 - Reassign a lead and verify Days in Stage is not reset.
 - Sign out and in as a different user; verify the pipeline contains only that user's scoped leads.
+
+## Phase 1 (Tier B rules, score visibility, Agent dashboard) — manual checklist
+
+Reminder rules
+- As `admin.b`, open Actions, edit the rules, save valid values: the rules line updates, the list re-derives, the bell reflects it within 30 seconds.
+- Try values outside the ranges: refused, nothing saved.
+- As an Agent and a Branch Manager: the edit button is muted with a reason and a direct service call is refused.
+- In two sessions, save at the same time: one succeeds, the other shows the refresh message.
+- A hand-edited legacy row still loads.
+- With an empty queue the Actions list shows no horizontal scrollbar.
+
+Scoring rules
+- Edit the points and thresholds, save, and confirm pill bands on the Pipeline change at the new thresholds.
+- Save Hot threshold at or below Warm: refused.
+- Agent and Branch Manager cannot edit; Tier A has no scoring controls.
+- Confirm an outbound-only interaction adds no reply points.
+
+Score visibility
+- Open a Hot lead and verify the breakdown adds up to the total.
+- As `ben.a`, Ana's lead breakdown is not reachable.
+- Filter the Pipeline by Temperature; verify Hot-first ordering.
+
+Agent dashboard
+- As `ana.b`, open My performance: only her numbers, no agent filter, no Top agents chart.
+- Direct service call for another agent's scope: refused.
+- Tenant Admin and Branch Manager BI is unchanged.
+
+Shell at the minimum window
+- Resize to 1100x700 and open Commissions: the shell scrolls the screen instead of leaving the grid off-window.
+- Open Business intelligence at the same size: it still scrolls its own page and shows one scrollbar, not two.
+
+## Interaction direction checklist (`copilot/direction`)
+
+- [ ] Log an outbound call: the score does not change. Log an inbound call: +15.
+- [ ] Open a lead that had logged calls before this change: its score and band are unchanged, and the
+      breakdown marks them as logged before direction existed.
+- [ ] Try to save a call without choosing a direction: refused. The Direction choice is hidden for
+      Note, Walk-in and Viewing.
+- [ ] Use each quick-log button on one lead: the timeline shows the right direction and the score moves
+      only for customer replies and viewings.
+- [ ] As another Agent, a Branch Manager and a Super Admin: no quick-log buttons on this lead, and
+      direct service calls are refused.
+## Promo campaigns checklist (`copilot/p2-promos`)
+
+- [ ] As `ana.b`, build a promo for Warm and Hot leads on one parcel. The count excludes people without consent and shows how many were removed, with no names.
+- [ ] Submit. As `admin.b`, reject with a note: it returns to Draft. Resubmit and approve.
+- [ ] Export the CSV: only names and the SMS number or email for consenting recipients. Open it and confirm no formulas run.
+- [ ] Export again: no duplicate rows. Clear one contact's consent, then Mark as sent: that recipient shows Skipped, the rest Sent.
+- [ ] Edit an approved campaign: it returns to Draft and needs approval again.
+- [ ] Let ValidTo pass: export is refused and the campaign shows Expired.
+- [ ] Confirm sending the promo changed no lead's score or quiet-lead reminder.
+- [ ] As `ben.b`, Ana's campaign and audience are not visible. A Branch Manager sees the list read-only. A Super Admin is refused.
+- [ ] On a payment reminder, Copy text and Mark as texted are muted without consent or for another agent's deal, and otherwise write one log row without dismissing the reminder.
+- [ ] Start the API and verify every tenant reaches `SchemaVersion` 12 after `InteractionDirection` and `Campaigns`.

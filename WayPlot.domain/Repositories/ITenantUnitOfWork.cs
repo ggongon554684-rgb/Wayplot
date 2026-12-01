@@ -8,6 +8,7 @@ public interface ITenantUnitOfWork : IAsyncDisposable
     IOwnerRepository Owners { get; }
     IParcelRepository Parcels { get; }
     IParcelPhotoRepository ParcelPhotos { get; }
+    IDocumentRepository Documents { get; }
     IContactRepository Contacts { get; }
     IStaffRepository Staff { get; }
     IBranchRepository Branches { get; }
@@ -18,8 +19,11 @@ public interface ITenantUnitOfWork : IAsyncDisposable
     IDuplicateInquiryRepository DuplicateInquiries { get; }
     IDealRepository Deals { get; }
     IPaymentRepository Payments { get; }
+    ILandownerPayoutRepository LandownerPayouts { get; }
     ICommissionRepository Commissions { get; }
     IReferralBonusRepository ReferralBonuses { get; }
+    ICampaignRepository Campaigns { get; }
+    IMessageLogRepository MessageLogs { get; }
 
     /// <summary>Saves everything changed in this unit of work. Returns the number of rows written.</summary>
     Task<int> SaveAsync();

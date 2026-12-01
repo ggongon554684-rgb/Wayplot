@@ -1,7 +1,10 @@
 using System.Text.Json;
 ﻿using WayPlot.domain.Common;
 using WayPlot.domain.Contracts;
+using WayPlot.domain.Interfaces;
+using WayPlot.domain.Services.Campaigns;
 using WayPlot.domain.Services.DataCollection;
+using WayPlot.domain.Services.MainTransaction;
 
 namespace WayPlot.Presenters;
 
@@ -14,12 +17,32 @@ public interface IParcelMapView
     /// <summary>Text drawn in the middle of the map (loading, errors, empty). Null clears it.</summary>
     void ShowMessage(string? text);
 
+    /// <summary>A slim retry banner for a failed parcel load. The map host itself stays visible.</summary>
+    void ShowParcelLoadError(string message);
+
+    void ClearParcelLoadError();
+
     void ShowParcels(string featureCollectionJson, int featureCount, int unplotted);
+
+    /// <summary>The lots that left the map: sold and fully paid, kept here for reference.</summary>
+    void ShowArchivedLots(IReadOnlyList<ParcelDto> lots);
+
+    /// <summary>A footnote about the archive, shown in the map's status line rather than over the map.</summary>
+    void ShowArchiveNote(string? text);
 
     /// <summary>Fills the inspector. leads is null while they are still loading.</summary>
     void ShowParcel(ParcelDto parcel, IReadOnlyList<LeadDto>? leads);
 
     void ShowLeadsError(string message);
+
+    /// <summary>The campaigns whose offer or audience names this parcel, newest first.</summary>
+    void ShowParcelPromos(IReadOnlyList<ParcelCampaign> campaigns);
+
+    /// <summary>Same list, unreadable: the reason is shown where the rows would be.</summary>
+    void ShowParcelPromosError(string message);
+
+    /// <summary>The presenter was given no campaign service, so the parcel keeps no promo log.</summary>
+    void HideParcelPromos();
 
     void ClearParcel();
 }
@@ -30,15 +53,24 @@ public sealed class ParcelMapPresenter(
     IParcelMapView view,
     ParcelService parcels,
     LeadService leads,
+    DealService deals,
     ContactService contacts,
     InteractionService interactions,
     ParcelPhotoService photos,
-    TenantAccessPolicy access)
+    DocumentService documents,
+    TenantAccessPolicy access,
+    ICurrentUser currentUser,
+    ITenantFeatures? features = null,
+    CampaignService? campaigns = null)
 {
     private readonly Dictionary<Guid, ParcelDto> _byId = [];
     private int _selectionToken;
     private int _loadToken;
     private Guid? _selectedParcelId;
+
+    /// <summary>The signed-in session and plan flags used by screen-extension slots.</summary>
+    public ICurrentUser CurrentUser => currentUser;
+    public ITenantFeatures? Features => features;
 
     public bool CanShowAttachLead => access.CanMutateData;
     public bool CanAttachLeads => access.CanMutateData && _selectedParcelId is not null;
@@ -48,10 +80,39 @@ public sealed class ParcelMapPresenter(
     public bool CanMutateLeads => access.CanMutateData;
     public string MutationUnavailableReason => access.MutationUnavailableReason;
     public bool CanShowParcelActions => access.CanMutateData;
-    public bool CanShowAdminParcelActions => access.CanChangeParcelPrice().Ok;
+    public bool CanShowAdminParcelActions => access.IsTenantAdmin;
+    public bool CanShowOwnerActions => access.CanMutateData;
+    public bool CanShowOwnerArchive => access.IsTenantAdmin;
+    public RuleResult OwnerEditPermission => access.RequireDataMutation("edit parcel owners");
+    public RuleResult OwnerArchivePermission => access.RequireTenantAdmin("archive owners");
     public RuleResult PlotPermission => access.CanPlotParcel();
     public bool CanPlotParcel => PlotPermission.Ok;
     public bool CanShowPhotoActions => access.CanMutateData;
+    public bool CanShowDocumentActions => access.CanShowDocuments;
+    public bool CanRemoveDocuments => access.CanRemoveDocuments;
+    public RuleResult ChangeParcelPricePermission => access.CanChangeParcelPrice();
+    public RuleResult ReassignParcelPermission => access.CanReassignParcel();
+    public RuleResult ArchiveParcelPermission => access.CanArchiveParcel();
+    public RuleResult DocumentReadPermission => access.RequireParcelRead();
+
+    public RuleResult GetDocumentAddPermission(Guid? parcelId)
+    {
+        if (parcelId is null || !_byId.TryGetValue(parcelId.Value, out var parcel))
+            return RuleResult.Fail("Select a parcel first.");
+        return access.CanEditParcel(parcel.AssignedStaffId);
+    }
+
+    public Task<ServiceResult<IReadOnlyList<DocumentListItem>>> ListDocumentsForParcelAsync(Guid parcelId) =>
+        documents.ListForParcelAsync(parcelId);
+
+    public Task<ServiceResult<DocumentListItem>> AddDocumentForParcelAsync(AddParcelDocumentRequest request) =>
+        documents.AddForParcelAsync(request);
+
+    public Task<ServiceResult<DocumentContent>> OpenDocumentAsync(Guid documentId) =>
+        documents.OpenAsync(documentId);
+
+    public Task<ServiceResult<bool>> RemoveDocumentAsync(Guid documentId) =>
+        documents.RemoveAsync(documentId);
 
     public RuleResult GetPhotoMutationPermission(Guid? parcelId)
     {
@@ -111,6 +172,22 @@ public sealed class ParcelMapPresenter(
 
     public async Task<ServiceResult<OwnerDto>> CreateOwnerAsync(CreateOwnerRequest request) =>
         await parcels.CreateOwnerAsync(request);
+
+    public async Task<ServiceResult<OwnerDto>> UpdateOwnerAsync(UpdateOwnerRequest request)
+    {
+        var result = await parcels.UpdateOwnerAsync(request);
+        if (result.Ok && _selectedParcelId is { } parcelId)
+            await ReloadAndSelectSavedAsync(parcelId);
+        return result;
+    }
+
+    public async Task<ServiceResult<bool>> ArchiveOwnerAsync(Guid ownerId)
+    {
+        var result = await parcels.ArchiveOwnerAsync(ownerId);
+        if (result.Ok && _selectedParcelId is { } parcelId)
+            await ReloadAndSelectSavedAsync(parcelId);
+        return result;
+    }
 
     public async Task<ServiceResult<ParcelDto>> CreateParcelAsync(CreateParcelRequest request)
     {
@@ -207,6 +284,7 @@ public sealed class ParcelMapPresenter(
     {
         var token = ++_loadToken;
         if (view.IsDisposed) return;
+        view.ClearParcelLoadError();
         view.ShowMessage("Loading parcels...");
         try
         {
@@ -217,15 +295,28 @@ public sealed class ParcelMapPresenter(
                 ClearAfterFailedLoad(token, "Could not load parcels. Refresh and try again.");
                 return;
             }
-            var list = result.Value;
+            var all = result.Value;
+            // A sold and fully paid lot is finished business: it leaves the map and stays with its
+            // transaction on Deals & payments, which is where the archive lives.
+            var list = all.Where(parcel => !parcel.IsArchived).ToList();
+            var archivedLots = all
+                .Where(parcel => parcel.IsArchived)
+                .OrderByDescending(parcel => parcel.UpdatedAtUtc)
+                .ToList();
+            var archived = archivedLots.Count;
 
             _byId.Clear();
             foreach (var parcel in list)
                 _byId[parcel.Id] = parcel;
 
             var features = ParcelGeoJsonBuilder.Build(list);
+            var archiveNote = ArchiveMessage(features.FeatureCount, archived);
             view.ShowParcels(features.FeatureCollection, features.FeatureCount, features.Unplotted);
-            view.ShowMessage(features.FeatureCount == 0 ? "No parcels have a map position yet." : null);
+            view.ShowArchivedLots(archivedLots);
+            // An empty map explains itself in the middle; an archive note is a footnote, so it goes
+            // to the status line instead of covering the map.
+            view.ShowMessage(features.FeatureCount == 0 ? archiveNote : null);
+            view.ShowArchiveNote(features.FeatureCount == 0 ? null : archiveNote);
         }
         catch (Exception ex)
         {
@@ -235,6 +326,16 @@ public sealed class ParcelMapPresenter(
                 ClearAfterFailedLoad(token, "Could not load parcels. Refresh and try again.");
             }
         }
+    }
+
+    private static string? ArchiveMessage(int featureCount, int archived)
+    {
+        if (featureCount == 0)
+            return "No parcels have a map position yet.";
+        if (archived == 0)
+            return null;
+        var lots = archived == 1 ? "1 sold lot is" : $"{archived} sold lots are";
+        return $"{lots} fully paid and archived on Deals & payments.";
     }
 
     private void ClearAfterFailedLoad(int token, string message)
@@ -247,6 +348,8 @@ public sealed class ParcelMapPresenter(
         _selectionToken++;
         view.ClearParcel();
         view.ShowMessage(message);
+        view.ShowParcelLoadError(message);
+        view.ShowArchiveNote(null);
     }
 
     /// <summary>Called when the agent clicks a parcel (or clicks empty map, id = null).</summary>
@@ -285,16 +388,42 @@ public sealed class ParcelMapPresenter(
             var result = await leads.ListByParcelAsync(parcel.Id);
             if (token != _selectionToken || view.IsDisposed) return;   // the agent clicked something else meanwhile
             if (!result.Ok || result.Value is null)
-            {
                 view.ShowLeadsError(result.Message);
-                return;
-            }
-            view.ShowParcel(parcel, result.Value);
+            else
+                view.ShowParcel(parcel, result.Value);
         }
         catch (Exception ex)
         {
             if (token != _selectionToken || view.IsDisposed) return;
             view.ShowLeadsError($"Could not load the leads. {ex.Message}");
+        }
+
+        await LoadPromosAsync(parcel.Id, token);
+    }
+
+    /// <summary>The promos that name this parcel follow the lot's own facts.</summary>
+    private async Task LoadPromosAsync(Guid parcelId, int token)
+    {
+        if (campaigns is null)
+        {
+            view.HideParcelPromos();
+            return;
+        }
+
+        try
+        {
+            var result = await campaigns.LoadParcelCampaignsAsync(parcelId);
+            if (token != _selectionToken || view.IsDisposed) return;
+            if (result.Ok)
+                view.ShowParcelPromos(result.Value ?? []);
+            else
+                view.ShowParcelPromosError(result.Message);
+        }
+        catch (Exception ex)
+        {
+            WayPlot.UI.AppLog.Error("ParcelMapPresenter.LoadPromosAsync", ex);
+            if (token != _selectionToken || view.IsDisposed) return;
+            view.ShowParcelPromosError("Could not load the promos for this parcel. Open the parcel again and retry.");
         }
     }
 
@@ -335,6 +464,52 @@ public sealed class ParcelMapPresenter(
         catch (Exception)
         {
             return ServiceResult<LeadFileDto>.Fail("Could not load the lead file. Check the database connection and try again.");
+        }
+    }
+
+    /// <summary>FIX2 L3: the Closed request button is driven by the same allowed-moves service rule
+    /// used by ContactsView and MoveStageDialog.</summary>
+    public async Task<ServiceResult<IReadOnlyList<LeadMoveOptionDto>>> GetAllowedMovesAsync(Guid leadId)
+    {
+        try
+        {
+            return await leads.GetAllowedMovesAsync(leadId);
+        }
+        catch (Exception)
+        {
+            return ServiceResult<IReadOnlyList<LeadMoveOptionDto>>.Fail(
+                "Could not load the lead's stage options. Check the database connection and try again.");
+        }
+    }
+
+    /// <summary>FIX2 L3: candidates for the shared Request Closed dialog.</summary>
+    public async Task<ServiceResult<IReadOnlyList<DealCandidateItem>>> GetDealCandidatesAsync()
+    {
+        try
+        {
+            return await deals.ListCandidatesAsync();
+        }
+        catch (Exception)
+        {
+            return ServiceResult<IReadOnlyList<DealCandidateItem>>.Fail(
+                "Could not load the leads eligible for a Closed request. Check the database connection and try again.");
+        }
+    }
+
+    /// <summary>FIX2 L3: submits the request and refreshes the parcel pane's leads list on success.</summary>
+    public async Task<ServiceResult<DealListItem>> RequestClosedAsync(CreateDealRequest request)
+    {
+        try
+        {
+            var result = await deals.RequestClosedAsync(request);
+            if (result.Ok)
+                await RefreshSelectedAsync();
+            return result;
+        }
+        catch (Exception)
+        {
+            return ServiceResult<DealListItem>.Fail(
+                "The Closed request could not be submitted. Check the database connection and try again.");
         }
     }
 

@@ -6,10 +6,10 @@ public static class ParcelColors
 {
     public static Color For(ParcelStatus status) => status switch
     {
-        ParcelStatus.Available => Color.FromArgb(34, 150, 100),
-        ParcelStatus.Reserved => Color.FromArgb(226, 150, 30),
-        ParcelStatus.Sold => Color.FromArgb(205, 70, 80),
-        ParcelStatus.Leased => Color.FromArgb(96, 80, 200),
-        _ => Color.Gray
+        ParcelStatus.Available => Theme.Success,
+        ParcelStatus.Reserved => Theme.Warning,
+        ParcelStatus.Sold => Theme.Danger,
+        ParcelStatus.Leased => Theme.Viewing,
+        _ => Theme.TextMuted
     };
 }

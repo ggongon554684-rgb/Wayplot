@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using WayPlot.domain.Common;
 using WayPlot.domain.Contracts;
 using WayPlot.Presenters;
@@ -10,6 +11,11 @@ public partial class AdminReviewView : UserControl
 {
     private AdminReviewPresenter? _presenter;
     private ReviewEntry? _selectedEntry;
+    private readonly DetailSection _selectedItemSection = new()
+    {
+        Dock = DockStyle.Fill,
+        Heading = "Summary"
+    };
 
     private abstract record ReviewEntry(string Display);
     private sealed record ClosedEntry(DealListItem Deal, DealSummaryDto Summary)
@@ -23,6 +29,8 @@ public partial class AdminReviewView : UserControl
     {
         InitializeComponent();
         ApplyTheme();
+        detailHost.Controls.Add(_selectedItemSection);
+        listQueue.Resize += (_, _) => FitReviewColumns();
         btnRefresh.Click += (_, _) => AsyncUiEvent.Run(this, () => LoadAsync(), "Could not refresh the review queue. Try again.");
         btnConfirmClosed.Click += (_, _) => AsyncUiEvent.Run(this, ConfirmClosedAsync, "Could not confirm the request. Try again.");
         btnReturnClosed.Click += (_, _) => AsyncUiEvent.Run(this, ReturnClosedAsync, "Could not return the request. Try again.");
@@ -31,8 +39,8 @@ public partial class AdminReviewView : UserControl
         btnApprove.Click += (_, _) => AsyncUiEvent.Run(this, ApproveAsync, "Could not approve the payout. Try again.");
         btnMarkPaid.Click += (_, _) => AsyncUiEvent.Run(this, MarkPaidAsync, "Could not mark the payout as paid. Try again.");
         listQueue.SelectedIndexChanged += (_, _) => SelectionChanged();
-        detailCard.ConfirmRequested = _ => AsyncUiEvent.Run(this, ConfirmClosedAsync, "Could not confirm the request. Try again.");
-        detailCard.ReturnRequested = _ => AsyncUiEvent.Run(this, ReturnClosedAsync, "Could not return the request. Try again.");
+        FitReviewColumns();
+        SelectionChanged();
     }
 
     [Browsable(false)]
@@ -51,9 +59,7 @@ public partial class AdminReviewView : UserControl
 
     private void ApplyTheme()
     {
-        BackColor = Theme.Page;
-        lblTitle.Font = Theme.Heading;
-        lblTitle.ForeColor = Theme.Navy;
+        BackColor = Theme.Canvas;
         lblStatus.Font = Theme.Small;
         lblStatus.ForeColor = Theme.Muted;
         listQueue.Font = Theme.Body;
@@ -93,6 +99,7 @@ public partial class AdminReviewView : UserControl
             AddRow(new PayoutEntry(payout), payoutGroup,
                 $"{EnumText.Pretty(payout.Kind)} — {payout.Amount.ToString("N2")} — {EnumText.Pretty(payout.Status)}");
         listQueue.EndUpdate();
+        FitReviewColumns();
         ShowStatus(notice ?? Summary(result.Value), false);
         SelectionChanged();
     }
@@ -104,25 +111,80 @@ public partial class AdminReviewView : UserControl
         listQueue.Items.Add(item);
     }
 
+    /// <summary>
+    /// Renders the selected queue entry in the "Selected item" card. The section itself is never
+    /// removed, so an unselected or unsupported entry still shows a short explainer.
+    /// </summary>
     private void SelectionChanged()
     {
         _selectedEntry = listQueue.SelectedItems.Count > 0
             ? listQueue.SelectedItems[0].Tag as ReviewEntry
             : null;
-        detailHost.Controls.Clear();
-        if (_selectedEntry is ClosedEntry closed)
+        _selectedItemSection.Clear();
+        switch (_selectedEntry)
         {
-            detailCard.Deal = closed.Summary;
-            detailCard.LoadPayments = async dealId =>
-            {
-                var result = await _presenter!.GetPaymentsAsync(dealId);
-                if (!result.Ok || result.Value is null)
-                    throw new InvalidOperationException(result.Message);
-                return result.Value;
-            };
-            detailHost.Controls.Add(detailCard);
+            case ClosedEntry closed:
+                _selectedItemSection.AddRow("Item type", "Closed request");
+                _selectedItemSection.AddRow("Contact", closed.Deal.ContactName);
+                _selectedItemSection.AddRow("Parcel", closed.Deal.ParcelLabel);
+                _selectedItemSection.AddRow("Amount", Peso(closed.Summary.NetPrice));
+                _selectedItemSection.AddRow("Status", Pill("DealStatus",
+                    closed.Deal.Status.ToString(), EnumText.Pretty(closed.Deal.Status)));
+                _selectedItemSection.AddRow("Created", ShortDate(closed.Deal.CreatedAtUtc));
+                break;
+            case PaymentEntry payment:
+                _selectedItemSection.AddRow("Item type", "Payment");
+                _selectedItemSection.AddRow("Contact", payment.Item.ContactName);
+                _selectedItemSection.AddRow("Parcel", payment.Item.ParcelLabel);
+                _selectedItemSection.AddRow("Amount", Peso(payment.Item.Payment.Amount));
+                _selectedItemSection.AddRow("Status", Pill("PaymentStatus",
+                    payment.Item.Payment.Status.ToString(), EnumText.Pretty(payment.Item.Payment.Status)));
+                _selectedItemSection.AddRow("Payment date", ShortDate(payment.Item.Payment.PaidAtUtc));
+                break;
+            case PayoutEntry payout:
+                _selectedItemSection.AddRow("Item type", EnumText.Pretty(payout.Item.Kind));
+                _selectedItemSection.AddRow("Contact", payout.Item.ContactName);
+                _selectedItemSection.AddRow("Parcel", payout.Item.ParcelLabel);
+                _selectedItemSection.AddRow("Recipient", payout.Item.RecipientName);
+                _selectedItemSection.AddRow("Amount", Peso(payout.Item.Amount));
+                _selectedItemSection.AddRow("Status", Pill("CommissionStatus",
+                    payout.Item.Status.ToString(), EnumText.Pretty(payout.Item.Status)));
+                _selectedItemSection.AddRow("Created", ShortDate(payout.Item.CreatedAtUtc));
+                break;
+            default:
+                _selectedItemSection.AddRow("Item", "Select an item to see its details.");
+                break;
         }
         UpdateActions();
+    }
+
+    private static StatusPill Pill(string category, string value, string text)
+    {
+        var pill = new StatusPill();
+        pill.SetStatus(category, value, text);
+        return pill;
+    }
+
+    private static string Peso(decimal amount) =>
+        "₱" + amount.ToString("N2", CultureInfo.GetCultureInfo("en-PH"));
+
+    private static string ShortDate(DateTime value) =>
+        value.ToLocalTime().ToString("MMM d, yyyy h:mm tt", CultureInfo.CurrentCulture);
+
+    /// <summary>The item column fills the list; the status column is sized to its content.</summary>
+    private void FitReviewColumns()
+    {
+        if (listQueue.ClientSize.Width <= 0) return;
+        var statusWidth = Math.Max(
+            TextRenderer.MeasureText("Status", listQueue.Font).Width + Theme.SpaceLg * 2,
+            listQueue.Items.Count == 0
+                ? 0
+                : listQueue.Items.Cast<ListViewItem>().Max(item => TextRenderer.MeasureText(
+                    item.SubItems.Count > 1 ? item.SubItems[1].Text : string.Empty,
+                    listQueue.Font).Width) + Theme.SpaceLg * 2);
+        colStatus.Width = statusWidth;
+        colItem.Width = Math.Max(LogicalToDeviceUnits(160),
+            listQueue.ClientSize.Width - statusWidth - LogicalToDeviceUnits(Theme.SpaceSm));
     }
 
     private void UpdateActions()
@@ -140,9 +202,10 @@ public partial class AdminReviewView : UserControl
                 payment ? null : "Select a payment waiting for confirmation.", false),
             new(btnReturnPayment, true, payment,
                 payment ? null : "Select a payment waiting for confirmation.", false),
-            new(btnApprove, true, payout?.Status == CommissionStatus.Pending,
+            new(btnApprove, true, payout?.Status == CommissionStatus.Pending && payout.CanApprove,
                 payout is null ? "Select a commission or referral bonus."
-                    : payout.Status != CommissionStatus.Pending ? "Only a pending payout can be approved." : null, false),
+                    : payout.Status != CommissionStatus.Pending ? "Only a pending payout can be approved."
+                    : payout.ApprovalBlockedReason, false),
             new(btnMarkPaid, true, payout?.Status == CommissionStatus.Approved && payout.CanMarkPaid,
                 payout is null ? "Select a commission or referral bonus."
                     : payout.Status != CommissionStatus.Approved ? "Only an approved payout can be marked Paid."
@@ -251,7 +314,7 @@ public partial class AdminReviewView : UserControl
     {
         if (IsDisposed) return;
         lblStatus.Text = message;
-        lblStatus.ForeColor = isError ? ColorTranslator.FromHtml("#8F2A1B") : Theme.Muted;
+        lblStatus.ForeColor = isError ? Theme.ErrorText : Theme.Muted;
     }
 
     private static string Summary(AdminReviewData data) =>

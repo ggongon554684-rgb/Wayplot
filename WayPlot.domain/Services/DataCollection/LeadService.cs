@@ -4,6 +4,7 @@ using WayPlot.domain.Entities;
 using WayPlot.domain.Events;
 using WayPlot.domain.Interfaces;
 using WayPlot.domain.Repositories;
+using WayPlot.domain.Services.Intelligence;
 using WayPlot.domain.Services.MainTransaction;
 using LeadResult = WayPlot.domain.Common.ServiceResult<WayPlot.domain.Contracts.LeadDto>;
 
@@ -111,15 +112,41 @@ public sealed class LeadService(
         var staff = await uow.Staff.ListByIdsAsync(staffIds);
         var names = staff.ToDictionary(member => member.Id, member => member.FullName);
 
-        var cards = leads.Select(lead => new ContactLeadCardDto(
-            lead.Id,
-            lead.ParcelId,
-            lead.Parcel.Label,
-            lead.Stage,
-            pipelineStages.GetDisplayName(lead.Stage),
-            lead.AssignedStaffId is { } staffId && names.TryGetValue(staffId, out var name)
-                ? name : "Unassigned",
-            lead.LastActivityAtUtc)).ToList();
+        // Tier B: the temperature pill on a contact's lead rows. One rules read for the contact, and the
+        // score is computed from the rows this call already needs, so nothing extra is stored.
+        var scoringRules = features.BusinessIntelligence
+            ? LeadScoringRulesJson.Read(
+                (await uow.Settings.GetForDisplayAsync(LeadScoringRulesJson.SettingKey))?.Value)
+            : null;
+        var parcelCount = leads.Select(item => item.ParcelId).Distinct().Count();
+
+        var cards = new List<ContactLeadCardDto>();
+        foreach (var lead in leads)
+        {
+            LeadTemperature? temperature = null;
+            if (scoringRules is not null)
+            {
+                var history = await uow.StageHistories.ListByLeadAsync(lead.Id);
+                var interactions = await uow.Interactions.ListByLeadAsync(lead.Id, scope.Value);
+                temperature = LeadScoreCalculator.Calculate(
+                    LeadScoreCalculator.Facts(
+                        interactions, history, lead.Stage, parcelCount, lead.LastActivityAtUtc),
+                    scoringRules,
+                    clock.UtcNow).Temperature;
+            }
+
+            cards.Add(new ContactLeadCardDto(
+                lead.Id,
+                lead.ParcelId,
+                lead.Parcel.Label,
+                lead.Stage,
+                pipelineStages.GetDisplayName(lead.Stage),
+                lead.AssignedStaffId is { } staffId && names.TryGetValue(staffId, out var name)
+                    ? name : "Unassigned",
+                lead.LastActivityAtUtc,
+                temperature));
+        }
+
         return ServiceResult<IReadOnlyList<ContactLeadCardDto>>.Success(cards);
     }
 
@@ -154,6 +181,22 @@ public sealed class LeadService(
 
         var history = await uow.StageHistories.ListByLeadAsync(leadId);
         var interactions = await uow.Interactions.ListByLeadAsync(leadId, scope.Value);
+
+        // Tier B: the file explains its own band. Nothing is queried for scoring in a workspace without
+        // business intelligence, so the file simply has no score to show.
+        LeadScoreBreakdown? score = null;
+        if (features.BusinessIntelligence)
+        {
+            var scoringRules = LeadScoringRulesJson.Read(
+                (await uow.Settings.GetForDisplayAsync(LeadScoringRulesJson.SettingKey))?.Value);
+            var contactLeads = await uow.Leads.ListByContactAsync(lead.ContactId, scope.Value);
+            var parcelCount = contactLeads.Select(item => item.ParcelId).Distinct().Count();
+            score = LeadScoreCalculator.Breakdown(
+                LeadScoreCalculator.Facts(interactions, history, lead.Stage, parcelCount, lead.LastActivityAtUtc),
+                scoringRules,
+                clock.UtcNow);
+        }
+
         return ServiceResult<LeadFileDto>.Success(new LeadFileDto(
             lead.Id,
             lead.Contact.FullName,
@@ -171,7 +214,9 @@ public sealed class LeadService(
                 h.Note,
                 h.FromStage is { } fromStage ? pipelineStages.GetDisplayName(fromStage) : null,
                 pipelineStages.GetDisplayName(h.ToStage))).ToList(),
-            interactions.Select(i => new LeadInteractionRow(i.Type, i.Channel, i.OccurredAtUtc, i.Note)).ToList()));
+            interactions.Select(i => new LeadInteractionRow(
+                i.Type, i.Channel, i.OccurredAtUtc, i.Note, i.Direction)).ToList(),
+            score));
     }
 
     public async Task<ServiceResult<Guid>> AddLeadForContactAsync(
@@ -347,6 +392,8 @@ public sealed class LeadService(
             ? scope.Value.StaffId
             : user.Role == Roles.TenantAdmin ? filter.AssignedStaffId : null;
         var leads = await uow.Leads.ListAsync(null, filter.SearchText, assignedId, scope.Value);
+        TimingLog.Info?.Invoke($"LeadService.GetPipelineBoardAsync: queried={leads.Count}, " +
+            $"scope={scope.Value.Kind}, assignedId={assignedId}, search='{filter.SearchText}'");
         if (filter.ParcelId is { } parcelId)
             leads = leads.Where(lead => lead.ParcelId == parcelId).ToList();
 
@@ -354,6 +401,8 @@ public sealed class LeadService(
         if (!filter.IncludeAllClosedAndLost)
             leads = leads.Where(lead => lead.Stage is not LeadStage.Closed and not LeadStage.Lost
                 || lead.LastActivityAtUtc >= cutoff).ToList();
+        TimingLog.Info?.Invoke($"LeadService.GetPipelineBoardAsync: afterFilters={leads.Count}, " +
+            $"cutoff={cutoff:O}, includeAll={filter.IncludeAllClosedAndLost}");
 
         var staffIds = leads.Where(lead => lead.AssignedStaffId is not null)
             .Select(lead => lead.AssignedStaffId!.Value).Distinct().ToArray();
@@ -368,6 +417,14 @@ public sealed class LeadService(
                 && !activeStages.Contains(lead.Stage))
             .Select(lead => lead.Stage)
             .ToHashSet();
+
+        // Lead scoring is a Tier B read. Rules come from the tenant Setting, and nothing is queried
+        // for scoring at all when the workspace has no business intelligence.
+        var scoringRules = features.BusinessIntelligence
+            ? LeadScoringRulesJson.Read(
+                (await uow.Settings.GetForDisplayAsync(LeadScoringRulesJson.SettingKey))?.Value)
+            : null;
+        var contactParcelCounts = new Dictionary<Guid, int>();
         foreach (var stageInfo in PipelineStageDefinition.GetStagesForBoard(configuration, inactiveStagesWithLeads))
         {
             if (!Enum.TryParse<LeadStage>(stageInfo.Key, out var stage))
@@ -383,17 +440,61 @@ public sealed class LeadService(
                 var days = Math.Max(0, (timeProvider.GetLocalNow().UtcDateTime - (lastChange?.ChangedAtUtc ?? lead.LastActivityAtUtc)).Days);
                 var deals = await uow.Deals.ListByLeadAsync(lead.Id);
                 var latestDeal = deals.FirstOrDefault();
+
+                var temperature = scoringRules is null
+                    ? (LeadTemperature?)null
+                    : await ScoreAsync(uow, lead, history, scoringRules, contactParcelCounts, scope.Value);
+
                 cards.Add(new LeadCardDto(
                     lead.Id, lead.ContactId, lead.Contact.FullName, lead.ParcelId, lead.Parcel.Label,
                     lead.AssignedStaffId is { } id && staffNames.TryGetValue(id, out var name) ? name : null,
                     lead.Stage, pipelineStages.GetDisplayName(lead.Stage), days,
                     lead.LastActivityAtUtc, lead.CloseRequested,
-                    latestDeal?.Status));
+                    latestDeal?.Status,
+                    lead.AppointmentAtUtc,
+                    lead.Contact.ConsentSms && !string.IsNullOrWhiteSpace(lead.Contact.Phone),
+                    lead.Contact.ConsentEmail && !string.IsNullOrWhiteSpace(lead.Contact.Email),
+                    temperature));
             }
+            // Tier B: a band filter narrows the cards, and Hot first orders them inside the column. The
+            // column count follows the filter, so the header never promises cards the column is not showing.
+            if (filter.Temperature is { } wanted)
+                cards = cards.Where(card => card.Temperature == wanted).ToList();
+            if (filter.HotFirst)
+                cards = cards.OrderByDescending(card => card.Temperature ?? LeadTemperature.Cold).ToList();
+
             columns.Add(new PipelineColumnDto(stageInfo.Key, stageInfo.Name,
-                leads.Count(lead => lead.Stage == stage), cards));
+                filter.Temperature is null ? leads.Count(lead => lead.Stage == stage) : cards.Count,
+                cards));
         }
+        TimingLog.Info?.Invoke($"LeadService.GetPipelineBoardAsync: columns={columns.Count}, " +
+            $"cards={columns.Sum(column => column.Cards.Count)}");
         return ServiceResult<PipelineBoardDto>.Success(new PipelineBoardDto(columns));
+    }
+
+    /// <summary>
+    /// The Tier B temperature for one card. Parcels are counted once per contact and cached for the
+    /// rest of the board, because a contact usually has several leads across the stages.
+    /// </summary>
+    private async Task<LeadTemperature> ScoreAsync(
+        ITenantUnitOfWork uow,
+        Lead lead,
+        IReadOnlyList<StageHistory> history,
+        LeadScoringRules rules,
+        Dictionary<Guid, int> parcelCounts,
+        TenantDataScope scope)
+    {
+        if (!parcelCounts.TryGetValue(lead.ContactId, out var parcelCount))
+        {
+            var contactLeads = await uow.Leads.ListByContactAsync(lead.ContactId, scope);
+            parcelCount = contactLeads.Select(item => item.ParcelId).Distinct().Count();
+            parcelCounts[lead.ContactId] = parcelCount;
+        }
+
+        var interactions = await uow.Interactions.ListByLeadAsync(lead.Id, scope);
+        var facts = LeadScoreCalculator.Facts(
+            interactions, history, lead.Stage, parcelCount, lead.LastActivityAtUtc);
+        return LeadScoreCalculator.Calculate(facts, rules, clock.UtcNow).Temperature;
     }
 
     public async Task<ServiceResult<IReadOnlyList<LeadMoveOptionDto>>> GetAllowedMovesAsync(Guid leadId)
@@ -475,8 +576,10 @@ public sealed class LeadService(
         foreach (var row in interactions)
         {
             var name = row.LoggedByStaffId is { } id && names.TryGetValue(id, out var staffName) ? staffName : null;
+            var directionText = InteractionDirectionText.Describe(row.Direction);
             items.Add(new TimelineItemDto(row.OccurredAtUtc.ToLocalTime(), DealTimelineKind.Interaction,
-                row.Type.ToString(), row.Note, name));
+                directionText is null ? row.Type.ToString() : $"{row.Type} — {directionText}",
+                row.Note, name));
         }
         var deals = await uow.Deals.ListByLeadAsync(leadId);
         foreach (var deal in deals)
@@ -509,6 +612,45 @@ public sealed class LeadService(
         }
         return ServiceResult<IReadOnlyList<TimelineItemDto>>.Success(
             items.OrderByDescending(item => item.When).ToList());
+    }
+
+    public async Task<ServiceResult<bool>> SetAppointmentAsync(Guid leadId, DateTime? localDateTime)
+    {
+        var permission = access.RequireDataMutation("set a viewing date");
+        if (!permission.Ok)
+            return ServiceResult<bool>.Fail(permission.Message);
+
+        var scope = access.GetDataReadScope("leads");
+        if (!scope.Ok)
+            return ServiceResult<bool>.Fail(scope.Message);
+
+        await using var uow = uowFactory.Create();
+        var lead = await uow.Leads.GetAsync(leadId, scope.Value);
+        if (lead is null)
+            return ServiceResult<bool>.Fail("That lead was not found or is outside your access scope.");
+
+        var leadPermission = access.RequireLeadMutation(lead, "set a viewing date");
+        if (!leadPermission.Ok)
+            return ServiceResult<bool>.Fail(leadPermission.Message);
+        if (lead.Stage is LeadStage.Closed or LeadStage.Lost)
+            return ServiceResult<bool>.Fail("A viewing date can only be set on an open lead.");
+
+        var appointmentAtUtc = localDateTime?.ToUniversalTime();
+        if (appointmentAtUtc is { } appointment && appointment < clock.UtcNow)
+            return ServiceResult<bool>.Fail("The viewing date cannot be in the past.");
+
+        lead.AppointmentAtUtc = appointmentAtUtc;
+        try
+        {
+            await uow.ExecuteInTransactionAsync(async () => await uow.SaveAsync());
+        }
+        catch (DealLifecycleConcurrencyConflictException)
+        {
+            return ServiceResult<bool>.Fail(
+                "This lead changed while you were setting its viewing date. Reload and try again.");
+        }
+
+        return ServiceResult<bool>.Success(true, "Viewing date saved.");
     }
 
     public async Task<ServiceResult<bool>> ReassignLeadAsync(Guid leadId, Guid toStaffId, string? note = null)

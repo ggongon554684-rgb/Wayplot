@@ -5,24 +5,66 @@ using WayPlot.UI;
 
 namespace WayPlot.Views;
 
-public partial class CompanyProfileDialog : Form
+public partial class CompanyProfileDialog : DialogBase
 {
+    private readonly FieldRow _errorRow;
     private CompanyProfileVersion? _current;
 
     public CompanyProfileDialog()
     {
-        InitializeComponent();
-        BackColor = Theme.Page;
-        Font = Theme.Body;
-        lblTitle.Font = Theme.Heading;
-        lblTitle.ForeColor = Theme.Navy;
-        lblVersion.Font = Theme.Small;
-        lblVersion.ForeColor = Theme.Muted;
-        lblError.ForeColor = ColorTranslator.FromHtml("#8F2A1B");
-        ButtonStyle.Apply(btnSave, true);
-        ButtonStyle.Apply(btnCancel, false);
+        Heading = "Company profile";
+        Text = "Company profile";
+        // The dialog is reached from the account menu as well as the Team screen, so the heading
+        // says what the details are for instead of only naming the feature.
+
+        txtName = new TextBox { Dock = DockStyle.Fill, MaxLength = 150 };
+        txtContactNumbers = new TextBox { Dock = DockStyle.Fill, MaxLength = 200 };
+        txtEmail = new TextBox { Dock = DockStyle.Fill, MaxLength = 254 };
+        txtAddress = new TextBox
+        {
+            Dock = DockStyle.Fill,
+            Multiline = true,
+            ScrollBars = ScrollBars.Vertical,
+            MaxLength = 500,
+            MinimumSize = new Size(0, LogicalToDeviceUnits(96))
+        };
+        lblVersion = new Label
+        {
+            AutoSize = true,
+            Font = Theme.Small,
+            ForeColor = Theme.TextMuted
+        };
+        _errorRow = new FieldRow(new Label { AutoSize = true }) { LabelText = "Message" };
+
+        var section = new FormSection("Company details");
+        section.AddRows([
+            new FieldRow(new Label
+            {
+                AutoSize = true,
+                Font = Theme.Small,
+                ForeColor = Theme.TextMuted,
+                MaximumSize = new Size(LogicalToDeviceUnits(520), 0),
+                Text = "These details appear on the documents and CSV files this workspace produces.",
+                UseMnemonic = false
+            }),
+            new FieldRow(txtName) { LabelText = "Company name", Required = true },
+            new FieldRow(txtContactNumbers) { LabelText = "Contact numbers" },
+            new FieldRow(txtEmail) { LabelText = "Email" },
+            new FieldRow(txtAddress) { LabelText = "Address shown on documents" },
+            new FieldRow(lblVersion) { LabelText = "Saved version" },
+            _errorRow
+        ]);
+        AddSection(section);
+
+        toolTip = new ToolTip();
+        btnCancel = AddFooterButton("Cancel", false, DialogResult.Cancel);
+        // The save result sets DialogResult.OK itself, so the button keeps DialogResult.None.
+        btnSave = AddFooterButton("Save profile", true, DialogResult.None);
+        AcceptButton = btnSave;
+        CancelButton = btnCancel;
         btnSave.Click += (_, _) =>
             AsyncUiEvent.Run(this, SaveAsync, "The company profile could not be saved. Try again.");
+        FitToContent();
     }
 
     [Browsable(false)]
@@ -75,7 +117,7 @@ public partial class CompanyProfileDialog : Form
     {
         if (SaveHandler is null) return;
         btnSave.Enabled = false;
-        lblError.Visible = false;
+        _errorRow.ClearError();
         try
         {
             var result = await SaveHandler(new CompanyProfileRequest(
@@ -88,8 +130,7 @@ public partial class CompanyProfileDialog : Form
             if (IsDisposed) return;
             if (!result.Ok)
             {
-                lblError.Text = result.Message;
-                lblError.Visible = true;
+                _errorRow.SetError(result.Message);
                 return;
             }
             DialogResult = DialogResult.OK;
@@ -97,10 +138,7 @@ public partial class CompanyProfileDialog : Form
         catch (Exception)
         {
             if (!IsDisposed)
-            {
-                lblError.Text = "The company profile could not be saved. Reload and try again.";
-                lblError.Visible = true;
-            }
+                _errorRow.SetError("The company profile could not be saved. Reload and try again.");
         }
         finally
         {

@@ -28,7 +28,7 @@ Non-deleted contacts have unique phone numbers under `UX_Contact_Phone` and uniq
 |---|---|---|---|
 | Deal summary | `DealService.GetDealSummaryAsync(Guid)` | Scoped roles | Agent sees only own deals; Admin/Branch scope applies. |
 | Deal summaries | `DealService.GetDealSummariesForContactAsync(Guid)` | Scoped roles | Newest deal cards for one contact; Agent sees own deals only. |
-| Status refresh | `DealService.RefreshDealStatusesAsync()` | Any role | Sets confirmed nonterminal deals `Current` or `Overdue` as of `TimeProvider`; Version conflicts skip. |
+| Status refresh | `DealService.RefreshDealStatusesAsync()` | Agents/Tenant Admins refresh; Branch Managers get a no-op; Super Admin and unauthenticated callers are refused | Sets confirmed nonterminal deals `Current` or `Overdue` as of `TimeProvider`; Version conflicts skip. Branch Managers get `Success(false)` with no writes; other refusals use the standard mutation message. |
 | People | `ContactService.ListPeopleAsync(PeopleFilter)` | Tenant-readable roles | Contacts follow Run E; owners follow parcel visibility; merge only by normalized digits. |
 | Add lead | `LeadService.AddLeadForContactAsync(Guid, Guid, string?, Guid?)` | Agent/Admin | Available parcel, one open lead per lot, Agent owns assignment; Admin uses supplied/contact agent or refuses. |
 | Switch lot | `LeadService.SwitchLotAsync(Guid, Guid, string?)` | Agent/Admin | Eligible open lead only; creates new lead and loses old lead in one transaction. |
@@ -130,3 +130,192 @@ As-of date: **2026-11-18**. Confirmation date: **2026-09-01**. Terms: net price 
 - Installments paid: 0 of 0.
 
 Code walk: `DealScheduleBuilder` emits reservation, down payment, and one full-payment remainder obligation on 2026-09-01. Confirmed payments cover all obligations in order. Balance is zero, PercentPaid is 100, and no next obligation remains.
+
+## Landowner payouts
+
+- `LandownerPayoutService.ListPayoutsForDealAsync(Guid)` and `RecordPayoutAsync(RecordLandownerPayoutRequest)` are Tenant Admin only. Agent, Branch Manager, and Super Admin are refused by the service; the Deals UI hides payouts from those roles.
+- A payout belongs to the selected deal and the owner on that deal's parcel. The service derives `OwnerId` from the deal and records the current staff ID; callers cannot supply an owner.
+- Payouts may be recorded only for confirmed deals in Current, Overdue, or FullyPaid status. Unconfirmed, Cancelled, and Defaulted deals are refused.
+- The sum of a deal's landowner payouts cannot exceed its confirmed payments received. Only `PaymentStatus.Confirmed` payments count; AwaitingAdmin and Returned payments are excluded. Recording rereads deal payments and payouts inside a transaction, touches the deal's Version token, and refuses a Version conflict.
+- Amounts must be positive with at most two decimal places. References are trimmed, required, and limited to 100 characters; a second payout for the same deal with the same reference (case-insensitive) and amount is refused.
+- `PaidAtUtc` is the request's local date converted to UTC and cannot be in the future. Payouts are append-only in this run: there is no edit or delete path. Deal cancellation or default does not change landowner payouts.
+- Each recorded payout raises the existing `PayoutChanged` event with `PayoutKind.LandownerPayout`.
+
+## Documents
+
+- `DocumentService.ListForDealAsync(Guid)` and `ListForParcelAsync(Guid)` return metadata only, newest first. `OpenAsync(Guid)` returns content only after the caller passes the target's read-scope check.
+- `AddForDealAsync(AddDealDocumentRequest)` allows Tenant Admins and Agents on their own deals; `AddForParcelAsync(AddParcelDocumentRequest)` allows Tenant Admins and Agents assigned to the parcel. Branch Managers have Tier C, branch-scoped read-only access; Super Admin is refused. `RemoveAsync(Guid)` is Tenant Admin only.
+- Each document targets exactly one deal or parcel. Deal types are Contract, DeedOfSale, BuyerId and Receipt; parcel types are Title and TaxDeclaration. PDF, JPG and PNG signatures must match the extension; files are limited to 5 MB and 20 documents per target. Display names are cleaned and capped at 150 characters.
+- Any deal status allows attachment when the caller can access the deal. Bytes are stored in the one-to-one `DocumentData` row; `Document.StoragePath` remains a database locator (`db:<document id>`), never a filesystem path. `UploadedByStaffId` is the current staff ID. Adds re-count within a transaction and touch the target's Version token; removal uses the Document Version token and soft delete.
+- Open writes a GUID-named temporary file under the WayPlot user-temp folder. The app clears these files at startup and sign-out. No existing domain event fits document changes, so document operations raise none.
+
+## Read-only tenants
+
+- `TenantReadOnlyPolicy.IsReadOnly` treats a non-Active or expired tenant, or a latest subscription that is Expired, Suspended, or expired, as read-only. No subscription row alone does not make the tenant read-only.
+- `AuthController` calculates the flag at login, `SessionStarter` carries it into `SessionContext` and `ICurrentUser`, and the shell displays a persistent banner. `TenantAccessPolicy` checks role/identity before the read-only refusal for shared mutation rules. Reads remain available.
+- `TenantUnitOfWork.SaveAsync` refuses saves from read-only, non-system sessions. System operations are exempt for provisioning, migrations, and seeding. `DealService.RefreshDealStatusesAsync` refuses Super Admin and unauthenticated callers; Branch Managers and read-only callers receive success with zero updates and no write.
+
+## Contact and owner edit
+
+- `ContactService.UpdateAsync(UpdateContactRequest)` allows the assigned Agent or any Tenant Admin. Phone and email use the capture normalization rules; collisions return the same generic duplicate message without identifying the matching contact. Branch Managers and Super Admin are refused.
+- `ContactService.ArchiveContactAsync(Guid)` is Tenant Admin only and soft-deletes the contact. It refuses while the contact has a lead outside Closed/Lost or a deal in Current/Overdue.
+- `ParcelService.UpdateOwnerAsync(UpdateOwnerRequest)` allows Agents and Tenant Admins. `ArchiveOwnerAsync(Guid)` is Tenant Admin only and refuses while the owner has a non-archived parcel. Owner changes have no matching existing domain event, so none is raised.
+- Updates and archives use a transaction and entity Version token; conflicts return a clean reload-and-retry message.
+
+## Viewing date
+
+- `LeadService.SetAppointmentAsync(Guid, DateTime?)` lets an assigned Agent or Tenant Admin set or clear `Lead.AppointmentAtUtc` on an open lead. Input is local time converted to UTC; setting a past date is refused. No reminder is created.
+- The lead drawer shows the current viewing date and mutes the date control for finished leads or read-only sessions.
+
+## Contact channels
+
+- `InteractionService.GetContactChannelAsync(Guid, InteractionChannel)` returns a lead contact's phone or email only when the matching consent is true, the address exists, and the caller is the assigned Agent or Tenant Admin. Refusal does not expose contact data.
+- The Text and Email actions open the operating-system handler, then log an interaction with the note “Opened in the user's app.” WayPlot does not send the message.
+
+## Business intelligence (Tier B)
+
+- `BusinessIntelligenceService.LoadAsync(BiFilter)` is read-only. It takes its scope from `TenantAccessPolicy.GetDataReadScope(...)`, so a Tenant Admin sees the tenant, a Branch Manager sees only its branch and an Agent is refused. Nothing is written and no event is raised.
+- The screen is registered as `intelligence` in `NavSection.Intelligence`, requires `Tier.B`, allows TenantAdmin and BranchManager, and is muted when `ITenantFeatures.BusinessIntelligence` is false. Tier A hides it with `TierTooLowReason`.
+- Filters are one period (Last 30 days, Last 90 days, Last 12 months, All time) and one agent. The period bounds Payments by `PaidAtUtc`, Deals by `ConfirmedAtUtc` and Leads by `CreatedAtUtc`; pipeline value, the funnel and deals-by-status are current snapshots and are not date-bound.
+- Six clickable KPI cards: pipeline value, collected, closed value, pending commissions, lead conversion, open leads. Text is left aligned; every number is right aligned, in the cards and in the drilldown numeric columns.
+- Six charts, each a different visual: line (collections vs commissions paid), column (deals by status), donut (lead sources), funnel (leads per stage), horizontal bar (top agents by closed value), stacked column (collections by payment method). Clicking a bar, slice or month opens the matching drilldown.
+- KPI and drilldown keys are stable: `pipeline`, `collections`, `closed`, `pending-commissions`, `conversion`, `open-leads`, `trend`, `deals-status`, `lead-source`, `funnel`, `agents`, `methods`.
+- `BiCalculator` is pure: records plus filter plus the current time produce the snapshot. `BiChartControl` draws all six kinds with GDI+; no chart package was added.
+
+## Reminder rules editor (Tier B, Phase 1.1)
+
+- `ActionRulesService.GetAsync()` reads `action-reminder-rules.v1` through the tenant's read scope, so every role that can see Actions can read the periods. `ActionRulesService.SaveAsync(ActionRulesRequest)` is Tenant Admin only: it runs `TenantAccessPolicy.RequireDataMutation` first (so a Branch Manager is refused as read-only, not as a role), then refuses any other role with `NotTenantAdminMessage`, then validates the ranges and writes nothing on failure.
+- Both methods refuse with `NotInPlanMessage` when `ITenantFeatures.Actions` is false. `CanEdit` and `EditUnavailableReason` show the same answers to the screen, so the muted button and the service cannot disagree.
+- Ranges: quiet-lead days 1 to 90, viewing lead days 0 to 60, payment lead days 0 to 60, whole numbers. A viewing or payment period of 0 means "flag it on the day itself".
+- The JSON contract is unchanged: the three documented field names (`ViewingLeadDays`, `QuietDays`, `PaymentLeadDays`) keep their spelling, and `Version`, `ChangedAtUtc`, `ChangedBy` are additive. Both readers ignore unknown properties, so an older build loads a new row and this build still loads a hand-typed one with per-field fallback to defaults.
+- Writing follows the CompanyProfile pattern: tracked read, expected-version check, transaction, `SettingConcurrencyConflictException` mapped to "The reminder rules changed at the same time. Refresh and try again.", then `TenantSettingChanged(ActionRulesJson.SettingKey)`.
+- `ActionsView` carries a secondary `Reminder rules` button, visible to everyone and muted for a role or plan that cannot save, with the service's reason in the tooltip. `ActionInboxPresenter` exposes `CanEditRules`, `EditRulesUnavailableReason`, `GetRulesAsync` and `SaveRulesAsync`; `ActionRulesDialog` (DialogBase) takes the snapshot and a save handler and closes only after the service answers.
+- Saving reloads the inbox, so the rules line and the derived list change at once; the shell's bell picks the new periods up on its next 30-second poll because it reads the same setting.
+- The empty queue no longer shows a horizontal scrollbar: `FitColumns` drops the vertical-scrollbar lane when there is no scrollbar and gives the reminder column exactly the width that is left, instead of flooring it at 200px.
+
+## Scoring rules editor (Tier B, Phase 1.2)
+
+- `LeadScoringRules.Default` is the documented table and is asserted by test: captured +10, reply +15, more than one parcel +10, viewing requested +25, viewing attended +20, -10 per inactive period of 14 days, Warm at 25, Hot at 60. No documented rule is missing from the code.
+- `LeadScoringRulesService.GetAsync()` / `SaveAsync(LeadScoringRulesRequest)` mirror the reminder editor, gated by `ITenantFeatures.BusinessIntelligence` and Tenant Admin only, on the `lead-scoring-rules.v1` key with the same version metadata, ranges (each point value 0 to 100, inactive days 1 to 365, Warm above 0, Hot above Warm), conflict message and `TenantSettingChanged` dispatch.
+- Scores are computed on read (`LeadService.ScoreAsync` and `GetFileAsync`), never stored, so a saved change applies to the next board load; there is no cache and no recompute step.
+- A reply is a logged interaction on the Call, SMS or Email channel. `Note`, `WalkIn` and `Viewing` do not count as replies, and messages the app sends are not written as Interaction rows at all, so an app-sent text or promo earns no points. A staff-logged call or text does count: `Interaction` has no direction column, so outbound-versus-inbound cannot be told apart from the record.
+- Entry point: a `Scoring rules` button in the Pipeline summary filter card, shown only to a Tenant Admin on a plan that scores leads, using `LeadScoringRulesDialog` (DialogBase) with the same save-handler shape. The board reloads after a save so the pills re-derive at the new thresholds.
+
+## Score visibility (Phase 1.3)
+
+- `LeadScoreCalculator.Breakdown(facts, rules, nowUtc)` returns `LeadScoreBreakdown(Score, Temperature, Contributions)` where each `LeadScoreContribution` is a rule, its points and an optional timestamp. The lines always add up to `Score`, and the total never falls below zero even when the penalty lines are negative.
+- `LeadFileDto.Score` carries the breakdown for the lead file; `ContactLeadCardDto.Temperature` carries the band for the contacts detail rows. Both are null unless the workspace has business intelligence, so a Tier A workspace draws no score and no pill anywhere.
+- `PipelineFilter` gains `Temperature` and `HotFirst`. A band filter narrows each column and the column count follows the filter; `HotFirst` is a stable ordering of Hot before Warm before Cold inside each column. The band filter and the Hot-first checkbox are hidden in a workspace without scoring.
+
+## Agent performance and the BI guard (Phase 1.4)
+
+- `BusinessIntelligenceService` now takes `ICurrentUser` and refuses to rely on navigation: when the role is Agent it forces `BiFilter.AgentStaffId` to the caller's staff ID and refuses any other ID with `OwnPerformanceOnlyMessage`. A session with no staff ID is refused rather than read. Super Admin and a Branch Manager without a branch are still refused by `TenantAccessPolicy` before any query runs.
+- `IsPersonalScope` is true for an Agent. `BiCalculator` drops the `agents` (Top agents) chart whenever an agent filter is set, because one person has nobody to rank.
+- `my-performance` ("My performance") is registered in `NavSection.Intelligence` at `Tier.B`, allows Agent only, and mutes on `ITenantFeatures.BusinessIntelligence`. It hosts the same view with `Personal = true`, which hides the agent filter. Tenant Admin and Branch Manager keep the unchanged `intelligence` screen.
+
+## Shell scrolling (Phase 1.5)
+
+- The shell's content panel sets `AutoScroll = true`. A hosted screen that cannot work in less than its designed height sets `MinimumSize`; the panel then scrolls it instead of squeezing fixed-height rows. A screen without a `MinimumSize` still fills exactly, so business intelligence, which scrolls its own page, never grows a second scrollbar.
+- `CommissionsView` opts in with a 700px minimum height, which is what the earlier minimum-window check found clipped (tiles and recipient cards left the grid off-window at 700px).
+
+## Interaction direction and honest lead scoring (`copilot/direction`)
+
+Before this change a logged Call, SMS or Email counted as a customer reply simply because it existed,
+so an agent logging an outbound call earned the lead reply points for something the customer did not do.
+
+- `InteractionDirection` (`Common/Enums.cs`): `Unknown`, `CustomerToUs`, `UsToCustomer`, `NotApplicable`.
+  Stored as text with a 30-character limit through the tenant context conventions.
+- `Interaction.Direction` is required and defaults to `Unknown`. Rows that existed before the column
+  keep `Unknown` through the migration default, so no lead changes band.
+- `LogInteractionRequest.Direction` is optional and defaults to `Unknown`.
+- `InteractionService.LogAsync` decides the stored direction:
+  - `Call`, `Sms`, `Email`: the caller must pass `CustomerToUs` or `UsToCustomer`. `Unknown` and
+    `NotApplicable` are refused with "Choose who made contact: Customer to us, or Us to customer."
+  - `WalkIn`, `Viewing`, `Note`: the service stores `NotApplicable` and ignores whatever was passed.
+  - Closed and Lost leads still refuse new interactions, and Agent ownership is unchanged.
+- Scoring (`LeadScoreCalculator.Facts`): a reply is a Call, SMS or Email whose direction is
+  `CustomerToUs`, or `Unknown` for a legacy row. `UsToCustomer` earns nothing. No other rule, point
+  value or band changes.
+- Breakdown lines: "Customer replied" (or "Customer replied (n)" when counted) for inbound replies,
+  and "Customer replied (logged before direction existed)" for legacy rows, so the lines still add up
+  to the score.
+- `Lead.LastActivityAtUtc` is unchanged: any logged interaction still resets the quiet-lead clock,
+  including an outbound one. Changing that is a separate decision.
+- `QuickLogPresets` (`Services/DataCollection/QuickLogPresets.cs`) holds the four one-click actions:
+
+| Preset | What it writes | Scoring effect |
+| --- | --- | --- |
+| Customer replied (Call, Text or Email) | Interaction with `CustomerToUs` | +15 reply |
+| We contacted the customer (Call, Text or Email) | Interaction with `UsToCustomer` | none |
+| Viewing attended | Viewing interaction (`NotApplicable`) | attendance rule |
+| Viewing requested | Moves the lead to the `Viewing` stage | request rule |
+
+`Viewing requested` moves the lead because the request rule reads the stage and its history, not the
+appointment date. `SetAppointmentAsync` only sets `AppointmentAtUtc`, which scoring does not read.
+## Promo campaigns by approved audience export (`copilot/p2-promos`)
+
+The desktop app has no token on the API, no provider and only runs while someone is signed in, so a
+campaign is delivered as far as a CRM can carry it: draft, audience by consent, approval, export the
+approved audience, mark as sent, and a send log. Sending is still a person's job.
+
+### Seam
+
+- `IMessageSender.SendAsync(MessageRequest)` returns `MessageSendResult` with `HandedOff`, `Sent` or
+  `Failed`. `ManualHandoffSender` (infrastructure) touches no network, holds no credentials and always
+  answers `HandedOff`, which the campaign service records as an `Exported` row. A provider later
+  implements the same interface and returns `Sent`/`Failed` without changing the service.
+
+### Tables (tenant, additive)
+
+| Table | Purpose |
+| --- | --- |
+| `Campaigns` | Name, ParcelId, Offer, valid dates, Channel (`Sms`/`Email`), Subject (email only), Body, AudienceJson, Status, ReviewNote, submit/review/mark-sent stamps, RecipientCount, CreatedByStaffId |
+| `MessageLogs` | Kind (`Promo`/`PaymentReminder`), CampaignId, ContactId, DealId, Channel, Address, Status (`Exported`/`Sent`/`Skipped`/`Failed`), Reason, QueuedAtUtc, SentAtUtc, SentVia |
+
+Both inherit `BaseEntity` (soft-delete filter, `Version` token, audit). Enums are stored as text,
+30 characters. Foreign keys are `Restrict`; no cascades. `IX_MessageLogs_CampaignId_ContactId` is a
+unique index filtered to `[CampaignId] IS NOT NULL`, so a repeat export can never duplicate a
+recipient. List indexes: `(Status, UpdatedAtUtc)`, `CreatedByStaffId`, `(ContactId, QueuedAtUtc)`,
+`(Status, QueuedAtUtc)`.
+
+Status flow: `Draft → PendingApproval → Approved | Draft (rejected, with a note) → Sent`, plus
+`Cancelled` from Draft/PendingApproval/Approved and `Expired` when a valid date passes.
+
+### `CampaignService`
+
+| Method | Caller | Rule |
+| --- | --- | --- |
+| `LoadAsync` | Campaigns screen | Agent: own campaigns; Tenant Admin: workspace; Branch Manager: branch, read-only |
+| `GetAsync` | Campaigns screen | Same scope; a campaign outside it is "not found" |
+| `SaveDraftAsync` | Campaign editor | Agent edits own drafts only; the Tenant Admin any. Editing an approved, submitted or rejected campaign resets it to Draft and clears the review. Sent/cancelled/expired campaigns are refused |
+| `PreviewAudienceAsync` | Campaign editor | Tier B write permission; returns counts only (eligible, removed for no consent, matched), never a name or address |
+| `SubmitAsync` | Campaign editor | Tier B write; refuses an empty audience, a past `ValidTo`, an empty body and a channel where nobody has consented; stores `RecipientCount` |
+| `ApproveAsync` / `RejectAsync` | Campaigns screen | Tenant Admin only, `PendingApproval` only, stale version refused, rejection needs a note |
+| `ExportAsync` | Campaigns screen | Approved and unexpired only; re-checks consent; writes one `Exported` row per new eligible recipient through `IMessageSender`; re-export adds only new people; an offer whose last day passed turns `Expired` and needs approval again; returns the exact rows written |
+| `MarkSentAsync` | Campaigns screen | Owner or Tenant Admin, approved, after an export; re-checks consent, sets `Sent` + `SentVia = "manual"`, skips withdrawn consent as `Skipped` with reason "consent withdrawn", then sets the campaign to `Sent` |
+| `CancelAsync` | Campaigns screen | Owner or Tenant Admin; Draft/PendingApproval/Approved only |
+| `LoadMessagesAsync` | Campaigns screen | The export/send log for one campaign |
+| `LoadContactMessagesAsync` | Contact screens | A short promo + payment-reminder list for one contact |
+
+Audience rules (`CampaignAudience`, pure): `ContactType.Customer` or `Client` only; optional
+temperature list, parcel list, lead source, plus the campaign's own parcel; consent and an address on
+the campaign channel are required; one row per contact. Temperature is computed with the same
+`LeadScoreCalculator` the pipeline uses, so an audience cannot disagree with the lead's badge.
+
+Export file (`CampaignCsv`, pure): header `Name,Address`, one row per recipient, nothing about the
+lead. A cell beginning with `=`, `+`, `-`, `@`, tab or carriage return is prefixed with an apostrophe
+so it is read as text.
+
+A campaign raises `CampaignChanged` on every status change. It never writes an `Interaction` and never
+touches `Lead.LastActivityAtUtc`, so no lead score, band or quiet-lead reminder changes because of a
+promo.
+
+### Payment reminder text (`MessageService`)
+
+| Method | Caller | Rule |
+| --- | --- | --- |
+| `TextPermission()` | Actions screen | `Actions` in the plan and a role that may mutate; the same sentence mutes the buttons |
+| `PreparePaymentReminderAsync(signature)` | Actions detail card | The reminder must be a payment reminder the caller can currently see; SMS consent and a phone are required; returns the words to copy |
+| `MarkPaymentReminderTextedAsync(signature)` | Actions detail card | Same checks; writes one `MessageLog` (`Kind = PaymentReminder`, `Sent`, `SentVia = "manual"`); the reminder is not dismissed |
+
+The Actions card says the app prepares the text and records it; it does not send anything.

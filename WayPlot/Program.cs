@@ -1,10 +1,12 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using WayPlot.domain.Common;
 using WayPlot.domain.Contracts;
 using WayPlot.domain.Interfaces;
 using WayPlot.infrastructure;
 using WayPlot.Presenters;
 using WayPlot.Views;
+using WayPlot.domain.Services.Actions;
 using WayPlot.domain.Services.DataCollection;
 using WayPlot.domain.Services.MainTransaction;
 using WayPlot.domain.Services.Admin;
@@ -18,6 +20,20 @@ internal static class Program
     private static void Main()
     {
         ApplicationConfiguration.Initialize();
+        AppScreenExtensions.RegisterExtensions();
+        TimingLog.Info = AppLog.Info;
+        try
+        {
+            DocumentTempFiles.Cleanup();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            MessageBox.Show(
+                "Some temporary document files could not be cleared.",
+                "WayPlot CRM",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Warning);
+        }
 
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
         {
@@ -39,101 +55,33 @@ internal static class Program
         // The shell is built after login, from the signed-in user's LoginResult.
         builder.Services.AddSingleton<Func<LoginResult, MainShell>>(sp => login =>
         {
-            var presenter = new MainShellPresenter(login, sp.GetRequiredService<ITenantFeatures>());
-            var views = new Dictionary<string, Func<Control>>
+            var modules = AppModules.Build(sp, mapTileOptions);
+            var presenter = new MainShellPresenter(
+                login,
+                sp.GetRequiredService<ICurrentUser>(),
+                modules,
+                sp.GetRequiredService<ITenantFeatures>());
+            var views = modules.ToDictionary(module => module.Key, module => module.Factory);
+            var shell = new MainShell(presenter, views, sp.GetRequiredService<ActionInboxService>());
+
+            // The name in the top bar opens the account; the company profile it links to is the
+            // workspace's letterhead, editable by a Tenant Admin and readable by everyone else.
+            var companyProfile = sp.GetRequiredService<CompanyProfileService>();
+            var canEditProfile = login.Role == Roles.TenantAdmin;
+            shell.AccountRequested = () =>
             {
-                ["parcel-map"] = () =>
+                using var dialog = new AccountDialog(login, canEditProfile)
                 {
-                    var view = new ParcelMapView();
-                    view.ConfigureMapTiles(mapTileOptions);
-                    view.Presenter = new ParcelMapPresenter(
-                        view, sp.GetRequiredService<ParcelService>(), sp.GetRequiredService<LeadService>(),
-                        sp.GetRequiredService<ContactService>(), sp.GetRequiredService<InteractionService>(),
-                        sp.GetRequiredService<ParcelPhotoService>(),
-                        sp.GetRequiredService<TenantAccessPolicy>());
-                    return view;
-                },
-                ["contacts"] = () =>
-                {
-                    var view = new ContactsView();
-                    view.Presenter = new ContactsPresenter(
-                        view,
-                        sp.GetRequiredService<ContactService>(),
-                        sp.GetRequiredService<ContactImportService>(),
-                        sp.GetRequiredService<LeadService>(),
-                        sp.GetRequiredService<ParcelService>(),
-                        sp.GetRequiredService<WayPlot.domain.Services.Admin.StaffService>(),
-                        sp.GetRequiredService<DealService>(),
-                        sp.GetRequiredService<ICurrentUser>(),
-                        sp.GetRequiredService<TenantAccessPolicy>());
-                    return view;
-                },
-                ["pipeline"] = () =>
-                {
-                    var view = new PipelineView();
-                    view.Presenter = new PipelinePresenter(
-                        view,
-                        sp.GetRequiredService<LeadService>(),
-                        sp.GetRequiredService<InteractionService>(),
-                        sp.GetRequiredService<ParcelService>(),
-                        sp.GetRequiredService<DealService>(),
-                        sp.GetRequiredService<WayPlot.domain.Services.Admin.StaffService>(),
-                        sp.GetRequiredService<IPipelineStageProvider>(),
-                        sp.GetRequiredService<PipelineConfigService>(),
-                        sp.GetRequiredService<ICurrentUser>(),
-                        sp.GetRequiredService<TenantAccessPolicy>());
-                    return view;
-                },
-                ["deals"] = () =>
-                {
-                    var view = new DealsView();
-                    view.Presenter = new DealsPresenter(
-                        view,
-                        sp.GetRequiredService<DealService>(),
-                        sp.GetRequiredService<ICurrentUser>(),
-                        sp.GetRequiredService<IPipelineStageProvider>());
-                    return view;
-                },
-                ["commissions"] = () =>
-                {
-                    var view = new CommissionsView();
-                    view.Presenter = new CommissionsPresenter(
-                        view,
-                        sp.GetRequiredService<CommissionService>(),
-                        sp.GetRequiredService<ICurrentUser>(),
-                        sp.GetRequiredService<ITenantFeatures>(),
-                        sp.GetRequiredService<WayPlot.domain.Services.Admin.CompanyProfileService>(),
-                        sp.GetRequiredService<WayPlot.domain.Services.Admin.StaffService>(),
-                        sp.GetRequiredService<ParcelService>());
-                    return view;
-                },
-                ["team"] = () =>
-                {
-                    var view = new TeamAdminView();
-                    view.Presenter = new TeamAdminPresenter(
-                        sp.GetRequiredService<WayPlot.domain.Services.Admin.StaffService>(),
-                        sp.GetRequiredService<LeadService>(),
-                        sp.GetRequiredService<ContactService>(),
-                        sp.GetRequiredService<ParcelService>(),
-                        sp.GetRequiredService<WayPlot.domain.Services.Admin.CompanyProfileService>(),
-                        sp.GetRequiredService<ITenantFeatures>().Branching,
-                        sp.GetRequiredService<ICurrentUser>().UserId);
-                    return view;
-                },
-                ["review"] = () =>
-                {
-                    var view = new AdminReviewView();
-                    view.Presenter = new AdminReviewPresenter(
-                        sp.GetRequiredService<DealService>(),
-                        sp.GetRequiredService<CommissionService>(),
-                        sp.GetRequiredService<IPipelineStageProvider>());
-                    return view;
-                }
+                    LoadProfile = companyProfile.GetAsync,
+                    SaveProfile = companyProfile.SaveAsync
+                };
+                dialog.ShowDialog(shell);
             };
-            return new MainShell(presenter, views);
+            return shell;
         });
 
         builder.Services.AddTransient<LoginForm>();
+        builder.Services.AddTransient<DocumentsDialog>();
 
         using var host = builder.Build();
         Application.Run(host.Services.GetRequiredService<LoginForm>());
