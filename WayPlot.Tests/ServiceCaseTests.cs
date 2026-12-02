@@ -123,6 +123,52 @@ public sealed class ServiceCaseTests
     }
 
     [Fact]
+    public async Task Tenant_admin_can_delete_a_feedback_entry()
+    {
+        var harness = new Harness(Roles.TenantAdmin, AdminId);
+        harness.AddContact();
+        var created = await harness.Cases.RecordAsync(Request(
+            ServiceCaseKind.Feedback, ContactId, rating: 4));
+        Assert.True(created.Ok, created.Message);
+
+        var deleted = await harness.Cases.DeleteFeedbackAsync(created.Value!.Id);
+
+        Assert.True(deleted.Ok, deleted.Message);
+        Assert.Equal("Feedback deleted.", deleted.Message);
+        Assert.Empty(harness.ServiceCases.Cases);
+    }
+
+    [Fact]
+    public async Task An_agent_cannot_delete_feedback()
+    {
+        var harness = new Harness(Roles.Agent, AgentId);
+        harness.AddContact();
+        var created = await harness.Cases.RecordAsync(Request(
+            ServiceCaseKind.Feedback, ContactId, rating: 4));
+        Assert.True(created.Ok, created.Message);
+
+        var deleted = await harness.Cases.DeleteFeedbackAsync(created.Value!.Id);
+
+        Assert.False(deleted.Ok);
+        Assert.Single(harness.ServiceCases.Cases);
+    }
+
+    [Fact]
+    public async Task A_complaint_cannot_be_deleted_as_feedback()
+    {
+        var harness = new Harness(Roles.TenantAdmin, AdminId);
+        harness.AddContact();
+        var created = await harness.Cases.RecordAsync(Request(ServiceCaseKind.Complaint, ContactId));
+        Assert.True(created.Ok, created.Message);
+
+        var deleted = await harness.Cases.DeleteFeedbackAsync(created.Value!.Id);
+
+        Assert.False(deleted.Ok);
+        Assert.Contains("Only feedback", deleted.Message, StringComparison.Ordinal);
+        Assert.Single(harness.ServiceCases.Cases);
+    }
+
+    [Fact]
     public async Task Inquiry_resolution_and_reopen_follow_the_allowed_transitions()
     {
         var harness = new Harness(Roles.Agent, AgentId);
@@ -594,6 +640,7 @@ public sealed class ServiceCaseTests
         }
 
         public void Add(ServiceCase serviceCase) => Cases.Add(serviceCase);
+        public void Remove(ServiceCase serviceCase) => Cases.Remove(serviceCase);
     }
 
     private sealed class FakeStageHistoryRepository : IStageHistoryRepository

@@ -145,6 +145,10 @@ public sealed class ContactsPresenter(
         serviceCases?.ResolveAsync(caseId, note)
         ?? Task.FromResult(ServiceResult<bool>.Fail("Case handling is unavailable."));
 
+    public Task<ServiceResult<bool>> DeleteFeedbackAsync(Guid caseId) =>
+        serviceCases?.DeleteFeedbackAsync(caseId)
+        ?? Task.FromResult(ServiceResult<bool>.Fail("Case handling is unavailable."));
+
     public Task<ServiceResult<bool>> ReopenServiceCaseAsync(Guid caseId) =>
         serviceCases?.ReopenAsync(caseId)
         ?? Task.FromResult(ServiceResult<bool>.Fail("Case handling is unavailable."));

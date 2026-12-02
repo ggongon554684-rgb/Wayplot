@@ -1210,6 +1210,11 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
                      && serviceCase.Status == ServiceCaseStatus.Resolved)
                 AddCaseAction(actions, "Reopen", () => RunCaseActionAsync(
                     serviceCase.Id, _presenter.ReopenServiceCaseAsync));
+
+            // A feedback entry has no workflow left, so a Tenant Admin can remove it outright.
+            if (serviceCase.Kind == ServiceCaseKind.Feedback)
+                AddCaseAction(actions, "Delete feedback", () => DeleteFeedbackAsync(serviceCase),
+                    ButtonKind.Danger);
         }
         else if (_presenter.IsAgent
                  && serviceCase.Kind == ServiceCaseKind.Inquiry
@@ -1225,10 +1230,11 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
         return actions;
     }
 
-    private void AddCaseAction(FlowLayoutPanel actions, string text, Func<Task> click)
+    private void AddCaseAction(
+        FlowLayoutPanel actions, string text, Func<Task> click, ButtonKind kind = ButtonKind.Navy)
     {
-        var button = new StyledButton { Text = text, AutoSize = true, Kind = ButtonKind.Navy };
-        ButtonStyle.Apply(button, ButtonKind.Navy);
+        var button = new StyledButton { Text = text, AutoSize = true, Kind = kind };
+        ButtonStyle.Apply(button, kind);
         button.Click += (_, _) => AsyncUiEvent.Run(
             this, click, "Could not update the case. Try again.");
         actions.Controls.Add(button);
@@ -1297,6 +1303,35 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
             return;
         }
         await OpenDetailAsync(person);
+        ShowStatus(result.Message, false);
+    }
+
+    /// <summary>
+    /// Removes one feedback entry for a Tenant Admin. The confirmation names the entry so a busy
+    /// list cannot lose the wrong rating, and the server refuses anything that is not feedback.
+    /// </summary>
+    private async Task DeleteFeedbackAsync(ServiceCaseListItem serviceCase)
+    {
+        if (_presenter is null || _selectedPerson is not { } selectedPerson) return;
+        var summary = serviceCase.Summary.Length > 120
+            ? serviceCase.Summary[..120] + "…"
+            : serviceCase.Summary;
+        var confirm = MessageBox.Show(
+            FindForm(),
+            $"Delete this feedback? This cannot be undone.{Environment.NewLine}{Environment.NewLine}\"{summary}\"",
+            "Delete feedback",
+            MessageBoxButtons.YesNo,
+            MessageBoxIcon.Warning,
+            MessageBoxDefaultButton.Button2);
+        if (confirm != DialogResult.Yes) return;
+
+        var result = await _presenter.DeleteFeedbackAsync(serviceCase.Id);
+        if (!result.Ok)
+        {
+            ShowStatus(result.Message, true);
+            return;
+        }
+        await OpenDetailAsync(selectedPerson);
         ShowStatus(result.Message, false);
     }
 

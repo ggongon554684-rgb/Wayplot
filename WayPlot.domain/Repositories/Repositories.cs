@@ -239,4 +239,5 @@ public interface IServiceCaseRepository
     Task<IReadOnlyList<ServiceCase>> ListOpenComplaintsAsync(
         TenantDataScope scope, Guid? excludedSubjectStaffId = null);
     void Add(ServiceCase serviceCase);
+    void Remove(ServiceCase serviceCase);
 }

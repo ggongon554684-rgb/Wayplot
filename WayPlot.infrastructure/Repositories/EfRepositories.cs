@@ -807,6 +807,7 @@ internal sealed class ServiceCaseRepository(TenantDbContext db) : IServiceCaseRe
             .ToListAsync();
 
     public void Add(ServiceCase serviceCase) => db.ServiceCases.Add(serviceCase);
+    public void Remove(ServiceCase serviceCase) => db.ServiceCases.Remove(serviceCase);
 
     internal static IQueryable<ServiceCase> ApplyScope(
         TenantDbContext db,

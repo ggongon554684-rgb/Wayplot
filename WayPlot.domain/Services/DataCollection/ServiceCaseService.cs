@@ -226,6 +226,42 @@ public sealed class ServiceCaseService(
             return null;
         });
 
+    /// <summary>
+    /// Removes one feedback entry. Feedback is the only kind that can be deleted: it records an
+    /// opinion and its rating with no workflow left to protect, while a complaint or inquiry keeps
+    /// the trail of what was done about it. Tenant Admin only.
+    /// </summary>
+    public async Task<ServiceResult<bool>> DeleteFeedbackAsync(Guid caseId)
+    {
+        var permission = access.RequireTenantAdmin("delete feedback");
+        if (!permission.Ok)
+            return ServiceResult<bool>.Fail(permission.Message);
+        var scope = access.GetDataReadScope("service cases");
+        if (!scope.Ok)
+            return ServiceResult<bool>.Fail(scope.Message);
+
+        await using var uow = uowFactory.Create();
+        var serviceCase = await uow.ServiceCases.GetAsync(caseId, scope.Value);
+        if (serviceCase is null)
+            return ServiceResult<bool>.Fail("That feedback was not found or is outside your access scope.");
+        if (serviceCase.Kind != ServiceCaseKind.Feedback)
+            return ServiceResult<bool>.Fail("Only feedback can be deleted. Resolve a complaint or inquiry instead.");
+
+        uow.ServiceCases.Remove(serviceCase);
+        try
+        {
+            await uow.ExecuteInTransactionAsync(async () => await uow.SaveAsync());
+        }
+        catch (ServiceCaseConcurrencyConflictException)
+        {
+            return ServiceResult<bool>.Fail("The feedback changed concurrently. Reload and try again.");
+        }
+
+        await events.DispatchAsync(new ServiceCaseChanged(
+            serviceCase.Id, serviceCase.Kind, serviceCase.Status, clock.UtcNow));
+        return ServiceResult<bool>.Success(true, "Feedback deleted.");
+    }
+
     public async Task<ServiceResult<Guid>> ConvertInquiryToLeadAsync(
         Guid caseId, Guid parcelId, string? note = null)
     {
