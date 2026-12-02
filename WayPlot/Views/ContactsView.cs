@@ -930,16 +930,27 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
         if (IsDisposed) return;
         _detailCases = result.Ok && result.Value is not null ? result.Value : [];
 
-        var section = CreateDetailSection("Feedback & cases");
-        var header = new FlowLayoutPanel
+        var section = CreateDetailSection("Feedback and cases");
+
+        // Two stacking rows inside a one-column table: the filters, then the record actions. A bare
+        // auto-sized flow panel measured as wide as its longest line and the detail pane clipped the
+        // record buttons off the right edge, so the table's single percent column supplies the width
+        // that lets both rows wrap inside the pane instead.
+        var header = new TableLayoutPanel
         {
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 1,
+            RowCount = 2,
             Dock = DockStyle.Top,
-            FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = true,
+            BackColor = Theme.Surface,
             Margin = Padding.Empty
         };
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        header.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        header.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        var filterRow = NewActionRow();
+        var actionRow = NewActionRow();
         var openCount = _detailCases.Count(serviceCase => serviceCase.Status != ServiceCaseStatus.Resolved);
         var resolvedCount = _detailCases.Count(serviceCase => serviceCase.Status == ServiceCaseStatus.Resolved);
         var openFilter = new StyledButton
@@ -966,8 +977,8 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
             SetCaseFilterStyle(openFilter, resolvedFilter, true);
             RenderServiceCases(section, header);
         };
-        header.Controls.Add(openFilter);
-        header.Controls.Add(resolvedFilter);
+        filterRow.Controls.Add(openFilter);
+        filterRow.Controls.Add(resolvedFilter);
 
         var canRecord = _presenter.CanRecordCases;
         var recordEnabled = canRecord && !IsWorkspaceReadOnly;
@@ -988,9 +999,11 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
             button.Click += (_, _) => AsyncUiEvent.Run(
                 this, () => OpenServiceCaseDialogAsync(person, kind),
                 "Could not record the case. Try again.");
-            header.Controls.Add(button);
+            actionRow.Controls.Add(button);
         }
         SetCaseFilterStyle(openFilter, resolvedFilter, false);
+        header.Controls.Add(filterRow, 0, 0);
+        header.Controls.Add(actionRow, 0, 1);
         section.Content.Controls.Add(header);
 
         if (!result.Ok || result.Value is null)
@@ -1000,6 +1013,17 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
 
         detailBody.Controls.Add(section);
     }
+
+    /// <summary>One wrapping row of buttons inside the Feedback and cases header.</summary>
+    private static FlowLayoutPanel NewActionRow() => new()
+    {
+        AutoSize = true,
+        AutoSizeMode = AutoSizeMode.GrowAndShrink,
+        Dock = DockStyle.Fill,
+        FlowDirection = FlowDirection.LeftToRight,
+        WrapContents = true,
+        Margin = Padding.Empty
+    };
 
     private static void SetCaseFilterStyle(
         StyledButton openFilter, StyledButton resolvedFilter, bool showingResolved)
@@ -1038,6 +1062,8 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
                 section.Content.Controls.Add(CreateServiceCaseCard(serviceCase));
         }
 
+        // Cards added after the header would otherwise dock above it.
+        header.BringToFront();
         section.Content.PerformLayout();
         section.PerformLayout();
         detailBody.PerformLayout();
