@@ -1531,6 +1531,15 @@ namespace WayPlot.infrastructure.Migrations.Tenant
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("ArchiveReason")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("ArchivedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("ArchivedByStaffId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid?>("AssignedToStaffId")
                         .HasColumnType("uniqueidentifier");
 

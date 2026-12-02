@@ -123,49 +123,114 @@ public sealed class ServiceCaseTests
     }
 
     [Fact]
-    public async Task Tenant_admin_can_delete_a_feedback_entry()
+    public async Task Tenant_admin_archives_feedback_with_the_reason_kept_on_the_record()
     {
         var harness = new Harness(Roles.TenantAdmin, AdminId);
         harness.AddContact();
         var created = await harness.Cases.RecordAsync(Request(
             ServiceCaseKind.Feedback, ContactId, rating: 4));
         Assert.True(created.Ok, created.Message);
+        Assert.True(created.Value!.CanArchive);
 
-        var deleted = await harness.Cases.DeleteFeedbackAsync(created.Value!.Id);
+        var archived = await harness.Cases.ArchiveCaseAsync(created.Value.Id, "Duplicate entry");
 
-        Assert.True(deleted.Ok, deleted.Message);
-        Assert.Equal("Feedback deleted.", deleted.Message);
-        Assert.Empty(harness.ServiceCases.Cases);
+        Assert.True(archived.Ok, archived.Message);
+        Assert.Equal("Case archived.", archived.Message);
+        var stored = Assert.Single(harness.ServiceCases.Cases);
+        Assert.NotNull(stored.ArchivedAtUtc);
+        Assert.Equal(AdminId, stored.ArchivedByStaffId);
+        Assert.Equal("Duplicate entry", stored.ArchiveReason);
     }
 
     [Fact]
-    public async Task An_agent_cannot_delete_feedback()
+    public async Task Archiving_needs_a_reason()
+    {
+        var harness = new Harness(Roles.TenantAdmin, AdminId);
+        harness.AddContact();
+        var created = await harness.Cases.RecordAsync(Request(
+            ServiceCaseKind.Feedback, ContactId, rating: 4));
+
+        var archived = await harness.Cases.ArchiveCaseAsync(created.Value!.Id, "   ");
+
+        Assert.False(archived.Ok);
+        Assert.Contains("reason", archived.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Null(Assert.Single(harness.ServiceCases.Cases).ArchivedAtUtc);
+    }
+
+    [Fact]
+    public async Task An_agent_cannot_archive_a_case()
     {
         var harness = new Harness(Roles.Agent, AgentId);
         harness.AddContact();
         var created = await harness.Cases.RecordAsync(Request(
             ServiceCaseKind.Feedback, ContactId, rating: 4));
-        Assert.True(created.Ok, created.Message);
 
-        var deleted = await harness.Cases.DeleteFeedbackAsync(created.Value!.Id);
+        var archived = await harness.Cases.ArchiveCaseAsync(created.Value!.Id, "Cleaning up");
 
-        Assert.False(deleted.Ok);
-        Assert.Single(harness.ServiceCases.Cases);
+        Assert.False(archived.Ok);
+        Assert.Null(Assert.Single(harness.ServiceCases.Cases).ArchivedAtUtc);
     }
 
     [Fact]
-    public async Task A_complaint_cannot_be_deleted_as_feedback()
+    public async Task A_resolved_complaint_can_be_archived_and_an_open_one_cannot()
+    {
+        var admin = new Harness(Roles.TenantAdmin, AdminId);
+        admin.AddContact();
+        var created = await admin.Cases.RecordAsync(Request(ServiceCaseKind.Complaint, ContactId));
+        Assert.True(created.Ok, created.Message);
+
+        var whileOpen = await admin.Cases.ArchiveCaseAsync(created.Value!.Id, "Noise");
+        Assert.False(whileOpen.Ok);
+        Assert.Contains("resolved complaint", whileOpen.Message, StringComparison.Ordinal);
+
+        var review = await admin.Cases.StartReviewAsync(created.Value.Id);
+        Assert.True(review.Ok, review.Message);
+        var resolved = await admin.Cases.ResolveAsync(created.Value.Id, "Handled.");
+        Assert.True(resolved.Ok, resolved.Message);
+
+        var archived = await admin.Cases.ArchiveCaseAsync(created.Value.Id, "Settled with the client.");
+        Assert.True(archived.Ok, archived.Message);
+    }
+
+    [Fact]
+    public async Task An_unresolved_complaint_is_archivable_once_its_deal_defaulted()
+    {
+        var harness = new Harness(Roles.TenantAdmin, AdminId);
+        var complaint = new ServiceCase
+        {
+            Id = Guid.NewGuid(),
+            Kind = ServiceCaseKind.Complaint,
+            Status = ServiceCaseStatus.Open,
+            ContactId = ContactId,
+            Summary = "Complaint on a deal",
+            OccurredAtUtc = Now,
+            RecordedByStaffId = AgentId,
+            Deal = new Deal { Id = Guid.NewGuid(), Status = DealStatus.Current }
+        };
+        harness.ServiceCases.Cases.Add(complaint);
+
+        var refused = await harness.Cases.ArchiveCaseAsync(complaint.Id, "Nothing to settle");
+        Assert.False(refused.Ok);
+        Assert.Null(complaint.ArchivedAtUtc);
+
+        complaint.Deal!.Status = DealStatus.Defaulted;
+        var archived = await harness.Cases.ArchiveCaseAsync(complaint.Id, "The deal defaulted; there is no outcome to settle.");
+
+        Assert.True(archived.Ok, archived.Message);
+        Assert.NotNull(complaint.ArchivedAtUtc);
+    }
+
+    [Fact]
+    public async Task An_inquiry_can_never_be_archived()
     {
         var harness = new Harness(Roles.TenantAdmin, AdminId);
         harness.AddContact();
-        var created = await harness.Cases.RecordAsync(Request(ServiceCaseKind.Complaint, ContactId));
-        Assert.True(created.Ok, created.Message);
+        var created = await harness.Cases.RecordAsync(Request(ServiceCaseKind.Inquiry, ContactId));
 
-        var deleted = await harness.Cases.DeleteFeedbackAsync(created.Value!.Id);
+        var archived = await harness.Cases.ArchiveCaseAsync(created.Value!.Id, "Cleanup");
 
-        Assert.False(deleted.Ok);
-        Assert.Contains("Only feedback", deleted.Message, StringComparison.Ordinal);
-        Assert.Single(harness.ServiceCases.Cases);
+        Assert.False(archived.Ok);
+        Assert.Contains("inquiry", archived.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -640,7 +705,6 @@ public sealed class ServiceCaseTests
         }
 
         public void Add(ServiceCase serviceCase) => Cases.Add(serviceCase);
-        public void Remove(ServiceCase serviceCase) => Cases.Remove(serviceCase);
     }
 
     private sealed class FakeStageHistoryRepository : IStageHistoryRepository

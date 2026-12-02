@@ -765,7 +765,7 @@ internal sealed class ServiceCaseRepository(TenantDbContext db) : IServiceCaseRe
                 .Include(serviceCase => serviceCase.Parcel)
                 .Include(serviceCase => serviceCase.Lead)
                 .Include(serviceCase => serviceCase.Deal), scope, excludedSubjectStaffId)
-            .FirstOrDefaultAsync(serviceCase => serviceCase.Id == id);
+            .FirstOrDefaultAsync(serviceCase => serviceCase.Id == id && serviceCase.ArchivedAtUtc == null);
 
     public async Task<IReadOnlyList<ServiceCase>> ListByContactAsync(
         Guid contactId, TenantDataScope scope, Guid? excludedSubjectStaffId = null) =>
@@ -775,7 +775,8 @@ internal sealed class ServiceCaseRepository(TenantDbContext db) : IServiceCaseRe
                 .Include(serviceCase => serviceCase.Parcel)
                 .Include(serviceCase => serviceCase.Lead)
                 .Include(serviceCase => serviceCase.Deal)
-                .Where(serviceCase => serviceCase.ContactId == contactId), scope, excludedSubjectStaffId)
+                .Where(serviceCase => serviceCase.ContactId == contactId && serviceCase.ArchivedAtUtc == null),
+                scope, excludedSubjectStaffId)
             .OrderByDescending(serviceCase => serviceCase.OccurredAtUtc)
             .ThenByDescending(serviceCase => serviceCase.Id)
             .ToListAsync();
@@ -788,7 +789,8 @@ internal sealed class ServiceCaseRepository(TenantDbContext db) : IServiceCaseRe
                 .Include(serviceCase => serviceCase.Parcel)
                 .Include(serviceCase => serviceCase.Lead)
                 .Include(serviceCase => serviceCase.Deal)
-                .Where(serviceCase => serviceCase.OwnerId == ownerId), scope, excludedSubjectStaffId)
+                .Where(serviceCase => serviceCase.OwnerId == ownerId && serviceCase.ArchivedAtUtc == null),
+                scope, excludedSubjectStaffId)
             .OrderByDescending(serviceCase => serviceCase.OccurredAtUtc)
             .ThenByDescending(serviceCase => serviceCase.Id)
             .ToListAsync();
@@ -800,14 +802,14 @@ internal sealed class ServiceCaseRepository(TenantDbContext db) : IServiceCaseRe
                 .Include(serviceCase => serviceCase.Owner)
                 .Include(serviceCase => serviceCase.Parcel)
                 .Where(serviceCase => serviceCase.Kind == ServiceCaseKind.Complaint
-                    && serviceCase.Status != ServiceCaseStatus.Resolved),
+                    && serviceCase.Status != ServiceCaseStatus.Resolved
+                    && serviceCase.ArchivedAtUtc == null),
                 scope, excludedSubjectStaffId)
             .OrderBy(serviceCase => serviceCase.OccurredAtUtc)
             .ThenBy(serviceCase => serviceCase.Id)
             .ToListAsync();
 
     public void Add(ServiceCase serviceCase) => db.ServiceCases.Add(serviceCase);
-    public void Remove(ServiceCase serviceCase) => db.ServiceCases.Remove(serviceCase);
 
     internal static IQueryable<ServiceCase> ApplyScope(
         TenantDbContext db,

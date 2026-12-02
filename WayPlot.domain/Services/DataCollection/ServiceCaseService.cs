@@ -227,39 +227,37 @@ public sealed class ServiceCaseService(
         });
 
     /// <summary>
-    /// Removes one feedback entry. Feedback is the only kind that can be deleted: it records an
-    /// opinion and its rating with no workflow left to protect, while a complaint or inquiry keeps
-    /// the trail of what was done about it. Tenant Admin only.
+    /// Archives one feedback entry or complaint, keeping the row and the reason it was cleared for.
+    /// The rule lives in <see cref="ServiceCaseArchiveRules"/> so the card and the server agree.
+    /// Tenant Admin only.
     /// </summary>
-    public async Task<ServiceResult<bool>> DeleteFeedbackAsync(Guid caseId)
+    public async Task<ServiceResult<bool>> ArchiveCaseAsync(Guid caseId, string reason)
     {
-        var permission = access.RequireTenantAdmin("delete feedback");
+        var permission = access.RequireTenantAdmin("archive a case");
         if (!permission.Ok)
             return ServiceResult<bool>.Fail(permission.Message);
         var scope = access.GetDataReadScope("service cases");
         if (!scope.Ok)
             return ServiceResult<bool>.Fail(scope.Message);
 
+        var note = reason?.Trim() ?? string.Empty;
+        if (note.Length < 3)
+            return ServiceResult<bool>.Fail("Give a short reason for archiving this case.");
+        if (note.Length > 500)
+            return ServiceResult<bool>.Fail("The reason must be 500 characters or fewer.");
+
         await using var uow = uowFactory.Create();
         var serviceCase = await uow.ServiceCases.GetAsync(caseId, scope.Value);
         if (serviceCase is null)
-            return ServiceResult<bool>.Fail("That feedback was not found or is outside your access scope.");
-        if (serviceCase.Kind != ServiceCaseKind.Feedback)
-            return ServiceResult<bool>.Fail("Only feedback can be deleted. Resolve a complaint or inquiry instead.");
+            return ServiceResult<bool>.Fail("That case was not found or is outside your access scope.");
+        if (!ServiceCaseArchiveRules.CanArchive(
+                serviceCase.Kind, serviceCase.Status, serviceCase.Deal?.Status))
+            return ServiceResult<bool>.Fail(ServiceCaseArchiveRules.Refusal(serviceCase.Kind));
 
-        uow.ServiceCases.Remove(serviceCase);
-        try
-        {
-            await uow.ExecuteInTransactionAsync(async () => await uow.SaveAsync());
-        }
-        catch (ServiceCaseConcurrencyConflictException)
-        {
-            return ServiceResult<bool>.Fail("The feedback changed concurrently. Reload and try again.");
-        }
-
-        await events.DispatchAsync(new ServiceCaseChanged(
-            serviceCase.Id, serviceCase.Kind, serviceCase.Status, clock.UtcNow));
-        return ServiceResult<bool>.Success(true, "Feedback deleted.");
+        serviceCase.ArchivedAtUtc = clock.UtcNow;
+        serviceCase.ArchivedByStaffId = user.UserId;
+        serviceCase.ArchiveReason = note;
+        return await SaveChangedAsync(uow, serviceCase, "Case archived.");
     }
 
     public async Task<ServiceResult<Guid>> ConvertInquiryToLeadAsync(
@@ -430,7 +428,7 @@ public sealed class ServiceCaseService(
     }
 
     private async Task<ServiceResult<bool>> SaveChangedAsync(
-        ITenantUnitOfWork uow, ServiceCase serviceCase)
+        ITenantUnitOfWork uow, ServiceCase serviceCase, string message = "Case updated.")
     {
         try
         {
@@ -442,7 +440,7 @@ public sealed class ServiceCaseService(
         }
         await events.DispatchAsync(new ServiceCaseChanged(
             serviceCase.Id, serviceCase.Kind, serviceCase.Status, clock.UtcNow));
-        return ServiceResult<bool>.Success(true, "Case updated.");
+        return ServiceResult<bool>.Success(true, message);
     }
 
     private ServiceCaseListItem ToListItem(ServiceCase serviceCase, bool branchManager)
@@ -472,7 +470,9 @@ public sealed class ServiceCaseService(
             detailsVisible ? serviceCase.ResolutionNote : null,
             serviceCase.ResolvedAtUtc,
             serviceCase.ResolvedByStaffId,
-            serviceCase.Version);
+            serviceCase.Version,
+            ServiceCaseArchiveRules.CanArchive(
+                serviceCase.Kind, serviceCase.Status, serviceCase.Deal?.Status));
     }
 
     private static string? Clean(string? value) =>

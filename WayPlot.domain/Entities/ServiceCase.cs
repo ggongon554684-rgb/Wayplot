@@ -27,4 +27,12 @@ public class ServiceCase : BaseEntity
     public string? ResolutionNote { get; set; }
     public DateTime? ResolvedAtUtc { get; set; }
     public Guid? ResolvedByStaffId { get; set; }
+
+    /// <summary>
+    /// When a Tenant Admin archived this case. Archived rows stay in the table with the reason that
+    /// cleared them, so the history survives, but every case list and the complaints queue skip them.
+    /// </summary>
+    public DateTime? ArchivedAtUtc { get; set; }
+    public Guid? ArchivedByStaffId { get; set; }
+    public string? ArchiveReason { get; set; }
 }

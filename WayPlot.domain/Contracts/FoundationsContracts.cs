@@ -82,7 +82,8 @@ public sealed record ServiceCaseListItem(
     string? ResolutionNote,
     DateTime? ResolvedAtUtc,
     Guid? ResolvedByStaffId,
-    int Version);
+    int Version,
+    bool CanArchive = false);
 
 public sealed record OwnerPeopleRecord(
     Guid Id,

@@ -1211,9 +1211,9 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
                 AddCaseAction(actions, "Reopen", () => RunCaseActionAsync(
                     serviceCase.Id, _presenter.ReopenServiceCaseAsync));
 
-            // A feedback entry has no workflow left, so a Tenant Admin can remove it outright.
-            if (serviceCase.Kind == ServiceCaseKind.Feedback)
-                AddCaseAction(actions, "Delete feedback", () => DeleteFeedbackAsync(serviceCase),
+            // Feedback, and a complaint that is settled or lost its deal, can be archived with a reason.
+            if (serviceCase.CanArchive)
+                AddCaseAction(actions, "Archive", () => ArchiveCaseAsync(serviceCase),
                     ButtonKind.Danger);
         }
         else if (_presenter.IsAgent
@@ -1307,32 +1307,29 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
     }
 
     /// <summary>
-    /// Removes one feedback entry for a Tenant Admin. The confirmation names the entry so a busy
-    /// list cannot lose the wrong rating, and the server refuses anything that is not feedback.
+    /// Archives one feedback entry or complaint for a Tenant Admin. The case stays in the table with
+    /// the reason, so the contact's history keeps the record and QA can still read why it went away.
     /// </summary>
-    private async Task DeleteFeedbackAsync(ServiceCaseListItem serviceCase)
+    private async Task ArchiveCaseAsync(ServiceCaseListItem serviceCase)
     {
         if (_presenter is null || _selectedPerson is not { } selectedPerson) return;
-        var summary = serviceCase.Summary.Length > 120
-            ? serviceCase.Summary[..120] + "…"
-            : serviceCase.Summary;
-        var confirm = MessageBox.Show(
+        var (result, reason) = ReasonDialog.Show(
             FindForm(),
-            $"Delete this feedback? This cannot be undone.{Environment.NewLine}{Environment.NewLine}\"{summary}\"",
-            "Delete feedback",
-            MessageBoxButtons.YesNo,
-            MessageBoxIcon.Warning,
-            MessageBoxDefaultButton.Button2);
-        if (confirm != DialogResult.Yes) return;
+            "Archive case",
+            $"{serviceCase.Summary}{Environment.NewLine}{Environment.NewLine}The record is kept, with the reason you give.",
+            true,
+            "Archive",
+            "Cancel");
+        if (result != DialogResult.OK) return;
 
-        var result = await _presenter.DeleteFeedbackAsync(serviceCase.Id);
-        if (!result.Ok)
+        var archived = await _presenter.ArchiveCaseAsync(serviceCase.Id, reason);
+        if (!archived.Ok)
         {
-            ShowStatus(result.Message, true);
+            ShowStatus(archived.Message, true);
             return;
         }
         await OpenDetailAsync(selectedPerson);
-        ShowStatus(result.Message, false);
+        ShowStatus(archived.Message, false);
     }
 
     private async Task ResolveServiceCaseAsync(Guid caseId)
