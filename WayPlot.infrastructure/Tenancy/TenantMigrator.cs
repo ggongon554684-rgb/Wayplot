@@ -15,7 +15,7 @@ public sealed class TenantMigrator(MasterDbContext master, ITenantDbContextFacto
     private const string StaffProvisioningBoundary = "20261117123239_RunA_StaffBranchesAndIntegrity";
     // Bumped with every tenant migration. It is a discovery check, not a target: a mismatch means the
     // running assembly and the migration folder disagree, which is what this guard exists to catch.
-    private const string ExpectedLastMigration = "20261201123432_AddServiceCases";
+    private const string ExpectedLastMigration = "20261202071749_ArchiveServiceCases";
 
     public async Task MigrateAllAsync(CancellationToken ct = default)
     {
