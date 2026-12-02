@@ -80,10 +80,13 @@ partial class ServiceCaseDialog
 
     private void AddRow(string label, Control control, int row)
     {
+        // Top-aligned rather than filled: on the tall Details row a filled label floats into
+        // the middle of the box and reads as a caption for the field below it.
         layout.Controls.Add(new Label
         {
             AutoSize = true,
-            Dock = DockStyle.Fill,
+            Anchor = AnchorStyles.Left | AnchorStyles.Top,
+            Margin = new Padding(0, LogicalToDeviceUnits(6), 3, 0),
             Text = label,
             TextAlign = ContentAlignment.MiddleLeft
         }, 0, row);

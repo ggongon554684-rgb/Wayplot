@@ -30,7 +30,12 @@ public partial class ServiceCaseDialog : DialogBase
         dtpOccurredAt.CustomFormat = "yyyy-MM-dd HH:mm";
         dtpOccurredAt.ShowUpDown = true;
         dtpOccurredAt.Value = DateTime.Now;
-        _errorRow = new FieldRow(new Label { AutoSize = true }) { LabelText = "Message" };
+        // The row only carries validation text, so it stays out of the way until something fails.
+        _errorRow = new FieldRow(new Label { AutoSize = true })
+        {
+            LabelText = "Message",
+            Visible = false
+        };
         layout.RowCount++;
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.Controls.Add(_errorRow, 0, layout.RowCount - 1);
@@ -144,13 +149,13 @@ public partial class ServiceCaseDialog : DialogBase
     {
         if (SaveHandler is null)
         {
-            _errorRow.SetError("Case recording is unavailable.");
+            ShowError("Case recording is unavailable.");
             return;
         }
         if (cboKind.SelectedItem is not CaseKindOption kind
             || cboChannel.SelectedItem is not CaseChannelOption channel)
         {
-            _errorRow.SetError("Choose a kind and channel.");
+            ShowError("Choose a kind and channel.");
             return;
         }
         var selectedLead = Selected(cboLead);
@@ -170,7 +175,7 @@ public partial class ServiceCaseDialog : DialogBase
             txtDetails.Text,
             rating,
             kind.Kind == ServiceCaseKind.Complaint ? Selected(cboSubjectStaff)?.Id : null);
-        _errorRow.ClearError();
+        ClearError();
         _save.Enabled = false;
         try
         {
@@ -178,7 +183,7 @@ public partial class ServiceCaseDialog : DialogBase
             if (IsDisposed) return;
             if (!result.Ok)
             {
-                _errorRow.SetError(result.Message);
+                ShowError(result.Message);
                 return;
             }
             Result = result;
@@ -188,6 +193,19 @@ public partial class ServiceCaseDialog : DialogBase
         {
             if (!IsDisposed) _save.Enabled = true;
         }
+    }
+
+    private void ShowError(string message)
+    {
+        _errorRow.SetError(message);
+        _errorRow.Visible = true;
+        FitToContent();
+    }
+
+    private void ClearError()
+    {
+        _errorRow.ClearError();
+        _errorRow.Visible = false;
     }
 
     private static ServiceCaseDialogOption? Selected(ComboBox combo) =>
