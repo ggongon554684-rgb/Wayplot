@@ -294,3 +294,16 @@ Shell at the minimum window
 - [ ] As `ben.b`, Ana's campaign and audience are not visible. A Branch Manager sees the list read-only. A Super Admin is refused.
 - [ ] On a payment reminder, Copy text and Mark as texted are muted without consent or for another agent's deal, and otherwise write one log row without dismissing the reminder.
 - [ ] Start the API and verify every tenant reaches `SchemaVersion` 12 after `InteractionDirection` and `Campaigns`.
+
+## Run SC1 — Feedback, complaints and inquiries (ServiceCases)
+
+- As `ana.a`, record Inquiry, Complaint and Feedback cases, including a case linked to a Closed lead. Verify the lead remains Closed.
+- As `ben.a`, verify Ana's cases are not visible. Record a complaint naming Ana and verify it is hidden from Ana but visible to `admin.a`.
+- Record a landowner complaint without a contact. Verify owner-only cases appear in the landowner detail panel.
+- Verify invalid transitions are refused. As Tenant Admin, review, assign, resolve with a note, and reopen cases; a complaint about a Tenant Admin requires a different active Tenant Admin.
+- As a Branch Manager, verify scoped summaries only, no Details or ResolutionNote, no mutation controls, and refusal without an assigned branch.
+- As Super Admin, verify tenant case reads and mutations are refused.
+- Convert an open contact Inquiry to a lead on an Available parcel; verify the new lead and resolved case are persisted together without duplicates.
+- Open a legacy Complaint/Feedback interaction in the lead timeline and file; verify existing rating/status are read-only and no case is backfilled.
+- Open Log interaction and verify Complaint and Feedback are no longer offered.
+- See [SERVICE_CASES.md](./tests/SERVICE_CASES.md) for the full manual checklist.

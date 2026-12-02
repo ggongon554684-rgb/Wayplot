@@ -65,7 +65,8 @@ public static class AppModules
                         services.GetRequiredService<ITenantFeatures>(),
                         services.GetRequiredService<TenantAccessPolicy>(),
                         services.GetRequiredService<IPipelineStageProvider>(),
-                        services.GetRequiredService<CampaignService>());
+                        services.GetRequiredService<CampaignService>(),
+                        services.GetRequiredService<ServiceCaseService>());
                     view.DocumentsDialogFactory = () => services.GetRequiredService<DocumentsDialog>();
                     return view;
                 },
@@ -85,7 +86,8 @@ public static class AppModules
                         services.GetRequiredService<PipelineConfigService>(),
                         services.GetRequiredService<LeadScoringRulesService>(),
                         services.GetRequiredService<ICurrentUser>(),
-                        services.GetRequiredService<ITenantFeatures>());
+                        services.GetRequiredService<ITenantFeatures>(),
+                        services.GetRequiredService<ServiceCaseService>());
                     return view;
                 },
                 Roles.TenantAdmin, Roles.BranchManager, Roles.Agent)
@@ -216,7 +218,9 @@ public static class AppModules
                     view.Presenter = new AdminReviewPresenter(
                         services.GetRequiredService<DealService>(),
                         services.GetRequiredService<CommissionService>(),
-                        services.GetRequiredService<IPipelineStageProvider>());
+                        services.GetRequiredService<IPipelineStageProvider>(),
+                        services.GetRequiredService<ServiceCaseService>(),
+                        services.GetRequiredService<StaffService>());
                     return view;
                 },
                 Roles.TenantAdmin)

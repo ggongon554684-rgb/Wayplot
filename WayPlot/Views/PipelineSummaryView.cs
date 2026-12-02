@@ -765,7 +765,7 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             ColumnCount = 2,
             Dock = DockStyle.Top,
-            RowCount = 3,
+            RowCount = 4,
             BackColor = Theme.Surface,
             Tag = card,
             TabStop = true,
@@ -774,6 +774,7 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
         };
         row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
         row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        row.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         row.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         row.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         row.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -817,6 +818,26 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
                 badge.Contribution.Value, badge.Muted, badge.Reason, card.LeadId));
         row.SetColumnSpan(pills, 2);
         row.Controls.Add(pills, 0, 2);
+
+        var recordCase = new StyledButton
+        {
+            Text = "Record case",
+            AutoSize = true,
+            Primary = false,
+            Margin = new Padding(0, Theme.SpaceXs, 0, 0)
+        };
+        ButtonStyle.ApplyAvailability(
+            [new ButtonAvailability(
+                recordCase,
+                _presenter?.CanSeeCaseAction == true,
+                _presenter?.CanRecordCases == true,
+                _presenter?.CaseActionUnavailableReason ?? "Case handling is unavailable.",
+                ButtonKind.Secondary)],
+            _tooltip);
+        recordCase.Click += (_, _) => AsyncUiEvent.Run(
+            this, () => OpenServiceCaseDialogAsync(card), "Could not record the case. Try again.");
+        row.Controls.Add(recordCase, 0, 3);
+        row.SetColumnSpan(recordCase, 2);
 
         AttachLeadGestures(row, card);
         _leadRows.Add(row);
@@ -871,6 +892,39 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
     }
 
     private void OpenLead(LeadCardDto card) => ShowContactRequested?.Invoke(card.ContactId);
+
+    private async Task OpenServiceCaseDialogAsync(LeadCardDto card)
+    {
+        if (_presenter is null || !_presenter.CanRecordCases) return;
+        var staffResult = await _presenter.StaffAsync();
+        if (!staffResult.Ok || staffResult.Value is null)
+        {
+            ShowStatus(staffResult.Message, true);
+            return;
+        }
+
+        using var dialog = new ServiceCaseDialog();
+        dialog.Configure(
+            card.ContactId,
+            null,
+            [new ServiceCaseDialogOption(card.LeadId, $"{card.ParcelLabel} — {card.StageName}",
+                ParcelId: card.ParcelId)],
+            [new ServiceCaseDialogOption(card.ParcelId, card.ParcelLabel)],
+            [],
+            staffResult.Value.Where(_presenter.CanAssignServiceCaseTo)
+                .Select(staff => new ServiceCaseDialogOption(staff.Id, staff.DisplayName)).ToArray(),
+            card.LeadId,
+            card.ParcelId);
+        dialog.SaveHandler = _presenter.RecordServiceCaseAsync;
+        if (dialog.ShowDialog(FindForm()) != DialogResult.OK || dialog.Result is not { Ok: true } result)
+        {
+            if (dialog.Result is { Ok: false } failed) ShowStatus(failed.Message, true);
+            return;
+        }
+
+        await RunWithBusyState(ReloadAsync);
+        ShowStatus(result.Message, false);
+    }
 
     private Control CreateShowMoreLink(PipelineStageGroup group, int hidden, bool expanded)
     {

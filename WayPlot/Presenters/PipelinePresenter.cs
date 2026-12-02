@@ -24,7 +24,8 @@ public sealed class PipelinePresenter(
     IPipelineStageProvider stages,
     PipelineConfigService pipelineConfig,
     ICurrentUser user,
-    TenantAccessPolicy access)
+    TenantAccessPolicy access,
+    ServiceCaseService? serviceCases = null)
 {
     private int _latest;
 
@@ -33,6 +34,8 @@ public sealed class PipelinePresenter(
     public bool CanActOnLeads => (user.Role is Roles.Agent or Roles.TenantAdmin) && user.UserId is not null;
     public bool CanSendContactMessages => CanActOnLeads;
     public bool CanManageViewingDates => CanActOnLeads && !user.ReadOnly;
+    public bool CanRecordCases =>
+        access.CanMutateData && serviceCases is not null && (!user.ReadOnly || user.IsSystemOperation);
     public string MutationUnavailableReason => access.MutationUnavailableReason;
     public IReadOnlyList<PipelineStageInfo> Stages => stages.GetStages();
     public LeadStage ClosingStage => stages.ClosingStage;
@@ -107,6 +110,10 @@ public sealed class PipelinePresenter(
 
     public Task<ServiceResult<bool>> SetAppointmentAsync(Guid leadId, DateTime? localDateTime) =>
         leads.SetAppointmentAsync(leadId, localDateTime);
+
+    public Task<ServiceResult<ServiceCaseListItem>> RecordServiceCaseAsync(RecordServiceCaseRequest request) =>
+        serviceCases?.RecordAsync(request)
+        ?? Task.FromResult(ServiceResult<ServiceCaseListItem>.Fail("Case handling is unavailable."));
 
     public Task<ServiceResult<DealListItem>> RequestClosedAsync(CreateDealRequest request) =>
         deals.RequestClosedAsync(request);

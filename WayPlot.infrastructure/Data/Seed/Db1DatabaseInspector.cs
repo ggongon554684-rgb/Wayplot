@@ -12,7 +12,7 @@ public static class Db1DatabaseInspector
     [
         "Staffs", "Branches", "Settings", "Outbox", "Owners", "Parcels", "ParcelPhotos", "ParcelPhotoData",
         "Contacts", "DuplicateInquiries", "Leads", "Interactions", "StageHistories", "Deals", "Payments",
-        "Commissions", "ReferralBonuses", "Documents", "DocumentData", "LandownerPayouts"
+        "Commissions", "ReferralBonuses", "Documents", "DocumentData", "LandownerPayouts", "ServiceCases"
     ];
 
     public static async Task<Db1TenantSnapshot> ReadAsync(

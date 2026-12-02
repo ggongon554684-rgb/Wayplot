@@ -30,7 +30,8 @@ public sealed class ContactsPresenter(
     ITenantFeatures features,
     TenantAccessPolicy access,
     IPipelineStageProvider pipelineStages,
-    CampaignService? campaigns = null)
+    CampaignService? campaigns = null,
+    ServiceCaseService? serviceCases = null)
 {
     private int _latest;
 
@@ -48,6 +49,11 @@ public sealed class ContactsPresenter(
         : "Only Agents and Tenant Admins can add deal documents.";
     public bool CanAddOrSwitchLeads => access.CanMutateData;
     public string LeadMutationUnavailableReason => access.MutationUnavailableReason;
+    public bool CanRecordCases => serviceCases is not null && access.CanMutateData;
+    public bool IsTenantAdmin => user.Role == Roles.TenantAdmin;
+    public Guid? CurrentStaffId => user.UserId;
+    public bool CanAssignServiceCaseTo(StaffListItem staff) =>
+        staff.IsActive && (staff.Role is Roles.TenantAdmin or Roles.Agent);
 
     /// <summary>FIX2 L4: display names and order for stage choices come only from the configured provider.</summary>
     public IReadOnlyList<PipelineStageInfo> LeadStages => pipelineStages.GetStages();
@@ -117,6 +123,35 @@ public sealed class ContactsPresenter(
 
     public async Task<ServiceResult<IReadOnlyList<ContactLeadCardDto>>> ListByContactAsync(Guid contactId) =>
         await leads.ListByContactAsync(contactId);
+
+    public Task<ServiceResult<IReadOnlyList<ServiceCaseListItem>>> ListServiceCasesAsync(
+        Guid? contactId, Guid? ownerId) =>
+        serviceCases?.ListForPartyAsync(contactId, ownerId)
+        ?? Task.FromResult(ServiceResult<IReadOnlyList<ServiceCaseListItem>>.Fail("Case handling is unavailable."));
+
+    public Task<ServiceResult<ServiceCaseListItem>> RecordServiceCaseAsync(RecordServiceCaseRequest request) =>
+        serviceCases?.RecordAsync(request)
+        ?? Task.FromResult(ServiceResult<ServiceCaseListItem>.Fail("Case handling is unavailable."));
+
+    public Task<ServiceResult<bool>> StartComplaintReviewAsync(Guid caseId) =>
+        serviceCases?.StartReviewAsync(caseId)
+        ?? Task.FromResult(ServiceResult<bool>.Fail("Case handling is unavailable."));
+
+    public Task<ServiceResult<bool>> AssignComplaintAsync(Guid caseId, Guid staffId) =>
+        serviceCases?.AssignAsync(caseId, staffId)
+        ?? Task.FromResult(ServiceResult<bool>.Fail("Case handling is unavailable."));
+
+    public Task<ServiceResult<bool>> ResolveServiceCaseAsync(Guid caseId, string note) =>
+        serviceCases?.ResolveAsync(caseId, note)
+        ?? Task.FromResult(ServiceResult<bool>.Fail("Case handling is unavailable."));
+
+    public Task<ServiceResult<bool>> ReopenServiceCaseAsync(Guid caseId) =>
+        serviceCases?.ReopenAsync(caseId)
+        ?? Task.FromResult(ServiceResult<bool>.Fail("Case handling is unavailable."));
+
+    public Task<ServiceResult<Guid>> ConvertInquiryToLeadAsync(Guid caseId, Guid parcelId, string? note) =>
+        serviceCases?.ConvertInquiryToLeadAsync(caseId, parcelId, note)
+        ?? Task.FromResult(ServiceResult<Guid>.Fail("Case handling is unavailable."));
 
     public async Task<ServiceResult<IReadOnlyList<ParcelDto>>> ListParcelsAsync() =>
         await parcels.ListAsync();

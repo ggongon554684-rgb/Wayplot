@@ -22,6 +22,8 @@ public sealed class InteractionService(
         var permission = access.RequireDataMutation("log interactions");
         if (!permission.Ok)
             return ServiceResult<InteractionListItem>.Fail(permission.Message);
+        if (request.Kind is InteractionLogKinds.Complaint or InteractionLogKinds.Feedback)
+            return ServiceResult<InteractionListItem>.Fail("Use Record case.");
 
         var note = request.Note?.Trim() ?? string.Empty;
         if (note.Length == 0)

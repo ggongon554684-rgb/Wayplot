@@ -658,7 +658,16 @@ public partial class LeadFileDialog : DialogBase
             item.SubItems.Add(EnumText.Pretty(row.Channel));
             item.SubItems.Add(Dash(InteractionDirectionText.Describe(row.Direction)));
             item.SubItems.Add(row.OccurredAtUtc.ToLocalTime().ToString("g", CultureInfo.CurrentCulture));
-            item.SubItems.Add(Dash(row.Note));
+            var legacyDetails = new List<string>();
+            if (!string.IsNullOrWhiteSpace(row.Note))
+                legacyDetails.Add(row.Note);
+            if (row.Type == InteractionType.Feedback && row.Rating is { } rating)
+                legacyDetails.Add($"Rating: {rating}/5");
+            if (row.Type == InteractionType.Complaint && row.ComplaintStatus is { } complaintStatus)
+                legacyDetails.Add($"Complaint: {EnumText.Pretty(complaintStatus)}");
+            if (row.ResolvedAtUtc is { } resolvedAt)
+                legacyDetails.Add($"Resolved: {resolvedAt.ToLocalTime():g}");
+            item.SubItems.Add(Dash(string.Join(" — ", legacyDetails)));
             listInteractions.Items.Add(item);
         }
         listInteractions.EndUpdate();

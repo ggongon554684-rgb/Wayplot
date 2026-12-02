@@ -61,7 +61,8 @@ public sealed class StructuralSmokeTests
                      "CreateDealDialog", "LandownerPayoutsDialog", "LeadFileDialog", "LogInteractionDialog",
                      "OwnerDialog", "ParcelDialog", "MoveStageDialog", "PhotoViewerDialog",
                      "RecordLandownerPayoutDialog", "ReassignDialog", "RecordPaymentDialog",
-                     "ReturnPaymentDialog", "SwitchLotDialog", "ConfirmationDialog", "ReasonDialog" })
+                     "ReturnPaymentDialog", "SwitchLotDialog", "ServiceCaseDialog",
+                     "ConfirmationDialog", "ReasonDialog" })
             Assert.Contains(expected, names);
     }
 
@@ -230,6 +231,7 @@ public sealed class StructuralSmokeTests
         {
             typeof(ParcelService), typeof(LeadService), typeof(ContactService),
             typeof(InteractionService), typeof(ParcelPhotoService), typeof(DocumentService),
+            typeof(ServiceCaseService),
             typeof(ContactImportService), typeof(StaffService), typeof(DealService),
             typeof(PipelineConfigService), typeof(LandownerPayoutService), typeof(CommissionService),
             typeof(CompanyProfileService), typeof(BusinessIntelligenceService),

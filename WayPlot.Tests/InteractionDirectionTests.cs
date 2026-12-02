@@ -310,6 +310,7 @@ public sealed class InteractionDirectionTests
         public IReferralBonusRepository ReferralBonuses => throw new NotSupportedException();
         public ICampaignRepository Campaigns => throw new NotSupportedException();
         public IMessageLogRepository MessageLogs => throw new NotSupportedException();
+        public IServiceCaseRepository ServiceCases => throw new NotSupportedException();
         public ISettingRepository Settings => throw new NotSupportedException();
     }
 

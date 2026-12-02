@@ -30,3 +30,4 @@ public sealed record PipelineConfigChanged(DateTime OccurredAtUtc) : IDomainEven
 public sealed record ContactChanged(Guid ContactId, DateTime OccurredAtUtc) : IDomainEvent;
 public sealed record ParcelChanged(Guid ParcelId, DateTime OccurredAtUtc) : IDomainEvent;
 public sealed record CampaignChanged(Guid CampaignId, CampaignStatus Status, DateTime OccurredAtUtc) : IDomainEvent;
+public sealed record ServiceCaseChanged(Guid ServiceCaseId, ServiceCaseKind Kind, ServiceCaseStatus Status, DateTime OccurredAtUtc) : IDomainEvent;

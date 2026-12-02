@@ -30,7 +30,8 @@ public sealed class PipelineSummaryPresenter(
     PipelineConfigService pipelineConfig,
     LeadScoringRulesService scoringRules,
     ICurrentUser user,
-    ITenantFeatures? features = null)
+    ITenantFeatures? features = null,
+    ServiceCaseService? serviceCases = null)
 {
     private int _latest;
 
@@ -45,6 +46,16 @@ public sealed class PipelineSummaryPresenter(
     public bool CanEditScoringRules => scoringRules.CanEdit;
 
     public string? EditScoringRulesUnavailableReason => scoringRules.EditUnavailableReason;
+    public bool CanSeeCaseAction =>
+        serviceCases is not null && user.UserId is not null
+        && (user.Role is Roles.Agent or Roles.TenantAdmin);
+    public bool CanRecordCases => CanSeeCaseAction && !user.ReadOnly;
+    public string CaseActionUnavailableReason => user.ReadOnly
+        ? TenantAccessPolicy.ReadOnlyWorkspaceMessage
+        : "Only Agents and Tenant Admins can record cases.";
+
+    public bool CanAssignServiceCaseTo(StaffListItem staff) =>
+        staff.IsActive && (staff.Role is Roles.Agent or Roles.TenantAdmin);
 
     public Task<ServiceResult<LeadScoringRulesSnapshot>> GetScoringRulesAsync() =>
         scoringRules.GetAsync();
@@ -89,6 +100,10 @@ public sealed class PipelineSummaryPresenter(
     public Task<ServiceResult<IReadOnlyList<ParcelDto>>> ParcelsAsync() => parcels.ListAsync();
 
     public Task<ServiceResult<IReadOnlyList<StaffListItem>>> StaffAsync() => staff.ListStaffAsync();
+
+    public Task<ServiceResult<ServiceCaseListItem>> RecordServiceCaseAsync(RecordServiceCaseRequest request) =>
+        serviceCases?.RecordAsync(request)
+        ?? Task.FromResult(ServiceResult<ServiceCaseListItem>.Fail("Case handling is unavailable."));
 
     public Task<ServiceResult<PipelineStageAdminSnapshot>> GetPipelineStagesForAdminAsync() =>
         pipelineConfig.GetAllForAdminAsync();

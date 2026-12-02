@@ -159,6 +159,7 @@ public sealed class CommissionRulesSaveTests
         IReferralBonusRepository ITenantUnitOfWork.ReferralBonuses => ReferralBonuses;
         public ICampaignRepository Campaigns => null!;
         public IMessageLogRepository MessageLogs => null!;
+        public IServiceCaseRepository ServiceCases => null!;
 
         public Task<int> SaveAsync()
         {

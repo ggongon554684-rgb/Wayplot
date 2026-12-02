@@ -754,3 +754,86 @@ internal sealed class LandownerPayoutRepository(TenantDbContext db) : ILandowner
 
     public void Add(LandownerPayout payout) => db.LandownerPayouts.Add(payout);
 }
+
+internal sealed class ServiceCaseRepository(TenantDbContext db) : IServiceCaseRepository
+{
+    public Task<ServiceCase?> GetAsync(
+        Guid id, TenantDataScope scope, Guid? excludedSubjectStaffId = null) =>
+        ApplyScope(db.ServiceCases
+                .Include(serviceCase => serviceCase.Contact)
+                .Include(serviceCase => serviceCase.Owner)
+                .Include(serviceCase => serviceCase.Parcel)
+                .Include(serviceCase => serviceCase.Lead)
+                .Include(serviceCase => serviceCase.Deal), scope, excludedSubjectStaffId)
+            .FirstOrDefaultAsync(serviceCase => serviceCase.Id == id);
+
+    public async Task<IReadOnlyList<ServiceCase>> ListByContactAsync(
+        Guid contactId, TenantDataScope scope, Guid? excludedSubjectStaffId = null) =>
+        await ApplyScope(db.ServiceCases.AsNoTracking()
+                .Include(serviceCase => serviceCase.Contact)
+                .Include(serviceCase => serviceCase.Owner)
+                .Include(serviceCase => serviceCase.Parcel)
+                .Include(serviceCase => serviceCase.Lead)
+                .Include(serviceCase => serviceCase.Deal)
+                .Where(serviceCase => serviceCase.ContactId == contactId), scope, excludedSubjectStaffId)
+            .OrderByDescending(serviceCase => serviceCase.OccurredAtUtc)
+            .ThenByDescending(serviceCase => serviceCase.Id)
+            .ToListAsync();
+
+    public async Task<IReadOnlyList<ServiceCase>> ListByOwnerAsync(
+        Guid ownerId, TenantDataScope scope, Guid? excludedSubjectStaffId = null) =>
+        await ApplyScope(db.ServiceCases.AsNoTracking()
+                .Include(serviceCase => serviceCase.Contact)
+                .Include(serviceCase => serviceCase.Owner)
+                .Include(serviceCase => serviceCase.Parcel)
+                .Include(serviceCase => serviceCase.Lead)
+                .Include(serviceCase => serviceCase.Deal)
+                .Where(serviceCase => serviceCase.OwnerId == ownerId), scope, excludedSubjectStaffId)
+            .OrderByDescending(serviceCase => serviceCase.OccurredAtUtc)
+            .ThenByDescending(serviceCase => serviceCase.Id)
+            .ToListAsync();
+
+    public async Task<IReadOnlyList<ServiceCase>> ListOpenComplaintsAsync(
+        TenantDataScope scope, Guid? excludedSubjectStaffId = null) =>
+        await ApplyScope(db.ServiceCases.AsNoTracking()
+                .Include(serviceCase => serviceCase.Contact)
+                .Include(serviceCase => serviceCase.Owner)
+                .Include(serviceCase => serviceCase.Parcel)
+                .Where(serviceCase => serviceCase.Kind == ServiceCaseKind.Complaint
+                    && serviceCase.Status != ServiceCaseStatus.Resolved),
+                scope, excludedSubjectStaffId)
+            .OrderBy(serviceCase => serviceCase.OccurredAtUtc)
+            .ThenBy(serviceCase => serviceCase.Id)
+            .ToListAsync();
+
+    public void Add(ServiceCase serviceCase) => db.ServiceCases.Add(serviceCase);
+
+    private IQueryable<ServiceCase> ApplyScope(
+        IQueryable<ServiceCase> query, TenantDataScope scope, Guid? excludedSubjectStaffId)
+    {
+        if (excludedSubjectStaffId is { } excludedId)
+            query = query.Where(serviceCase => serviceCase.SubjectStaffId != excludedId);
+
+        return scope.Kind switch
+        {
+            TenantDataScopeKind.Agent when scope.StaffId is { } staffId =>
+                query.Where(serviceCase =>
+                    (serviceCase.ContactId != null && db.Contacts.Any(contact =>
+                        contact.Id == serviceCase.ContactId
+                        && (contact.AssignedStaffId == staffId
+                            || db.Leads.Any(lead => lead.ContactId == contact.Id
+                                && lead.AssignedStaffId == staffId))))
+                    || (serviceCase.OwnerId != null && db.Parcels.Any(parcel =>
+                        parcel.OwnerId == serviceCase.OwnerId && parcel.AssignedStaffId == staffId))),
+            TenantDataScopeKind.Branch when scope.BranchId is { } branchId =>
+                query.Where(serviceCase =>
+                    (serviceCase.ContactId != null && db.Contacts.Any(contact =>
+                        contact.Id == serviceCase.ContactId
+                        && (contact.BranchId == branchId
+                            || db.Leads.Any(lead => lead.ContactId == contact.Id && lead.BranchId == branchId))))
+                    || (serviceCase.OwnerId != null && db.Parcels.Any(parcel =>
+                        parcel.OwnerId == serviceCase.OwnerId && parcel.BranchId == branchId))),
+            _ => query
+        };
+    }
+}

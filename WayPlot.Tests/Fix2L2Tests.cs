@@ -305,6 +305,7 @@ public sealed class Fix2L2Tests
         public IReferralBonusRepository ReferralBonuses { get; } = new ReferralBonusRepository(store);
         public ICampaignRepository Campaigns => null!;
         public IMessageLogRepository MessageLogs => null!;
+        public IServiceCaseRepository ServiceCases => null!;
         public IStaffRepository Staff { get; } = new StaffRepository(store);
         public ISettingRepository Settings { get; } = new SettingRepository(store);
         public IDealRepository Deals { get; } = new DealRepository(store);

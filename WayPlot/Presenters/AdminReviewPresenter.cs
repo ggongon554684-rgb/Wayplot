@@ -1,18 +1,23 @@
 using WayPlot.domain.Common;
 using WayPlot.domain.Contracts;
 using WayPlot.domain.Services.MainTransaction;
+using WayPlot.domain.Services.DataCollection;
+using WayPlot.domain.Services.Admin;
 
 namespace WayPlot.Presenters;
 
 public sealed record AdminReviewData(
     IReadOnlyList<(DealListItem Deal, DealSummaryDto Summary)> ClosedRequests,
     IReadOnlyList<ReviewPaymentListItem> PendingPayments,
-    IReadOnlyList<PayoutListItem> UnpaidPayouts);
+    IReadOnlyList<PayoutListItem> UnpaidPayouts,
+    IReadOnlyList<ServiceCaseListItem> OpenComplaints);
 
 public sealed class AdminReviewPresenter(
     DealService deals,
     CommissionService commissions,
-    IPipelineStageProvider pipelineStages)
+    IPipelineStageProvider pipelineStages,
+    ServiceCaseService? serviceCases = null,
+    StaffService? staff = null)
 {
     public async Task<ServiceResult<AdminReviewData>> LoadAsync()
     {
@@ -25,6 +30,11 @@ public sealed class AdminReviewPresenter(
             var payoutResult = await commissions.ListAsync();
             if (!payoutResult.Ok || payoutResult.Value is null)
                 return ServiceResult<AdminReviewData>.Fail(payoutResult.Message);
+            var complaints = serviceCases is null
+                ? ServiceResult<IReadOnlyList<ServiceCaseListItem>>.Success(Array.Empty<ServiceCaseListItem>())
+                : await serviceCases.ListOpenComplaintsAsync();
+            if (!complaints.Ok || complaints.Value is null)
+                return ServiceResult<AdminReviewData>.Fail(complaints.Message);
 
             var closed = new List<(DealListItem Deal, DealSummaryDto Summary)>();
             foreach (var deal in queue.Value.ClosedRequests)
@@ -39,7 +49,7 @@ public sealed class AdminReviewPresenter(
                 .Where(item => item.Status is CommissionStatus.Pending or CommissionStatus.Approved)
                 .ToList();
             return ServiceResult<AdminReviewData>.Success(new AdminReviewData(
-                closed, queue.Value.PaymentsAwaitingConfirmation, payouts));
+                closed, queue.Value.PaymentsAwaitingConfirmation, payouts, complaints.Value));
         }
         catch (Exception)
         {
@@ -91,4 +101,23 @@ public sealed class AdminReviewPresenter(
     }
 
     public string StageDisplayName(LeadStage stage) => pipelineStages.GetDisplayName(stage);
+
+    public Task<ServiceResult<IReadOnlyList<StaffListItem>>> ListStaffAsync() =>
+        staff?.ListStaffAsync()
+        ?? Task.FromResult(ServiceResult<IReadOnlyList<StaffListItem>>.Fail("Staff list is unavailable."));
+
+    public static bool CanAssignComplaintTo(StaffListItem staff) =>
+        staff.IsActive && (staff.Role is Roles.TenantAdmin or Roles.Agent);
+
+    public Task<ServiceResult<bool>> StartComplaintReviewAsync(Guid caseId) =>
+        serviceCases?.StartReviewAsync(caseId)
+        ?? Task.FromResult(ServiceResult<bool>.Fail("Case handling is unavailable."));
+
+    public Task<ServiceResult<bool>> AssignComplaintAsync(Guid caseId, Guid staffId) =>
+        serviceCases?.AssignAsync(caseId, staffId)
+        ?? Task.FromResult(ServiceResult<bool>.Fail("Case handling is unavailable."));
+
+    public Task<ServiceResult<bool>> ResolveComplaintAsync(Guid caseId, string note) =>
+        serviceCases?.ResolveAsync(caseId, note)
+        ?? Task.FromResult(ServiceResult<bool>.Fail("Case handling is unavailable."));
 }

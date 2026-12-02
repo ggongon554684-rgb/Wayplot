@@ -355,6 +355,7 @@ public sealed class Fix2L1Tests
         public IReferralBonusRepository ReferralBonuses => null!;
         public ICampaignRepository Campaigns => null!;
         public IMessageLogRepository MessageLogs => null!;
+        public IServiceCaseRepository ServiceCases => null!;
 
         public Task<int> SaveAsync() => Task.FromResult(1);
         public Task ExecuteInTransactionAsync(Func<Task> operation) => operation();

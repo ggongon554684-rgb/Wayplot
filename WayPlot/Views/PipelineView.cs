@@ -53,6 +53,7 @@ public partial class PipelineView : UserControl, IPipelineView
         btnSaveViewingDate.Click += (_, _) => _ = RunUiAsync(SaveViewingDateAsync);
         btnRequestClosed.Click += (_, _) => _ = RunUiAsync(RequestClosedAsync);
         btnSwitchLot.Click += (_, _) => _ = RunUiAsync(SwitchLotAsync);
+        btnRecordCase.Click += (_, _) => _ = RunUiAsync(OpenServiceCaseDialogAsync);
         btnCloseDetail.Click += (_, _) => CloseDetail();
         btnConfigureStages.Click += (_, _) => _ = RunUiAsync(ConfigureStagesAsync);
 
@@ -148,11 +149,12 @@ public partial class PipelineView : UserControl, IPipelineView
         lblStatus.ForeColor = Theme.Muted;
         foreach (var button in new[] { btnMove, btnLogCall, btnLogText, btnLogEmail,
                                        btnLogViewing, btnAddNote, btnRequestClosed,
-                                       btnSwitchLot, btnOpenContact, btnShowMap })
+                                       btnSwitchLot, btnOpenContact, btnShowMap, btnRecordCase })
             ButtonStyle.Apply(button, false);
         ButtonStyle.Apply(btnConfigureStages, false);
         ButtonStyle.Apply(btnCloseDetail, false);
         ButtonStyle.Apply(btnSaveViewingDate, false);
+        ButtonStyle.Apply(btnRecordCase, false);
         _tooltip.SetToolTip(btnLogText, "Opens your SMS app; WayPlot does not send messages.");
         _tooltip.SetToolTip(btnLogEmail, "Opens your email app; WayPlot does not send messages.");
     }
@@ -645,6 +647,7 @@ public partial class PipelineView : UserControl, IPipelineView
                 ? null
                 : $"Request Closed is available only from {_presenter.StageDisplayName(_presenter.ClosingStage)}.";
         btnConfigureStages.Visible = _presenter.IsAdmin;
+        btnRecordCase.Visible = _presenter.CanActOnLeads && _presenter.CanRecordCases;
         var canSetViewingDate = _presenter.CanManageViewingDates
             && selectedStage is not (LeadStage.Closed or LeadStage.Lost);
         var viewingDateReason = !_presenter.CanActOnLeads
@@ -692,7 +695,10 @@ public partial class PipelineView : UserControl, IPipelineView
             new ButtonAvailability(btnSwitchLot, canMutate, canMutate, _presenter.MutationUnavailableReason, false),
             new ButtonAvailability(btnSaveViewingDate, _presenter.CanActOnLeads,
                 canSetViewingDate && selectedCard is not null,
-                viewingDateReason ?? (selectedCard is null ? "Select a lead first." : null), false)
+                viewingDateReason ?? (selectedCard is null ? "Select a lead first." : null), false),
+            new ButtonAvailability(btnRecordCase, btnRecordCase.Visible,
+                btnRecordCase.Visible && canMutate && selectedCard is not null,
+                selectedCard is null ? "Select a lead first." : _presenter.MutationUnavailableReason, false)
         ], _tooltip);
         if (btnLogText.Enabled)
             _tooltip.SetToolTip(btnLogText, "Opens your SMS app; WayPlot does not send messages.");
@@ -700,6 +706,51 @@ public partial class PipelineView : UserControl, IPipelineView
             _tooltip.SetToolTip(btnLogEmail, "Opens your email app; WayPlot does not send messages.");
         btnOpenContact.Visible = true;
         btnShowMap.Visible = true;
+    }
+
+    private async Task OpenServiceCaseDialogAsync()
+    {
+        if (_presenter is null || _selectedLeadId is not { } leadId || !_presenter.CanRecordCases)
+            return;
+        var card = _board?.Columns.SelectMany(column => column.Cards)
+            .FirstOrDefault(item => item.LeadId == leadId);
+        if (card is null) return;
+        var parcelResult = await _presenter.ParcelsAsync();
+        if (!parcelResult.Ok || parcelResult.Value is null)
+        {
+            ShowStatus(parcelResult.Message, true);
+            return;
+        }
+        var parcel = parcelResult.Value.FirstOrDefault(item => item.Id == card.ParcelId);
+        if (parcel is null)
+        {
+            ShowStatus("The selected parcel could not be loaded.", true);
+            return;
+        }
+        var staffResult = await _presenter.StaffAsync();
+        if (!staffResult.Ok || staffResult.Value is null)
+        {
+            ShowStatus(staffResult.Message, true);
+            return;
+        }
+        using var dialog = new ServiceCaseDialog();
+        dialog.Configure(
+            card.ContactId,
+            null,
+            [new ServiceCaseDialogOption(
+                leadId, $"{card.ParcelLabel} — {card.StageName}", ParcelId: card.ParcelId)],
+            [new ServiceCaseDialogOption(parcel.Id, parcel.Label)],
+            [],
+            staffResult.Value.Where(staff => staff.IsActive
+                    && (staff.Role is Roles.TenantAdmin or Roles.Agent))
+                .Select(staff => new ServiceCaseDialogOption(staff.Id, staff.DisplayName)).ToArray(),
+            initialLeadId: leadId,
+            initialParcelId: parcel.Id);
+        dialog.SaveHandler = _presenter.RecordServiceCaseAsync;
+        if (dialog.ShowDialog(FindForm()) == DialogResult.OK && dialog.Result is { Ok: true } result)
+            ShowStatus(result.Message, false);
+        else if (dialog.Result is { Ok: false } failed)
+            ShowStatus(failed.Message, true);
     }
 
     private async Task ConfigureStagesAsync()

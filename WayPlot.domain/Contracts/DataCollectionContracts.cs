@@ -342,7 +342,10 @@ public sealed record LeadInteractionRow(
     InteractionChannel Channel,
     DateTime OccurredAtUtc,
     string Note,
-    InteractionDirection Direction = InteractionDirection.Unknown);
+    InteractionDirection Direction = InteractionDirection.Unknown,
+    int? Rating = null,
+    ComplaintStatus? ComplaintStatus = null,
+    DateTime? ResolvedAtUtc = null);
 
 public sealed record LogInteractionRequest(
     Guid LeadId,
@@ -377,5 +380,5 @@ public static class InteractionLogKinds
     public const string Feedback = "Feedback";
 
     public static IReadOnlyList<string> All { get; } =
-        [Call, Text, Viewing, Email, Note, Complaint, Feedback];
+        [Call, Text, Viewing, Email, Note];
 }

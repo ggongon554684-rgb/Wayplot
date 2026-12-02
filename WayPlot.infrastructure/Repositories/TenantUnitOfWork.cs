@@ -39,6 +39,7 @@ internal sealed class TenantUnitOfWork : ITenantUnitOfWork
         ReferralBonuses = new ReferralBonusRepository(db);
         Campaigns = new CampaignRepository(db);
         MessageLogs = new MessageLogRepository(db);
+        ServiceCases = new ServiceCaseRepository(db);
     }
 
     public IOwnerRepository Owners { get; }
@@ -60,6 +61,7 @@ internal sealed class TenantUnitOfWork : ITenantUnitOfWork
     public IReferralBonusRepository ReferralBonuses { get; }
     public ICampaignRepository Campaigns { get; }
     public IMessageLogRepository MessageLogs { get; }
+    public IServiceCaseRepository ServiceCases { get; }
 
     public async Task<int> SaveAsync()
     {
@@ -90,6 +92,10 @@ internal sealed class TenantUnitOfWork : ITenantUnitOfWork
         catch (DbUpdateConcurrencyException ex) when (ex.Entries.Any(entry => entry.Entity is Setting))
         {
             throw new SettingConcurrencyConflictException(ex);
+        }
+        catch (DbUpdateConcurrencyException ex) when (ex.Entries.Any(entry => entry.Entity is ServiceCase))
+        {
+            throw new ServiceCaseConcurrencyConflictException(ex);
         }
         catch (DbUpdateException ex) when (
             ex.Entries.Any(entry => entry.Entity is Setting)

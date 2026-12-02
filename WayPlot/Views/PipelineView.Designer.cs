@@ -40,6 +40,7 @@ namespace WayPlot.Views
             btnSwitchLot = new Button();
             btnOpenContact = new Button();
             btnShowMap = new Button();
+            btnRecordCase = new Button();
             filterTimer = new System.Windows.Forms.Timer(components);
             layout.SuspendLayout();
             filters.SuspendLayout();
@@ -164,9 +165,10 @@ namespace WayPlot.Views
             detailButtons.Controls.Add(btnSwitchLot);
             detailButtons.Controls.Add(btnOpenContact);
             detailButtons.Controls.Add(btnShowMap);
+            detailButtons.Controls.Add(btnRecordCase);
             foreach (var button in new[] { btnMove, btnLogCall, btnLogText, btnLogEmail,
                                            btnLogViewing, btnAddNote, btnRequestClosed,
-                                           btnSwitchLot, btnOpenContact, btnShowMap })
+                                           btnSwitchLot, btnOpenContact, btnShowMap, btnRecordCase })
                 button.AutoSize = true;
             btnCloseDetail.Text = "Close";
             btnMove.Text = "Move to...";
@@ -179,6 +181,7 @@ namespace WayPlot.Views
             btnSwitchLot.Text = "Switch lot";
             btnOpenContact.Text = "Open contact";
             btnShowMap.Text = "Show on map";
+            btnRecordCase.Text = "Record case";
             btnOpenContact.Click += (_, _) =>
             {
                 if (_selectedLeadId is not null)
@@ -246,6 +249,7 @@ namespace WayPlot.Views
         private Button btnSwitchLot;
         private Button btnOpenContact;
         private Button btnShowMap;
+        private Button btnRecordCase;
         private System.Windows.Forms.Timer filterTimer;
     }
 }

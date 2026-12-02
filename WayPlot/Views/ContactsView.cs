@@ -30,6 +30,7 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
     private IReadOnlyList<DealSummaryDto> _detailDeals = [];
     private IReadOnlyList<ContactLeadCardDto> _detailLeads = [];
     private IReadOnlyList<ParcelDto> _detailParcels = [];
+    private IReadOnlyList<ServiceCaseListItem> _detailCases = [];
     private readonly Dictionary<Guid, IReadOnlyList<DealPaymentDto>> _detailPayments = [];
     private readonly Dictionary<Guid, LeadMoveOptionDto?> _requestClosedOptions = [];
     private readonly Dictionary<Guid, IReadOnlyList<LeadMoveOptionDto>> _leadStageMoves = [];
@@ -639,6 +640,7 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
         _detailDeals = [];
         _detailLeads = [];
         _detailParcels = [];
+        _detailCases = [];
         _selectedContact = null;
         _detailPayments.Clear();
         _expandedPayments.Clear();
@@ -671,6 +673,9 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
             await AddLeadHistoryAsync(historyContactId);
         else if (person.OwnerId is { } ownerId)
             await AddParcelsSectionAsync(ownerId);
+        if (IsDisposed) return;
+
+        await AddServiceCasesSectionAsync(person);
         if (IsDisposed) return;
 
         if (person.ContactId is { } promoContactId)
@@ -912,6 +917,374 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
                 section.AddRow(parcel.Label, EnumText.Pretty(parcel.Status));
         }
         detailBody.Controls.Add(section);
+    }
+
+    private async Task AddServiceCasesSectionAsync(PeopleListItemDto person)
+    {
+        if (_presenter is null) return;
+        var result = await _presenter.ListServiceCasesAsync(person.ContactId, person.OwnerId);
+        if (IsDisposed) return;
+        _detailCases = result.Ok && result.Value is not null ? result.Value : [];
+
+        var section = CreateDetailSection("Feedback & cases");
+        var header = new FlowLayoutPanel
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Dock = DockStyle.Top,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = true,
+            Margin = Padding.Empty
+        };
+        var record = new StyledButton { Text = "Record case", Primary = true, AutoSize = true };
+        var canRecord = _presenter.CanRecordCases;
+        var recordEnabled = canRecord && !IsWorkspaceReadOnly;
+        ButtonStyle.ApplyAvailability(
+            [new ButtonAvailability(record, canRecord, recordEnabled,
+                recordEnabled ? null : IsWorkspaceReadOnly
+                    ? TenantAccessPolicy.ReadOnlyWorkspaceMessage
+                    : _presenter.LeadMutationUnavailableReason, Primary: true)],
+            actionToolTip);
+        record.Click += (_, _) => AsyncUiEvent.Run(
+            this, () => OpenServiceCaseDialogAsync(person), "Could not record the case. Try again.");
+        header.Controls.Add(record);
+        section.Content.Controls.Add(header);
+
+        if (!result.Ok || result.Value is null)
+            section.AddRow("Cases", result.Message);
+        else if (_detailCases.Count == 0)
+            section.AddRow("Cases", "No feedback or cases recorded.");
+        else
+            foreach (var serviceCase in _detailCases)
+                section.Content.Controls.Add(CreateServiceCaseCard(serviceCase));
+
+        detailBody.Controls.Add(section);
+    }
+
+    private Control CreateServiceCaseCard(ServiceCaseListItem serviceCase)
+    {
+        var         card = new Card
+        {
+            Title = EnumText.Pretty(serviceCase.Kind),
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Dock = DockStyle.Top,
+            Margin = new Padding(4, 6, 4, 6)
+        };
+        var content = new TableLayoutPanel
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 1,
+            Dock = DockStyle.Top,
+            BackColor = Theme.Surface,
+            Margin = Padding.Empty
+        };
+        content.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        var chips = new FlowLayoutPanel
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = true,
+            Margin = Padding.Empty
+        };
+        chips.Controls.Add(CreateCaseChip(EnumText.Pretty(serviceCase.Kind)));
+        chips.Controls.Add(CreateCaseChip(EnumText.Pretty(serviceCase.Status)));
+        chips.Controls.Add(CreateCaseChip($"{serviceCase.AgeInDays} days"));
+        AddServiceCaseContentRow(content, chips);
+        AddServiceCaseContentRow(content, new Label
+        {
+            AutoSize = true,
+            MaximumSize = new Size(LogicalToDeviceUnits(340), 0),
+            Font = Theme.BodyBold,
+            ForeColor = Theme.TextPrimary,
+            Text = serviceCase.Summary,
+            UseMnemonic = false,
+            Margin = new Padding(0, 6, 0, 0)
+        });
+        if (serviceCase.Rating is { } rating)
+            AddServiceCaseContentRow(content, new Label
+            {
+                AutoSize = true,
+                Font = Theme.Body,
+                ForeColor = Theme.TextMuted,
+                Text = $"Rating: {rating}/5",
+                Margin = new Padding(0, 4, 0, 0)
+            });
+        if (!string.IsNullOrWhiteSpace(serviceCase.Details))
+        {
+            AddServiceCaseContentRow(content, new Label
+            {
+                AutoSize = true,
+                MaximumSize = new Size(LogicalToDeviceUnits(340), 0),
+                Font = Theme.Body,
+                ForeColor = Theme.TextMuted,
+                Text = serviceCase.Details,
+                UseMnemonic = false,
+                Margin = new Padding(0, 4, 0, 0)
+            });
+        }
+        if (!string.IsNullOrWhiteSpace(serviceCase.ResolutionNote))
+            AddServiceCaseContentRow(content, new Label
+            {
+                AutoSize = true,
+                MaximumSize = new Size(LogicalToDeviceUnits(340), 0),
+                Font = Theme.Body,
+                ForeColor = Theme.TextMuted,
+                Text = $"Resolution: {serviceCase.ResolutionNote}",
+                UseMnemonic = false,
+                Margin = new Padding(0, 4, 0, 0)
+            });
+        var actions = CreateServiceCaseActions(serviceCase);
+        if (actions.Controls.Count > 0)
+            AddServiceCaseContentRow(content, actions);
+        card.Content.Controls.Add(content);
+        return card;
+    }
+
+    private static void AddServiceCaseContentRow(TableLayoutPanel layout, Control control)
+    {
+        var row = layout.RowCount++;
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.Controls.Add(control, 0, row);
+    }
+
+    private static Label CreateCaseChip(string text) => new()
+    {
+        AutoSize = true,
+        BorderStyle = BorderStyle.FixedSingle,
+        Font = Theme.Small,
+        ForeColor = Theme.TextPrimary,
+        Text = text,
+        Padding = new Padding(5, 2, 5, 2),
+        Margin = new Padding(0, 0, 6, 0)
+    };
+
+    private FlowLayoutPanel CreateServiceCaseActions(ServiceCaseListItem serviceCase)
+    {
+        var actions = new FlowLayoutPanel
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = true,
+            Margin = new Padding(0, 6, 0, 0)
+        };
+        if (_presenter is null) return actions;
+
+        if (_presenter.IsTenantAdmin)
+        {
+            if (serviceCase.Kind == ServiceCaseKind.Complaint && serviceCase.Status == ServiceCaseStatus.Open)
+            {
+                AddCaseAction(actions, "Start review", () => RunCaseActionAsync(
+                    serviceCase.Id, _presenter.StartComplaintReviewAsync));
+                AddCaseAction(actions, "Assign", () => AssignServiceCaseAsync(serviceCase));
+            }
+            else if (serviceCase.Kind == ServiceCaseKind.Complaint
+                     && serviceCase.Status == ServiceCaseStatus.InReview)
+            {
+                AddCaseAction(actions, "Assign", () => AssignServiceCaseAsync(serviceCase));
+                AddCaseAction(actions, "Resolve", () => ResolveServiceCaseAsync(serviceCase.Id));
+            }
+            else if (serviceCase.Kind == ServiceCaseKind.Inquiry
+                     && serviceCase.Status == ServiceCaseStatus.Open)
+                AddCaseAction(actions, "Resolve", () => ResolveServiceCaseAsync(serviceCase.Id));
+            else if ((serviceCase.Kind is ServiceCaseKind.Inquiry or ServiceCaseKind.Complaint)
+                     && serviceCase.Status == ServiceCaseStatus.Resolved)
+                AddCaseAction(actions, "Reopen", () => RunCaseActionAsync(
+                    serviceCase.Id, _presenter.ReopenServiceCaseAsync));
+        }
+        else if (_presenter.IsAgent
+                 && serviceCase.Kind == ServiceCaseKind.Inquiry
+                 && serviceCase.Status == ServiceCaseStatus.Open
+                 && serviceCase.RecordedByStaffId == _presenter.CurrentStaffId)
+            AddCaseAction(actions, "Resolve", () => ResolveServiceCaseAsync(serviceCase.Id));
+
+        if (serviceCase.Kind == ServiceCaseKind.Inquiry
+            && serviceCase.Status == ServiceCaseStatus.Open
+            && serviceCase.ContactId is not null
+            && (_presenter.IsTenantAdmin || _presenter.IsAgent))
+            AddCaseAction(actions, "Create lead", () => CreateLeadFromInquiryAsync(serviceCase));
+        return actions;
+    }
+
+    private void AddCaseAction(FlowLayoutPanel actions, string text, Func<Task> click)
+    {
+        var button = new StyledButton { Text = text, AutoSize = true, Primary = false };
+        ButtonStyle.Apply(button, false);
+        button.Click += (_, _) => AsyncUiEvent.Run(
+            this, click, "Could not update the case. Try again.");
+        actions.Controls.Add(button);
+    }
+
+    private async Task OpenServiceCaseDialogAsync(PeopleListItemDto person)
+    {
+        if (_presenter is null) return;
+        var contactId = person.ContactId;
+        IReadOnlyList<ContactLeadCardDto> linkedLeads = [];
+        IReadOnlyList<DealSummaryDto> linkedDeals = [];
+        if (contactId is { } selectedContactId)
+        {
+            var leadResult = await _presenter.ListByContactAsync(selectedContactId);
+            if (!leadResult.Ok || leadResult.Value is null)
+            {
+                ShowStatus(leadResult.Message, true);
+                return;
+            }
+            linkedLeads = leadResult.Value;
+            var dealResult = await _presenter.GetDealSummariesAsync(selectedContactId);
+            if (!dealResult.Ok || dealResult.Value is null)
+            {
+                ShowStatus(dealResult.Message, true);
+                return;
+            }
+            linkedDeals = dealResult.Value;
+        }
+        var parcelResult = await _presenter.ListParcelsAsync();
+        if (!parcelResult.Ok || parcelResult.Value is null)
+        {
+            ShowStatus(parcelResult.Message, true);
+            return;
+        }
+        var linkedParcelIds = person.OwnerId is { } ownerId
+            ? parcelResult.Value.Where(parcel => parcel.OwnerId == ownerId).Select(parcel => parcel.Id).ToHashSet()
+            : linkedLeads.Select(lead => lead.ParcelId)
+                .Concat(linkedDeals.Select(deal => deal.ParcelId)).ToHashSet();
+        var staffResult = await _presenter.ListStaffAsync();
+        if (!staffResult.Ok || staffResult.Value is null)
+        {
+            ShowStatus(staffResult.Message, true);
+            return;
+        }
+        var staffOptions = staffResult.Value
+            .Where(_presenter.CanAssignServiceCaseTo)
+            .Select(staff => new ServiceCaseDialogOption(staff.Id, staff.DisplayName))
+            .ToArray();
+        using var dialog = new ServiceCaseDialog();
+        dialog.Configure(
+            contactId,
+            person.OwnerId,
+            linkedLeads.Select(lead => new ServiceCaseDialogOption(
+                lead.LeadId, $"{lead.ParcelLabel} — {lead.StageName}", ParcelId: lead.ParcelId)).ToArray(),
+            parcelResult.Value.Where(parcel => linkedParcelIds.Contains(parcel.Id))
+                .Select(parcel => new ServiceCaseDialogOption(parcel.Id, parcel.Label)).ToArray(),
+            linkedDeals.Select(deal => new ServiceCaseDialogOption(
+                deal.DealId, $"{deal.ParcelLabel} — {EnumText.Pretty(deal.Status)}",
+                ParcelId: deal.ParcelId)).ToArray(),
+            staffOptions);
+        dialog.SaveHandler = _presenter.RecordServiceCaseAsync;
+        if (dialog.ShowDialog(FindForm()) != DialogResult.OK || dialog.Result is not { Ok: true } result)
+        {
+            if (dialog.Result is { Ok: false } failed) ShowStatus(failed.Message, true);
+            return;
+        }
+        await OpenDetailAsync(person);
+        ShowStatus(result.Message, false);
+    }
+
+    private async Task ResolveServiceCaseAsync(Guid caseId)
+    {
+        var (result, note) = ReasonDialog.Show(
+            FindForm(), "Resolve case", "Add a short resolution note.", true, "Resolve", "Cancel");
+        if (result != DialogResult.OK || _presenter is null) return;
+        await RunCaseActionAsync(caseId, id => _presenter.ResolveServiceCaseAsync(id, note));
+    }
+
+    private async Task AssignServiceCaseAsync(ServiceCaseListItem serviceCase)
+    {
+        if (_presenter is null) return;
+        var selectedPerson = _selectedPerson;
+        if (selectedPerson is null) return;
+        var staffResult = await _presenter.ListStaffAsync();
+        if (!staffResult.Ok || staffResult.Value is null)
+        {
+            ShowStatus(staffResult.Message, true);
+            return;
+        }
+        var eligible = staffResult.Value.Where(staff =>
+            _presenter.CanAssignServiceCaseTo(staff)
+            && staff.Id != serviceCase.SubjectStaffId).ToArray();
+        if (eligible.Length == 0)
+        {
+            ShowStatus("No eligible active staff member is available.", true);
+            return;
+        }
+        var menu = new ContextMenuStrip();
+        foreach (var staff in eligible)
+        {
+            var item = new ToolStripMenuItem(staff.DisplayName) { Tag = staff.Id };
+            item.Click += (_, _) =>
+            {
+                if (item.Tag is Guid staffId)
+                    AsyncUiEvent.Run(this, async () =>
+                    {
+                        var assigned = await _presenter.AssignComplaintAsync(serviceCase.Id, staffId);
+                        if (!assigned.Ok) ShowStatus(assigned.Message, true);
+                        else await OpenDetailAsync(selectedPerson);
+                    }, "Could not assign the complaint. Try again.");
+            };
+            menu.Items.Add(item);
+        }
+        menu.Closed += (_, _) => menu.Dispose();
+        menu.Show(Cursor.Position);
+    }
+
+    private async Task CreateLeadFromInquiryAsync(ServiceCaseListItem serviceCase)
+    {
+        if (_presenter is null || _selectedPerson is not { } selectedPerson || serviceCase.ContactId is null) return;
+        var parcelResult = await _presenter.ListParcelsAsync();
+        if (!parcelResult.Ok || parcelResult.Value is null)
+        {
+            ShowStatus(parcelResult.Message, true);
+            return;
+        }
+        var available = parcelResult.Value.Where(parcel => parcel.Status == ParcelStatus.Available).ToArray();
+        if (available.Length == 0)
+        {
+            ShowStatus("No Available parcel is available for a new lead.", true);
+            return;
+        }
+        var menu = new ContextMenuStrip();
+        foreach (var parcel in available)
+        {
+            var item = new ToolStripMenuItem(parcel.Label) { Tag = parcel.Id };
+            item.Click += (_, _) =>
+            {
+                if (item.Tag is not Guid parcelId) return;
+                var (result, note) = ReasonDialog.Show(
+                    FindForm(), "Create lead", "Optionally add a note.", false, "Create lead", "Cancel");
+                if (result != DialogResult.OK) return;
+                AsyncUiEvent.Run(this, async () =>
+                {
+                    var created = await _presenter.ConvertInquiryToLeadAsync(
+                        serviceCase.Id, parcelId, note);
+                    if (!created.Ok) ShowStatus(created.Message, true);
+                    else
+                    {
+                        await OpenDetailAsync(selectedPerson);
+                        ShowStatus(created.Message, false);
+                    }
+                }, "Could not create a lead from the inquiry. Try again.");
+            };
+            menu.Items.Add(item);
+        }
+        menu.Closed += (_, _) => menu.Dispose();
+        menu.Show(Cursor.Position);
+    }
+
+    private async Task RunCaseActionAsync(
+        Guid caseId, Func<Guid, Task<ServiceResult<bool>>> action)
+    {
+        if (_presenter is null || _selectedPerson is not { } selectedPerson) return;
+        var result = await action(caseId);
+        if (!result.Ok)
+        {
+            ShowStatus(result.Message, true);
+            return;
+        }
+        await OpenDetailAsync(selectedPerson);
+        ShowStatus(result.Message, false);
     }
 
     /// <summary>The promotions and payment reminders already logged for this person, newest first.</summary>

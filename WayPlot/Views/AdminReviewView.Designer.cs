@@ -24,6 +24,9 @@ namespace WayPlot.Views
         private StyledButton btnReturnPayment;
         private StyledButton btnApprove;
         private StyledButton btnMarkPaid;
+        private StyledButton btnStartComplaintReview;
+        private StyledButton btnAssignComplaint;
+        private StyledButton btnResolveComplaint;
         private ToolTip actionToolTip;
 
         protected override void Dispose(bool disposing)
@@ -54,6 +57,9 @@ namespace WayPlot.Views
             btnReturnPayment = new StyledButton();
             btnApprove = new StyledButton();
             btnMarkPaid = new StyledButton();
+            btnStartComplaintReview = new StyledButton();
+            btnAssignComplaint = new StyledButton();
+            btnResolveComplaint = new StyledButton();
             actionToolTip = new ToolTip(components);
             root.SuspendLayout();
             body.SuspendLayout();
@@ -130,7 +136,8 @@ namespace WayPlot.Views
             actions.FlowDirection = FlowDirection.RightToLeft;
             actions.WrapContents = false;
             foreach (var button in new[] { btnConfirmClosed, btnReturnClosed, btnConfirmPayment,
-                         btnReturnPayment, btnApprove, btnMarkPaid })
+                         btnReturnPayment, btnApprove, btnMarkPaid, btnStartComplaintReview,
+                         btnAssignComplaint, btnResolveComplaint })
             {
                 button.Margin = new Padding(WayPlot.UI.Theme.SpaceSm, 0, 0, 0);
                 actions.Controls.Add(button);
@@ -141,6 +148,9 @@ namespace WayPlot.Views
             btnReturnPayment.Text = "Return payment";
             btnApprove.Text = "Approve payout";
             btnMarkPaid.Text = "Mark Paid";
+            btnStartComplaintReview.Text = "Start review";
+            btnAssignComplaint.Text = "Assign complaint";
+            btnResolveComplaint.Text = "Resolve complaint";
             actionsCard.Content.Controls.Add(actions);
 
             root.Controls.Add(headerCard, 0, 0);

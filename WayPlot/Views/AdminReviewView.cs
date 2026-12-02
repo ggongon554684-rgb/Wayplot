@@ -24,6 +24,8 @@ public partial class AdminReviewView : UserControl
         : ReviewEntry($"{Item.ContactName} — {Item.ParcelLabel} — {Item.Payment.ReceiptNo}");
     private sealed record PayoutEntry(PayoutListItem Item)
         : ReviewEntry($"{EnumText.Pretty(Item.Kind)} — {Item.ContactName} — {Item.ParcelLabel} — {Item.RecipientName}");
+    private sealed record ComplaintEntry(ServiceCaseListItem Item)
+        : ReviewEntry($"{Item.ContactName ?? Item.OwnerName ?? "Landowner"} — {Item.Summary}");
 
     public AdminReviewView()
     {
@@ -38,6 +40,12 @@ public partial class AdminReviewView : UserControl
         btnReturnPayment.Click += (_, _) => AsyncUiEvent.Run(this, ReturnPaymentAsync, "Could not return the payment. Try again.");
         btnApprove.Click += (_, _) => AsyncUiEvent.Run(this, ApproveAsync, "Could not approve the payout. Try again.");
         btnMarkPaid.Click += (_, _) => AsyncUiEvent.Run(this, MarkPaidAsync, "Could not mark the payout as paid. Try again.");
+        btnStartComplaintReview.Click += (_, _) => AsyncUiEvent.Run(
+            this, StartComplaintReviewAsync, "Could not start complaint review. Try again.");
+        btnAssignComplaint.Click += (_, _) => AsyncUiEvent.Run(
+            this, AssignComplaintAsync, "Could not assign the complaint. Try again.");
+        btnResolveComplaint.Click += (_, _) => AsyncUiEvent.Run(
+            this, ResolveComplaintAsync, "Could not resolve the complaint. Try again.");
         listQueue.SelectedIndexChanged += (_, _) => SelectionChanged();
         FitReviewColumns();
         SelectionChanged();
@@ -66,7 +74,8 @@ public partial class AdminReviewView : UserControl
         listQueue.BackColor = Theme.Surface;
         listQueue.ForeColor = Theme.Text;
         foreach (var button in new[] { btnRefresh, btnConfirmClosed, btnReturnClosed, btnConfirmPayment,
-                     btnReturnPayment, btnApprove, btnMarkPaid })
+                     btnReturnPayment, btnApprove, btnMarkPaid, btnStartComplaintReview,
+                     btnAssignComplaint, btnResolveComplaint })
             ButtonStyle.Apply(button, button == btnRefresh || button == btnConfirmClosed || button == btnMarkPaid);
         UpdateActions();
     }
@@ -89,7 +98,8 @@ public partial class AdminReviewView : UserControl
         var closedGroup = new ListViewGroup($"Closed requests waiting for confirmation ({result.Value.ClosedRequests.Count})");
         var paymentGroup = new ListViewGroup($"Payments waiting for confirmation ({result.Value.PendingPayments.Count})");
         var payoutGroup = new ListViewGroup($"Commissions and referral bonuses pending or approved ({result.Value.UnpaidPayouts.Count})");
-        listQueue.Groups.AddRange([closedGroup, paymentGroup, payoutGroup]);
+        var complaintGroup = new ListViewGroup($"Open complaints ({result.Value.OpenComplaints.Count})");
+        listQueue.Groups.AddRange([closedGroup, paymentGroup, payoutGroup, complaintGroup]);
         foreach (var closed in result.Value.ClosedRequests)
             AddRow(new ClosedEntry(closed.Deal, closed.Summary), closedGroup, "Closed request");
         foreach (var payment in result.Value.PendingPayments)
@@ -98,6 +108,9 @@ public partial class AdminReviewView : UserControl
         foreach (var payout in result.Value.UnpaidPayouts)
             AddRow(new PayoutEntry(payout), payoutGroup,
                 $"{EnumText.Pretty(payout.Kind)} — {payout.Amount.ToString("N2")} — {EnumText.Pretty(payout.Status)}");
+        foreach (var complaint in result.Value.OpenComplaints)
+            AddRow(new ComplaintEntry(complaint), complaintGroup,
+                $"{EnumText.Pretty(complaint.Status)} — {complaint.AgeInDays} days");
         listQueue.EndUpdate();
         FitReviewColumns();
         ShowStatus(notice ?? Summary(result.Value), false);
@@ -151,6 +164,17 @@ public partial class AdminReviewView : UserControl
                     payout.Item.Status.ToString(), EnumText.Pretty(payout.Item.Status)));
                 _selectedItemSection.AddRow("Created", ShortDate(payout.Item.CreatedAtUtc));
                 break;
+            case ComplaintEntry complaint:
+                _selectedItemSection.AddRow("Item type", "Complaint");
+                _selectedItemSection.AddRow(
+                    complaint.Item.ContactName is not null ? "Contact" : "Landowner",
+                    complaint.Item.ContactName ?? complaint.Item.OwnerName ?? "Unknown");
+                _selectedItemSection.AddRow("Summary", complaint.Item.Summary);
+                _selectedItemSection.AddRow("Details", complaint.Item.Details ?? "Not available.");
+                _selectedItemSection.AddRow("Status", EnumText.Pretty(complaint.Item.Status));
+                _selectedItemSection.AddRow("Occurred", ShortDate(complaint.Item.OccurredAtUtc));
+                _selectedItemSection.AddRow("Assigned to", complaint.Item.AssignedToStaffId?.ToString() ?? "Unassigned");
+                break;
             default:
                 _selectedItemSection.AddRow("Item", "Select an item to see its details.");
                 break;
@@ -192,6 +216,7 @@ public partial class AdminReviewView : UserControl
         var closed = _selectedEntry is ClosedEntry;
         var payment = _selectedEntry is PaymentEntry;
         var payout = (_selectedEntry as PayoutEntry)?.Item;
+        var complaint = (_selectedEntry as ComplaintEntry)?.Item;
         ButtonStyle.ApplyAvailability(
         [
             new(btnConfirmClosed, true, closed,
@@ -209,8 +234,67 @@ public partial class AdminReviewView : UserControl
             new(btnMarkPaid, true, payout?.Status == CommissionStatus.Approved && payout.CanMarkPaid,
                 payout is null ? "Select a commission or referral bonus."
                     : payout.Status != CommissionStatus.Approved ? "Only an approved payout can be marked Paid."
-                    : payout.PaidBlockedReason, true)
+                    : payout.PaidBlockedReason, true),
+            new(btnStartComplaintReview, true,
+                complaint?.Status == ServiceCaseStatus.Open,
+                complaint is null ? "Select an open complaint."
+                    : complaint.Status != ServiceCaseStatus.Open ? "Only an open complaint can start review." : null, false),
+            new(btnAssignComplaint, true,
+                complaint?.Status is ServiceCaseStatus.Open or ServiceCaseStatus.InReview,
+                complaint is null ? "Select an open complaint."
+                    : complaint.Status == ServiceCaseStatus.Resolved ? "Resolved complaints cannot be assigned." : null, false),
+            new(btnResolveComplaint, true,
+                complaint?.Status == ServiceCaseStatus.InReview,
+                complaint is null ? "Select a complaint in review."
+                    : complaint.Status != ServiceCaseStatus.InReview ? "Start review before resolving." : null, true)
         ], actionToolTip);
+    }
+
+    private async Task StartComplaintReviewAsync()
+    {
+        if (_presenter is null || _selectedEntry is not ComplaintEntry entry) return;
+        var result = await _presenter.StartComplaintReviewAsync(entry.Item.Id);
+        if (!result.Ok) { ShowStatus(result.Message, true); return; }
+        await LoadAsync(result.Message);
+    }
+
+    private async Task AssignComplaintAsync()
+    {
+        if (_presenter is null || _selectedEntry is not ComplaintEntry entry) return;
+        var staff = await _presenter.ListStaffAsync();
+        if (!staff.Ok || staff.Value is null) { ShowStatus(staff.Message, true); return; }
+        var eligible = staff.Value.Where(item => AdminReviewPresenter.CanAssignComplaintTo(item)
+            && item.Id != entry.Item.SubjectStaffId).ToArray();
+        if (eligible.Length == 0) { ShowStatus("No eligible active staff member is available.", true); return; }
+        var menu = new ContextMenuStrip();
+        foreach (var member in eligible)
+        {
+            var item = new ToolStripMenuItem(member.DisplayName) { Tag = member.Id };
+            item.Click += (_, _) =>
+            {
+                if (item.Tag is not Guid staffId) return;
+                AsyncUiEvent.Run(this, async () =>
+                {
+                    var result = await _presenter.AssignComplaintAsync(entry.Item.Id, staffId);
+                    if (!result.Ok) ShowStatus(result.Message, true);
+                    else await LoadAsync(result.Message);
+                }, "Could not assign the complaint. Try again.");
+            };
+            menu.Items.Add(item);
+        }
+        menu.Closed += (_, _) => menu.Dispose();
+        menu.Show(Cursor.Position);
+    }
+
+    private async Task ResolveComplaintAsync()
+    {
+        if (_presenter is null || _selectedEntry is not ComplaintEntry entry) return;
+        var (dialogResult, note) = ReasonDialog.Show(
+            FindForm(), "Resolve complaint", "Add a resolution note.", true, "Resolve", "Cancel");
+        if (dialogResult != DialogResult.OK) return;
+        var result = await _presenter.ResolveComplaintAsync(entry.Item.Id, note);
+        if (!result.Ok) { ShowStatus(result.Message, true); return; }
+        await LoadAsync(result.Message);
     }
 
     private async Task ConfirmClosedAsync()
@@ -319,5 +403,5 @@ public partial class AdminReviewView : UserControl
 
     private static string Summary(AdminReviewData data) =>
         $"{data.ClosedRequests.Count} Closed request(s), {data.PendingPayments.Count} payment(s), " +
-        $"{data.UnpaidPayouts.Count} unpaid payout(s) awaiting review.";
+        $"{data.UnpaidPayouts.Count} unpaid payout(s), {data.OpenComplaints.Count} open complaint(s).";
 }

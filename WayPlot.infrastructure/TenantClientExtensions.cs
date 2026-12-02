@@ -54,6 +54,7 @@ public static class TenantClientExtensions
         services.AddSingleton<DocumentService>();
         services.AddSingleton<LeadService>();
         services.AddSingleton<InteractionService>();
+        services.AddSingleton<ServiceCaseService>();
         services.AddSingleton<CommissionService>();
         services.AddSingleton<LandownerPayoutService>();
         services.AddSingleton<PipelineConfigService>();

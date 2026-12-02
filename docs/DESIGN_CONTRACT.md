@@ -45,6 +45,22 @@ Non-deleted contacts have unique phone numbers under `UX_Contact_Phone` and uniq
 | Commission rules | `CommissionService.GetRulesAsync`, `SaveRulesAsync` | Tenant Admin | Versioned history; JSON writes `CommissionCalculationType` and `CommissionPayableTiming` as text while accepting legacy numeric enum values. Commission amount overrides may target an active Agent or existing parcel; an Agent override wins when both match. Shares and referral rules remain global. |
 | Company profile | `CompanyProfileService.GetAsync`, `SaveAsync(CompanyProfileRequest)` | Tenant-readable roles / Tenant Admin saves | Stores name, contact numbers, email and document address in the `CompanyProfile` Setting JSON with Version, ChangedAtUtc and ChangedBy. Length limits: 150, 200, 254 and 500 characters respectively. |
 
+## SC1 service cases
+
+| Area | Method | Caller | Rule |
+|---|---|---|---|
+| Case list | `ServiceCaseService.ListForPartyAsync(Guid?, Guid?)` | Agent, Tenant Admin, Branch Manager | Requires a contact or owner. Uses existing Run E/FIX1 repository scopes; an Agent cannot see complaints naming them. Branch Manager complaint details and resolution notes are omitted. |
+| Complaint review list | `ServiceCaseService.ListOpenComplaintsAsync()` | Tenant Admin and scoped read roles | Returns unresolved complaints in the caller's scope; Agent-subject complaints are excluded. Tenant Admin Review uses this list. |
+| Record case | `ServiceCaseService.RecordAsync(RecordServiceCaseRequest)` | Agent, Tenant Admin | Requires a contact or owner; links must match the party. Closed/Lost leads and landowners are valid. Feedback requires a 1–5 rating and is created Resolved without resolution fields. |
+| Complaint review | `StartReviewAsync(Guid)`, `AssignAsync(Guid, Guid)` | Tenant Admin | Only an Open complaint can start review. Assignment is limited to an active Tenant Admin or Agent who is not the subject. |
+| Resolve | `ResolveAsync(Guid, string?)` | Recording Agent for own Inquiry; Tenant Admin for Complaint | Inquiry resolves from Open. Complaint resolves only from InReview; a resolution note is required. If the subject is a Tenant Admin, another active Tenant Admin must resolve it. |
+| Reopen | `ReopenAsync(Guid)` | Tenant Admin | A resolved Inquiry or Complaint returns to Open and clears resolution time and actor. Feedback cannot be reopened. |
+| Inquiry conversion | `ConvertInquiryToLeadAsync(Guid, Guid, string?)` | Agent within Run E scope; Tenant Admin | Contact Inquiry only; parcel must be Available. Existing `LeadService.AddLeadForContactAsync` and case resolution share one unit of work and transaction. |
+
+- `ServiceCase` is separate from `Interaction`: interactions remain the historical log; service cases represent work that needs handling. New Complaint/Feedback entries through `InteractionService.LogAsync` return “Use Record case.” Existing interaction rows are read-only and are not backfilled.
+- `ServiceCaseKind` and `ServiceCaseStatus` are stored as text. The table uses restricted staff/party/link FKs, no seed data, a party check and a rating/kind check. Case changes raise `ServiceCaseChanged`; transactions use entity Version concurrency.
+- Super Admin is refused tenant case data. Branch Managers require their assigned branch, are read-only, and receive complaint DTOs with only the summary among narrative fields. No Tier B actions are created in SC1; Tier B Actions and Business Intelligence can later consume the service-case records.
+
 ## B2 and B2b existing service surface
 
 | Area | Methods | Caller/rule |

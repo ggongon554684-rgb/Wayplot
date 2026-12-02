@@ -46,6 +46,7 @@ public class TenantDbContext : DbContext
     public DbSet<LandownerPayout> LandownerPayouts => Set<LandownerPayout>();
     public DbSet<Campaign> Campaigns => Set<Campaign>();
     public DbSet<MessageLog> MessageLogs => Set<MessageLog>();
+    public DbSet<ServiceCase> ServiceCases => Set<ServiceCase>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder c)
     {
@@ -70,6 +71,8 @@ public class TenantDbContext : DbContext
         c.Properties<CampaignChannel>().HaveConversion<string>().HaveMaxLength(30);
         c.Properties<MessageKind>().HaveConversion<string>().HaveMaxLength(30);
         c.Properties<MessageLogStatus>().HaveConversion<string>().HaveMaxLength(30);
+        c.Properties<ServiceCaseKind>().HaveConversion<string>().HaveMaxLength(30);
+        c.Properties<ServiceCaseStatus>().HaveConversion<string>().HaveMaxLength(30);
     }
 
     protected override void OnModelCreating(ModelBuilder b)
@@ -78,7 +81,7 @@ public class TenantDbContext : DbContext
         Base<Staff>(b); Base<Branch>(b); Base<Setting>(b); Base<Owner>(b); Base<Parcel>(b); Base<ParcelPhoto>(b); Base<ParcelPhotoData>(b);
         Base<Contact>(b); Base<DuplicateInquiry>(b); Base<Lead>(b); Base<Interaction>(b); Base<StageHistory>(b); Base<Deal>(b);
         Base<Payment>(b); Base<Commission>(b); Base<ReferralBonus>(b); Base<Document>(b); Base<DocumentData>(b);
-        Base<LandownerPayout>(b); Base<Campaign>(b); Base<MessageLog>(b);
+        Base<LandownerPayout>(b); Base<Campaign>(b); Base<MessageLog>(b); Base<ServiceCase>(b);
 
         b.Entity<Staff>(e =>
         {
@@ -244,6 +247,50 @@ public class TenantDbContext : DbContext
             e.HasIndex(log => new { log.CampaignId, log.ContactId }).IsUnique().HasFilter("[CampaignId] IS NOT NULL");
             e.HasIndex(log => new { log.ContactId, log.QueuedAtUtc });
             e.HasIndex(log => new { log.Status, log.QueuedAtUtc });
+        });
+
+        b.Entity<ServiceCase>(e =>
+        {
+            e.Property(serviceCase => serviceCase.Summary).HasMaxLength(200).IsRequired();
+            e.Property(serviceCase => serviceCase.Details).HasMaxLength(2000);
+            e.Property(serviceCase => serviceCase.ResolutionNote).HasMaxLength(1000);
+            e.ToTable(table =>
+            {
+                table.HasCheckConstraint(
+                    "CK_ServiceCases_HasParty",
+                    "([ContactId] IS NOT NULL OR [OwnerId] IS NOT NULL)");
+                table.HasCheckConstraint(
+                    "CK_ServiceCases_Rating",
+                    "([Rating] IS NULL OR ([Kind] = N'Feedback' AND [Rating] BETWEEN 1 AND 5))");
+            });
+            e.HasIndex(serviceCase => serviceCase.Status);
+            e.HasIndex(serviceCase => serviceCase.SubjectStaffId);
+            e.HasIndex(serviceCase => serviceCase.AssignedToStaffId);
+            e.HasIndex(serviceCase => serviceCase.RecordedByStaffId);
+            e.HasIndex(serviceCase => serviceCase.ContactId);
+            e.HasIndex(serviceCase => serviceCase.OwnerId);
+            e.HasIndex(serviceCase => serviceCase.LeadId);
+            e.HasIndex(serviceCase => serviceCase.ParcelId);
+            e.HasIndex(serviceCase => serviceCase.DealId);
+            e.HasIndex(serviceCase => serviceCase.ResolvedByStaffId);
+            e.HasOne(serviceCase => serviceCase.Contact).WithMany()
+                .HasForeignKey(serviceCase => serviceCase.ContactId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(serviceCase => serviceCase.Owner).WithMany()
+                .HasForeignKey(serviceCase => serviceCase.OwnerId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(serviceCase => serviceCase.Lead).WithMany()
+                .HasForeignKey(serviceCase => serviceCase.LeadId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(serviceCase => serviceCase.Parcel).WithMany()
+                .HasForeignKey(serviceCase => serviceCase.ParcelId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(serviceCase => serviceCase.Deal).WithMany()
+                .HasForeignKey(serviceCase => serviceCase.DealId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Staff>().WithMany().HasForeignKey(serviceCase => serviceCase.RecordedByStaffId)
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Staff>().WithMany().HasForeignKey(serviceCase => serviceCase.AssignedToStaffId)
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Staff>().WithMany().HasForeignKey(serviceCase => serviceCase.SubjectStaffId)
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Staff>().WithMany().HasForeignKey(serviceCase => serviceCase.ResolvedByStaffId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         b.Entity<OutboxEntry>(e =>

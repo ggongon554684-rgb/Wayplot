@@ -215,12 +215,35 @@ public sealed class LeadService(
                 h.FromStage is { } fromStage ? pipelineStages.GetDisplayName(fromStage) : null,
                 pipelineStages.GetDisplayName(h.ToStage))).ToList(),
             interactions.Select(i => new LeadInteractionRow(
-                i.Type, i.Channel, i.OccurredAtUtc, i.Note, i.Direction)).ToList(),
+                i.Type, i.Channel, i.OccurredAtUtc, i.Note, i.Direction,
+                i.Rating, i.ComplaintStatus, i.ResolvedAtUtc)).ToList(),
             score));
     }
 
     public async Task<ServiceResult<Guid>> AddLeadForContactAsync(
         Guid contactId, Guid parcelId, string? note = null, Guid? assignToStaffId = null)
+    {
+        await using var uow = uowFactory.Create();
+        var result = await AddLeadForContactAsync(uow, contactId, parcelId, note, assignToStaffId);
+        if (!result.Ok)
+            return result;
+        var leadId = result.Value;
+
+        var now = clock.UtcNow;
+        try
+        {
+            await uow.ExecuteInTransactionAsync(async () => await uow.SaveAsync());
+        }
+        catch (DealLifecycleConcurrencyConflictException)
+        {
+            return ServiceResult<Guid>.Fail("The lead changed concurrently. Reload and try again.");
+        }
+        await events.DispatchAsync(new LeadCaptured(leadId, now));
+        return result;
+    }
+
+    public async Task<ServiceResult<Guid>> AddLeadForContactAsync(
+        ITenantUnitOfWork uow, Guid contactId, Guid parcelId, string? note = null, Guid? assignToStaffId = null)
     {
         var permission = access.RequireDataMutation("add a lead for a contact");
         if (!permission.Ok)
@@ -229,7 +252,6 @@ public sealed class LeadService(
         if (!scope.Ok)
             return ServiceResult<Guid>.Fail(scope.Message);
 
-        await using var uow = uowFactory.Create();
         var contact = await uow.Contacts.GetAsync(contactId, scope.Value);
         if (contact is null)
             return ServiceResult<Guid>.Fail("Cannot add this lead: the contact was not found or is outside your access scope.");
@@ -289,8 +311,6 @@ public sealed class LeadService(
             Note = string.IsNullOrWhiteSpace(note) ? "Lead created" : note.Trim()
         });
 
-        await uow.ExecuteInTransactionAsync(async () => await uow.SaveAsync());
-        await events.DispatchAsync(new LeadCaptured(lead.Id, now));
         return ServiceResult<Guid>.Success(lead.Id, $"Lead created on parcel {parcel.Label}.");
     }
 
@@ -579,7 +599,7 @@ public sealed class LeadService(
             var directionText = InteractionDirectionText.Describe(row.Direction);
             items.Add(new TimelineItemDto(row.OccurredAtUtc.ToLocalTime(), DealTimelineKind.Interaction,
                 directionText is null ? row.Type.ToString() : $"{row.Type} — {directionText}",
-                row.Note, name));
+                LegacyInteractionDetail(row), name, row.Rating, row.ComplaintStatus));
         }
         var deals = await uow.Deals.ListByLeadAsync(leadId);
         foreach (var deal in deals)
@@ -612,6 +632,18 @@ public sealed class LeadService(
         }
         return ServiceResult<IReadOnlyList<TimelineItemDto>>.Success(
             items.OrderByDescending(item => item.When).ToList());
+    }
+
+    private static string LegacyInteractionDetail(Interaction interaction)
+    {
+        var details = new List<string>();
+        if (!string.IsNullOrWhiteSpace(interaction.Note))
+            details.Add(interaction.Note);
+        if (interaction.Type == InteractionType.Feedback && interaction.Rating is { } rating)
+            details.Add($"Rating: {rating}/5");
+        if (interaction.Type == InteractionType.Complaint && interaction.ComplaintStatus is { } status)
+            details.Add($"Complaint: {status}");
+        return string.Join(" — ", details);
     }
 
     public async Task<ServiceResult<bool>> SetAppointmentAsync(Guid leadId, DateTime? localDateTime)

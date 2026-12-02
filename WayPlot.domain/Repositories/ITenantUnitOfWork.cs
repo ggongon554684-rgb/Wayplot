@@ -24,6 +24,7 @@ public interface ITenantUnitOfWork : IAsyncDisposable
     IReferralBonusRepository ReferralBonuses { get; }
     ICampaignRepository Campaigns { get; }
     IMessageLogRepository MessageLogs { get; }
+    IServiceCaseRepository ServiceCases { get; }
 
     /// <summary>Saves everything changed in this unit of work. Returns the number of rows written.</summary>
     Task<int> SaveAsync();

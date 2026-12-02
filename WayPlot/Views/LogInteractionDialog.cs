@@ -44,16 +44,6 @@ public partial class LogInteractionDialog : DialogBase
             MaxLength = 2000,
             MinimumSize = new Size(0, LogicalToDeviceUnits(136))
         };
-        cboRating = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
-        ratingLayout = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 1,
-            RowCount = 1
-        };
-        ratingLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        ratingLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-        ratingLayout.Controls.Add(cboRating, 0, 0);
         _errorRow = new FieldRow(new Label { AutoSize = true }) { LabelText = "Message" };
         _directionRow = new FieldRow(cboDirection) { LabelText = "Direction", Required = true };
 
@@ -68,11 +58,7 @@ public partial class LogInteractionDialog : DialogBase
         cboDirection.Items.Add(InteractionDirectionText.CustomerToUs);
         cboDirection.Items.Add(InteractionDirectionText.UsToCustomer);
         cboDirection.SelectedIndex = -1;
-        cboRating.Items.Add("No rating");
-        for (var rating = 1; rating <= 5; rating++)
-            cboRating.Items.Add(rating.ToString());
         cboType.SelectedIndex = 0;
-        cboRating.SelectedIndex = 0;
         dtpOccurredAt.Value = DateTime.Now;
         UpdateInteractionFields();
 
@@ -86,7 +72,6 @@ public partial class LogInteractionDialog : DialogBase
             _directionRow,
             new FieldRow(dtpOccurredAt) { LabelText = "When", Required = true },
             new FieldRow(txtNote) { LabelText = "Note" },
-            new FieldRow(ratingLayout) { LabelText = "Rating" },
             _errorRow
         ]);
         AddSection(section);
@@ -108,7 +93,6 @@ public partial class LogInteractionDialog : DialogBase
         btnSave.Click += (_, _) => AsyncUiEvent.Run(this, SaveAsync, "Could not save the interaction. Try again.");
         Shown += (_, _) => AsyncUiEvent.Run(this, InitializeLeadAsync, "Could not load the lead. Try again.");
         FormClosed += (_, _) => searchTimer.Stop();
-        ratingLayout.Paint += ratingLayout_Paint;
         FitToContent();
     }
 
@@ -229,11 +213,6 @@ public partial class LogInteractionDialog : DialogBase
                 cboChannel.SelectedIndex = Array.IndexOf(_channels, InteractionChannel.Note);
         }
 
-        var isFeedback = kind == InteractionLogKinds.Feedback;
-        cboRating.Enabled = isFeedback;
-        if (!isFeedback)
-            cboRating.SelectedIndex = 0;
-
         // Only a call, text or email has a direction. The other channels always store NotApplicable,
         // so the choice is hidden there instead of being shown and ignored.
         var needsDirection = cboChannel.SelectedIndex >= 0 && IsMessageChannel(_channels[cboChannel.SelectedIndex]);
@@ -276,11 +255,6 @@ public partial class LogInteractionDialog : DialogBase
             return;
         }
 
-        int? rating = kind == InteractionLogKinds.Feedback &&
-                      cboRating.SelectedIndex > 0 &&
-                      int.TryParse(cboRating.SelectedItem?.ToString(), out var parsedRating)
-            ? parsedRating
-            : null;
         var channel = _channels[cboChannel.SelectedIndex];
         var direction = SelectedDirection(channel);
         if (IsMessageChannel(channel) && direction == InteractionDirection.Unknown)
@@ -295,7 +269,7 @@ public partial class LogInteractionDialog : DialogBase
             channel,
             dtpOccurredAt.Value.ToUniversalTime(),
             txtNote.Text,
-            rating,
+            null,
             direction);
 
         _errorRow.ClearError();
@@ -332,8 +306,4 @@ public partial class LogInteractionDialog : DialogBase
         _errorRow.SetError(text);
     }
 
-    private void ratingLayout_Paint(object? sender, PaintEventArgs e)
-    {
-
-    }
 }

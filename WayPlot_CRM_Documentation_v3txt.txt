@@ -52,6 +52,8 @@ When an agent captures a lead whose source is Referral, the agent records who re
 A customer whose deal is confirmed Closed gets the status Client on their contact page. If that Client has referred other people, the page also shows the bonuses earned and their status.
 Who can see what
 RoleCommissions and referral bonusesPayments and balancesAgent / StaffTheir own commissions and referral bonuses onlyBalances and payments of their own customers. Can record a payment.Tenant AdminEveryone’s, plus the company’s own share. Approves them and marks them Paid.All deals. Confirms payments.Branch Manager (Tier C)Their own and their branch’sTheir branch’s dealsSuper Admin (Master)NoneNone. Platform analytics do not include a tenant’s money records.
+Service cases use the same tenant staff roles and existing record scopes. Agents see cases for their own scoped work, except a complaint naming that Agent is hidden from them everywhere. Tenant Admins see and manage tenant cases. Branch Managers see branch-scoped summaries only, without complaint details or resolution notes, and cannot change cases. Super Admins cannot access tenant cases.
+
 Cancelled or defaulted deals
 If a customer cancels or stops paying, the Tenant Admin marks the deal Cancelled or Defaulted and records what happens to the money already paid (refunded, partly refunded, or kept). The parcel returns to Available and unpaid commissions are cancelled. Commissions already paid are flagged for the Tenant Admin to decide.
 
@@ -60,9 +62,18 @@ WayPlot CRM has four actors, all staff of a tenant or of the platform. Customers
 
 
 Use Cases by Actor
+Additional Tier A use-case rows:
+Agent / Staff | Record feedback, inquiries, or complaints for a customer, client, or landowner; resolve own inquiries; convert an inquiry to a lead | A
+Tenant Admin | Review, assign, resolve, and reopen complaints or inquiries | A
+Branch Manager | Read branch-scoped case summaries without mutation controls | A
+Super Admin (Master) | No tenant service-case access | Master
 ActorUse casesTierAgent / StaffDraw a parcel boundary or drop a marker, then label it and add a description, photos, and owner details; capture a lead and record its source, including who referred it; import contacts from CSV; manage contacts; search and filter leads; send and log SMS, email, or calls; log viewings and outcomes; move leads through pipeline stages; view lead and parcel history; record a payment received; view a customer’s balance and payment history; attach documents to a deal or parcel; view their own commissions and referral bonuses; sync offline changesAAgent / StaffView lead score and temperature; receive follow-up and payment reminders; create a promo campaign; view a personal performance dashboardBTenant AdminSet up the company profile; manage agents and roles; configure pipeline stages; assign or reassign leads and parcels; review and confirm closed deals (this creates the deal record); confirm payments received; set commission and referral rules; approve commissions and mark them paid; cancel or default a deal; record landowner payoutsATenant AdminApprove promo campaigns; configure scoring and reminder rules; view dashboards and reports, including collections and commissionsBTenant AdminCreate and manage branches; set branch commission splits; view roll-up reports across all branchesCBranch ManagerManage the agents and parcels of one branch; view the branch pipeline and branch reports; view the branch’s collections and commissionsCSuper Admin (Master)Approve tenant registrations; create and manage subscription plans; activate, suspend, or upgrade a tenant’s subscription; view platform-wide analyticsMaster
 Who Initiates and Who Validates
 Every action that changes important data has one person who starts it and, where the risk is higher, a second who checks it. The system itself validates the routine things such as duplicates and consent.
+Service-case rows:
+Record feedback or inquiry | Agent / Staff | System validates links and scope; recording Agent can resolve an Inquiry | Case details and optional feedback rating
+Record complaint | Agent / Staff or Tenant Admin | Tenant Admin starts review, assigns, and resolves; a different active Tenant Admin resolves a complaint about a Tenant Admin | Complaint details and staff subject
+Reopen a resolved case | Tenant Admin | System validates that the case is an Inquiry or Complaint | Case status and cleared resolution fields
 Use caseInitiatesValidatesData addedRegister tenantBusiness ownerSuper AdminBusiness name, contact, plan, payment proofPlot parcelAgentSystem checks for duplicate lots; Tenant Admin can reviewBoundary, label, price, description, photos, owner detailsCapture leadAgentSystem checks duplicates by phone and emailName, contact, source, parcel, consentImport contactsAgentSystem checks format and duplicatesContact list from CSVAssign or reassign leadTenant Admin, or system by ruleTenant Admin can overrideAssigned agentMove pipeline stageAgentTenant Admin confirms ClosedStage, notes, viewing dateSend promo campaignAgentTenant Admin approves; system checks consentParcel, offer, valid dates, audience, channelActivate or suspend subscriptionSuper AdminSuper Admin checks paymentPlan, status, expiryConfirm closed dealAgent requests Closed with the agreed termsTenant Admin confirms. The system creates the deal record and the commissionsPrice, discount, down payment, payment plan, referral sourceRecord paymentAgentTenant Admin confirms. The system checks for duplicatesAmount, date, method, receipt numberSet commission and referral rulesTenant AdminSystem keeps a history of every changeRates, splits, bonus amounts, by parcel or agentPay commission or referral bonusSystem calculates itTenant Admin approves, then marks it PaidAmount, recipient, status, date paidCancel or default a dealTenant Admin, or agent by requestTenant Admin decidesReason, refund or kept payments, parcel statusRecord landowner payoutTenant AdminSystem checks against the owner’s shareAmount, date, reference
 Use Case Description: Capture and Work a Lead
 This is the core use case of the system. It shows how the customer record, the parcel, the communication log, and the pipeline work together.
@@ -85,6 +96,27 @@ Alternative flows
 • Lead drops out: at any stage, the agent can mark the lead Lost and record the reason.
 • No internet: the agent keeps working, and changes are saved as pending sync (see Offline Behavior).
 • Inactive subscription: the tenant’s workspace becomes read-only until the subscription is reactivated.
+
+Use Case Description: Handle feedback, a complaint or an inquiry
+Item | Description
+Use case | Handle feedback, a complaint or an inquiry
+Primary actor | Agent / Staff
+Secondary actor | Tenant Admin
+Trigger | A customer or landowner raises a question, gives feedback, or reports a complaint
+Preconditions | Staff are signed in; the contact or landowner record exists. A case may be linked to a lead, parcel, or deal when relevant.
+Postcondition | The case is recorded with its history and appropriate visibility; an inquiry or complaint is resolved with a note, or remains open for follow-up.
+Main flow
+1. Staff open the customer's, client's, or landowner's record and choose Record case. Feedback may also be recorded after a lead is Closed or Lost.
+2. Staff choose Inquiry, Complaint, or Feedback, record the channel, summary, and optional details, then link any relevant lead, parcel, or deal.
+3. For Feedback, staff enter a 1â€“5 rating; the case is immediately Resolved without resolution fields.
+4. For an Inquiry, the recording Agent or Tenant Admin follows up and resolves it with a note. A contact Inquiry may be converted to a lead on an Available parcel.
+5. For a Complaint, the Tenant Admin starts review, assigns an active Agent or Tenant Admin who is not the subject, and resolves it with a note. A different active Tenant Admin must resolve a complaint about a Tenant Admin.
+6. The system validates party/link consistency, role and scope, and records the case change.
+Alternative flows
+- A complaint naming the signed-in Agent is hidden from that Agent in lists, counts, and contact detail.
+- Branch Managers can read branch-scoped summaries only; complaint details and resolution notes are withheld.
+- A Tenant Admin may reopen a resolved Inquiry or Complaint; resolution time and actor are cleared. Feedback cannot be reopened.
+- Cases can be added to Closed or Lost leads, Clients, or landowners without reopening a lead. Super Admin has no tenant-case access.
 
 Use Case Description: Close a Deal and Collect Payments
 This use case starts where Capture and Work a Lead ends. It turns a confirmed sale into a deal record, tracks the customer’s balance, and works out who earns what.

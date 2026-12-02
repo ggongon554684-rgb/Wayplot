@@ -44,6 +44,46 @@ public sealed record ContactLeadCardDto(
     // Tier B only: null when the workspace has no business intelligence, so no pill is drawn.
     LeadTemperature? Temperature = null);
 
+public sealed record RecordServiceCaseRequest(
+    ServiceCaseKind Kind,
+    Guid? ContactId,
+    Guid? OwnerId,
+    Guid? LeadId,
+    Guid? ParcelId,
+    Guid? DealId,
+    InteractionChannel Channel,
+    DateTime OccurredAtUtc,
+    string Summary,
+    string? Details,
+    int? Rating,
+    Guid? SubjectStaffId);
+
+public sealed record ServiceCaseListItem(
+    Guid Id,
+    ServiceCaseKind Kind,
+    ServiceCaseStatus Status,
+    Guid? ContactId,
+    string? ContactName,
+    Guid? OwnerId,
+    string? OwnerName,
+    Guid? LeadId,
+    Guid? ParcelId,
+    string? ParcelLabel,
+    Guid? DealId,
+    InteractionChannel Channel,
+    DateTime OccurredAtUtc,
+    int AgeInDays,
+    string Summary,
+    string? Details,
+    int? Rating,
+    Guid RecordedByStaffId,
+    Guid? AssignedToStaffId,
+    Guid? SubjectStaffId,
+    string? ResolutionNote,
+    DateTime? ResolvedAtUtc,
+    Guid? ResolvedByStaffId,
+    int Version);
+
 public sealed record OwnerPeopleRecord(
     Guid Id,
     string Name,
@@ -180,7 +220,9 @@ public sealed record TimelineItemDto(
     DealTimelineKind Kind,
     string Title,
     string? Detail,
-    string? ByStaffName);
+    string? ByStaffName,
+    int? Rating = null,
+    ComplaintStatus? ComplaintStatus = null);
 
 public sealed record DealScheduleItem(
     int Sequence,

@@ -245,6 +245,7 @@ public sealed class ActionRulesTests
         public IReferralBonusRepository ReferralBonuses => throw new NotSupportedException();
         public ICampaignRepository Campaigns => throw new NotSupportedException();
         public IMessageLogRepository MessageLogs => throw new NotSupportedException();
+        public IServiceCaseRepository ServiceCases => throw new NotSupportedException();
     }
 
     private sealed class FakeSettingRepository : ISettingRepository

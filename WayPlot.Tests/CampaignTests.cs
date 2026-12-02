@@ -521,6 +521,7 @@ public sealed class CampaignTests
         public IInteractionRepository Interactions => interactions;
         public ICampaignRepository Campaigns => campaigns;
         public IMessageLogRepository MessageLogs => logs;
+        public IServiceCaseRepository ServiceCases => throw new NotSupportedException();
         public IStageHistoryRepository StageHistories { get; } = new FakeStageHistoryRepository();
         public IOwnerRepository Owners => null!;
         public IParcelRepository Parcels => null!;

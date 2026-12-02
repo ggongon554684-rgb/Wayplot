@@ -14,8 +14,6 @@ namespace WayPlot.Views
         private ComboBox cboDirection;
         private DateTimePicker dtpOccurredAt;
         private TextBox txtNote;
-        private TableLayoutPanel ratingLayout;
-        private ComboBox cboRating;
         private StyledButton btnSave;
         private StyledButton btnCancel;
         private System.Windows.Forms.Timer searchTimer;

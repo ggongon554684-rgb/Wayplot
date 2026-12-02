@@ -228,3 +228,15 @@ public interface IMessageLogRepository
     Task<bool> ExistsAsync(Guid campaignId, Guid contactId);
     void Add(MessageLog log);
 }
+
+public interface IServiceCaseRepository
+{
+    Task<ServiceCase?> GetAsync(Guid id, TenantDataScope scope, Guid? excludedSubjectStaffId = null);
+    Task<IReadOnlyList<ServiceCase>> ListByContactAsync(
+        Guid contactId, TenantDataScope scope, Guid? excludedSubjectStaffId = null);
+    Task<IReadOnlyList<ServiceCase>> ListByOwnerAsync(
+        Guid ownerId, TenantDataScope scope, Guid? excludedSubjectStaffId = null);
+    Task<IReadOnlyList<ServiceCase>> ListOpenComplaintsAsync(
+        TenantDataScope scope, Guid? excludedSubjectStaffId = null);
+    void Add(ServiceCase serviceCase);
+}
