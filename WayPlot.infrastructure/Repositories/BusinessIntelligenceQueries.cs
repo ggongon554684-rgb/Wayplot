@@ -55,7 +55,9 @@ internal sealed class BusinessIntelligenceQueries(ITenantDbContextFactory factor
         if (scope.Kind == TenantDataScopeKind.Branch && scope.BranchId is { } staffBranchId)
             staff = staff.Where(member => member.BranchId == staffBranchId);
 
+        // Archived cases are cleared from the workspace, so the dashboard counts what the screens show.
         IQueryable<ServiceCase> cases = db.ServiceCases.AsNoTracking()
+            .Where(serviceCase => serviceCase.ArchivedAtUtc == null)
             .Include(serviceCase => serviceCase.Contact)
             .Include(serviceCase => serviceCase.Owner)
             .Include(serviceCase => serviceCase.Parcel)
