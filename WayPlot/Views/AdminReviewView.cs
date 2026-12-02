@@ -27,6 +27,8 @@ public partial class AdminReviewView : UserControl
         : ReviewEntry($"{EnumText.Pretty(Item.Kind)} — {Item.ContactName} — {Item.ParcelLabel} — {Item.RecipientName}");
     private sealed record ComplaintEntry(ServiceCaseListItem Item)
         : ReviewEntry($"{Item.ContactName ?? Item.OwnerName ?? "Landowner"} — {Item.Summary}");
+    private sealed record ArchivedEntry(ServiceCaseListItem Item)
+        : ReviewEntry($"{Item.ContactName ?? Item.OwnerName ?? "Landowner"} — {Item.Summary}");
 
     public AdminReviewView()
     {
@@ -100,7 +102,9 @@ public partial class AdminReviewView : UserControl
         var paymentGroup = new ListViewGroup($"Payments waiting for confirmation ({result.Value.PendingPayments.Count})");
         var payoutGroup = new ListViewGroup($"Commissions and referral bonuses pending or approved ({result.Value.UnpaidPayouts.Count})");
         var complaintGroup = new ListViewGroup($"Open complaints ({result.Value.OpenComplaints.Count})");
-        listQueue.Groups.AddRange([closedGroup, paymentGroup, payoutGroup, complaintGroup]);
+        var archivedGroup = new ListViewGroup($"Archived cases ({result.Value.ArchivedCases.Count})");
+        listQueue.Groups.AddRange(
+            [closedGroup, paymentGroup, payoutGroup, complaintGroup, archivedGroup]);
         foreach (var closed in result.Value.ClosedRequests)
             AddRow(new ClosedEntry(closed.Deal, closed.Summary), closedGroup, "Closed request");
         foreach (var payment in result.Value.PendingPayments)
@@ -112,6 +116,11 @@ public partial class AdminReviewView : UserControl
         foreach (var complaint in result.Value.OpenComplaints)
             AddRow(new ComplaintEntry(complaint), complaintGroup,
                 $"{EnumText.Pretty(complaint.Status)} — {complaint.AgeInDays} days");
+        // The archived rows are hidden from every working list; the reason is read back here.
+        foreach (var archivedCase in result.Value.ArchivedCases)
+            AddRow(new ArchivedEntry(archivedCase), archivedGroup,
+                $"{archivedCase.ArchiveReason ?? "No reason recorded"} — "
+                + $"{(archivedCase.ArchivedAtUtc is { } archivedAt ? ShortDate(archivedAt) : "date not recorded")}");
         listQueue.EndUpdate();
         FitReviewColumns();
         ShowStatus(notice ?? Summary(result.Value), false);
@@ -164,6 +173,19 @@ public partial class AdminReviewView : UserControl
                 _selectedItemSection.AddRow("Status", Pill("CommissionStatus",
                     payout.Item.Status.ToString(), EnumText.Pretty(payout.Item.Status)));
                 _selectedItemSection.AddRow("Created", ShortDate(payout.Item.CreatedAtUtc));
+                break;
+            case ArchivedEntry archived:
+                _selectedItemSection.AddRow("Item type", "Archived case");
+                _selectedItemSection.AddRow("Kind", EnumText.Pretty(archived.Item.Kind));
+                _selectedItemSection.AddRow(
+                    archived.Item.ContactName is not null ? "Contact" : "Landowner",
+                    archived.Item.ContactName ?? archived.Item.OwnerName ?? "Unknown");
+                _selectedItemSection.AddRow("Summary", archived.Item.Summary);
+                _selectedItemSection.AddRow("Reason", archived.Item.ArchiveReason ?? "Not recorded.");
+                _selectedItemSection.AddRow("Archived by", archived.Item.ArchivedByStaffName ?? "Not recorded.");
+                _selectedItemSection.AddRow("Archived on", archived.Item.ArchivedAtUtc is { } archivedAt
+                    ? ShortDate(archivedAt)
+                    : "Not recorded.");
                 break;
             case ComplaintEntry complaint:
                 _selectedItemSection.AddRow("Item type", "Complaint");
@@ -403,5 +425,6 @@ public partial class AdminReviewView : UserControl
 
     private static string Summary(AdminReviewData data) =>
         $"{data.ClosedRequests.Count} Closed request(s), {data.PendingPayments.Count} payment(s), " +
-        $"{data.UnpaidPayouts.Count} unpaid payout(s), {data.OpenComplaints.Count} open complaint(s).";
+        $"{data.UnpaidPayouts.Count} unpaid payout(s), {data.OpenComplaints.Count} open complaint(s), " +
+        $"{data.ArchivedCases.Count} archived case(s).";
 }

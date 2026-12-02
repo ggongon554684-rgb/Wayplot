@@ -10,7 +10,8 @@ public sealed record AdminReviewData(
     IReadOnlyList<(DealListItem Deal, DealSummaryDto Summary)> ClosedRequests,
     IReadOnlyList<ReviewPaymentListItem> PendingPayments,
     IReadOnlyList<PayoutListItem> UnpaidPayouts,
-    IReadOnlyList<ServiceCaseListItem> OpenComplaints);
+    IReadOnlyList<ServiceCaseListItem> OpenComplaints,
+    IReadOnlyList<ServiceCaseListItem> ArchivedCases);
 
 public sealed class AdminReviewPresenter(
     DealService deals,
@@ -35,6 +36,11 @@ public sealed class AdminReviewPresenter(
                 : await serviceCases.ListOpenComplaintsAsync();
             if (!complaints.Ok || complaints.Value is null)
                 return ServiceResult<AdminReviewData>.Fail(complaints.Message);
+            var archived = serviceCases is null
+                ? ServiceResult<IReadOnlyList<ServiceCaseListItem>>.Success([])
+                : await serviceCases.ListArchivedCasesAsync();
+            // The audit list is extra: a role that may not read it still gets the queue.
+            var archivedCases = archived.Ok && archived.Value is not null ? archived.Value : [];
 
             var closed = new List<(DealListItem Deal, DealSummaryDto Summary)>();
             foreach (var deal in queue.Value.ClosedRequests)
@@ -49,7 +55,7 @@ public sealed class AdminReviewPresenter(
                 .Where(item => item.Status is CommissionStatus.Pending or CommissionStatus.Approved)
                 .ToList();
             return ServiceResult<AdminReviewData>.Success(new AdminReviewData(
-                closed, queue.Value.PaymentsAwaitingConfirmation, payouts, complaints.Value));
+                closed, queue.Value.PaymentsAwaitingConfirmation, payouts, complaints.Value, archivedCases));
         }
         catch (Exception)
         {

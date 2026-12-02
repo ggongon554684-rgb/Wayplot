@@ -221,6 +221,35 @@ public sealed class ServiceCaseTests
     }
 
     [Fact]
+    public async Task A_tenant_admin_reads_archived_cases_with_their_reason()
+    {
+        var harness = new Harness(Roles.TenantAdmin, AdminId);
+        harness.AddContact();
+        harness.AddStaff(new Staff { Id = AdminId, FullName = "Admin B", Role = Roles.TenantAdmin });
+        var created = await harness.Cases.RecordAsync(Request(
+            ServiceCaseKind.Feedback, ContactId, rating: 4));
+        Assert.True((await harness.Cases.ArchiveCaseAsync(created.Value!.Id, "Duplicate entry")).Ok);
+
+        var archived = await harness.Cases.ListArchivedCasesAsync();
+
+        Assert.True(archived.Ok, archived.Message);
+        var item = Assert.Single(archived.Value!);
+        Assert.Equal("Duplicate entry", item.ArchiveReason);
+        Assert.NotNull(item.ArchivedAtUtc);
+        Assert.Equal("Admin B", item.ArchivedByStaffName);
+    }
+
+    [Fact]
+    public async Task An_agent_cannot_read_archived_cases()
+    {
+        var harness = new Harness(Roles.Agent, AgentId);
+
+        var archived = await harness.Cases.ListArchivedCasesAsync();
+
+        Assert.False(archived.Ok);
+    }
+
+    [Fact]
     public async Task An_inquiry_can_never_be_archived()
     {
         var harness = new Harness(Roles.TenantAdmin, AdminId);
@@ -657,7 +686,9 @@ public sealed class ServiceCaseTests
             Task.FromResult(StaffMembers.TryGetValue(staffId, out var staff) && staff.IsActive && staff.Role == Roles.Agent);
         public Task<IReadOnlyList<Staff>> ListActiveReferralStaffAsync() => throw new NotSupportedException();
         public Task<IReadOnlyList<Staff>> ListActiveBranchManagersAsync(Guid branchId) => throw new NotSupportedException();
-        public Task<IReadOnlyList<Staff>> ListByIdsAsync(IReadOnlyCollection<Guid> staffIds) => throw new NotSupportedException();
+        public Task<IReadOnlyList<Staff>> ListByIdsAsync(IReadOnlyCollection<Guid> staffIds) =>
+            Task.FromResult<IReadOnlyList<Staff>>(
+                StaffMembers.Values.Where(staff => staffIds.Contains(staff.Id)).ToArray());
         public Task<bool> IsActiveReferralStaffAsync(Guid staffId) => throw new NotSupportedException();
         public Task<int> CountActiveTenantAdminsAsync() =>
             Task.FromResult(StaffMembers.Values.Count(staff => staff.IsActive && staff.Role == Roles.TenantAdmin));
@@ -693,6 +724,13 @@ public sealed class ServiceCaseTests
                 serviceCase.OwnerId == ownerId
                 && (excludedSubjectStaffId is null || serviceCase.SubjectStaffId != excludedSubjectStaffId)).ToArray());
         }
+
+        public Task<IReadOnlyList<ServiceCase>> ListArchivedAsync(
+            TenantDataScope scope, Guid? excludedSubjectStaffId = null) =>
+            Task.FromResult<IReadOnlyList<ServiceCase>>(Cases
+                .Where(serviceCase => serviceCase.ArchivedAtUtc is not null)
+                .OrderByDescending(serviceCase => serviceCase.ArchivedAtUtc)
+                .ToArray());
 
         public Task<IReadOnlyList<ServiceCase>> ListOpenComplaintsAsync(
             TenantDataScope scope, Guid? excludedSubjectStaffId = null)

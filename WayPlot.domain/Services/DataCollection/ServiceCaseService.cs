@@ -53,6 +53,44 @@ public sealed class ServiceCaseService(
             found.Select(serviceCase => ToListItem(serviceCase, access.IsBranchManager)).ToArray());
     }
 
+    /// <summary>
+    /// The archived feedback and complaints a Tenant Admin can audit, with the reason each was
+    /// cleared for. Archived rows are hidden from every working list, so this is the only read that
+    /// brings the stored reason back. Tenant Admin only.
+    /// </summary>
+    public async Task<ServiceResult<IReadOnlyList<ServiceCaseListItem>>> ListArchivedCasesAsync()
+    {
+        var permission = access.RequireTenantAdmin("see archived cases");
+        if (!permission.Ok)
+            return ServiceResult<IReadOnlyList<ServiceCaseListItem>>.Fail(permission.Message);
+        var scope = access.GetDataReadScope("service cases");
+        if (!scope.Ok)
+            return ServiceResult<IReadOnlyList<ServiceCaseListItem>>.Fail(scope.Message);
+
+        try
+        {
+            await using var uow = uowFactory.Create();
+            var rows = await uow.ServiceCases.ListArchivedAsync(scope.Value);
+            var archivedByIds = rows
+                .Where(row => row.ArchivedByStaffId is not null)
+                .Select(row => row.ArchivedByStaffId!.Value)
+                .Distinct()
+                .ToArray();
+            var names = archivedByIds.Length == 0
+                ? []
+                : (await uow.Staff.ListByIdsAsync(archivedByIds))
+                    .GroupBy(staff => staff.Id)
+                    .ToDictionary(group => group.Key, group => group.First().FullName);
+            return ServiceResult<IReadOnlyList<ServiceCaseListItem>>.Success(
+                rows.Select(row => ToListItem(row, access.IsBranchManager, names)).ToArray());
+        }
+        catch (Exception)
+        {
+            return ServiceResult<IReadOnlyList<ServiceCaseListItem>>.Fail(
+                "The archived cases could not be loaded. Check the database connection and try again.");
+        }
+    }
+
     public async Task<ServiceResult<ServiceCaseListItem>> RecordAsync(RecordServiceCaseRequest request)
     {
         var permission = access.RequireDataMutation("record a service case");
@@ -443,7 +481,8 @@ public sealed class ServiceCaseService(
         return ServiceResult<bool>.Success(true, message);
     }
 
-    private ServiceCaseListItem ToListItem(ServiceCase serviceCase, bool branchManager)
+    private ServiceCaseListItem ToListItem(
+        ServiceCase serviceCase, bool branchManager, IReadOnlyDictionary<Guid, string>? archivedByNames = null)
     {
         var detailsVisible = !branchManager;
         return new ServiceCaseListItem(
@@ -472,7 +511,13 @@ public sealed class ServiceCaseService(
             serviceCase.ResolvedByStaffId,
             serviceCase.Version,
             ServiceCaseArchiveRules.CanArchive(
-                serviceCase.Kind, serviceCase.Status, serviceCase.Deal?.Status));
+                serviceCase.Kind, serviceCase.Status, serviceCase.Deal?.Status),
+            serviceCase.ArchivedAtUtc,
+            serviceCase.ArchiveReason,
+            serviceCase.ArchivedByStaffId is { } archivedBy && archivedByNames is not null
+                && archivedByNames.TryGetValue(archivedBy, out var archivedByName)
+                ? archivedByName
+                : null);
     }
 
     private static string? Clean(string? value) =>

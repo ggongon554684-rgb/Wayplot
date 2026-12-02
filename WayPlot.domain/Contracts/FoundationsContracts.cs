@@ -83,7 +83,10 @@ public sealed record ServiceCaseListItem(
     DateTime? ResolvedAtUtc,
     Guid? ResolvedByStaffId,
     int Version,
-    bool CanArchive = false);
+    bool CanArchive = false,
+    DateTime? ArchivedAtUtc = null,
+    string? ArchiveReason = null,
+    string? ArchivedByStaffName = null);
 
 public sealed record OwnerPeopleRecord(
     Guid Id,

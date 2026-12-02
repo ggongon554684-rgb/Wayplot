@@ -809,6 +809,18 @@ internal sealed class ServiceCaseRepository(TenantDbContext db) : IServiceCaseRe
             .ThenBy(serviceCase => serviceCase.Id)
             .ToListAsync();
 
+    public async Task<IReadOnlyList<ServiceCase>> ListArchivedAsync(
+        TenantDataScope scope, Guid? excludedSubjectStaffId = null) =>
+        await ApplyScope(db, db.ServiceCases.AsNoTracking()
+                .Include(serviceCase => serviceCase.Contact)
+                .Include(serviceCase => serviceCase.Owner)
+                .Include(serviceCase => serviceCase.Parcel)
+                .Where(serviceCase => serviceCase.ArchivedAtUtc != null),
+                scope, excludedSubjectStaffId)
+            .OrderByDescending(serviceCase => serviceCase.ArchivedAtUtc)
+            .Take(200)
+            .ToListAsync();
+
     public void Add(ServiceCase serviceCase) => db.ServiceCases.Add(serviceCase);
 
     internal static IQueryable<ServiceCase> ApplyScope(

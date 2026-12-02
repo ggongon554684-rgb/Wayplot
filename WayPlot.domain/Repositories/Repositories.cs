@@ -238,5 +238,12 @@ public interface IServiceCaseRepository
         Guid ownerId, TenantDataScope scope, Guid? excludedSubjectStaffId = null);
     Task<IReadOnlyList<ServiceCase>> ListOpenComplaintsAsync(
         TenantDataScope scope, Guid? excludedSubjectStaffId = null);
+
+    /// <summary>
+    /// Archived cases only, newest archive first. Every working list hides them, so this is the one
+    /// read that brings back the reason they were cleared with.
+    /// </summary>
+    Task<IReadOnlyList<ServiceCase>> ListArchivedAsync(
+        TenantDataScope scope, Guid? excludedSubjectStaffId = null);
     void Add(ServiceCase serviceCase);
 }
