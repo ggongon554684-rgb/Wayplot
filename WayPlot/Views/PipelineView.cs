@@ -340,6 +340,7 @@ public partial class PipelineView : UserControl, IPipelineView
             menu.Items.Add(stageName, null, (_, _) =>
                 _ = RunUiAsync(() => ExecuteMoveAsync(leadId, move.TargetStage, move)));
         }
+        menu.DisposeAfterClose(this);
         if (btnMove.IsHandleCreated)
             menu.Show(btnMove, new Point(0, btnMove.Height));
         else

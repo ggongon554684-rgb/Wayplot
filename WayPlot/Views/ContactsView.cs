@@ -967,18 +967,27 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
         header.Controls.Add(openFilter);
         header.Controls.Add(resolvedFilter);
 
-        var record = new StyledButton { Text = "Record case", Kind = ButtonKind.Navy, AutoSize = true };
         var canRecord = _presenter.CanRecordCases;
         var recordEnabled = canRecord && !IsWorkspaceReadOnly;
-        ButtonStyle.ApplyAvailability(
-            [new ButtonAvailability(record, canRecord, recordEnabled,
-                recordEnabled ? null : IsWorkspaceReadOnly
-                    ? TenantAccessPolicy.ReadOnlyWorkspaceMessage
-                    : _presenter.LeadMutationUnavailableReason, ButtonKind.Navy)],
-            actionToolTip);
-        record.Click += (_, _) => AsyncUiEvent.Run(
-            this, () => OpenServiceCaseDialogAsync(person), "Could not record the case. Try again.");
-        header.Controls.Add(record);
+        foreach (var (kind, caption, buttonKind) in new[]
+                 {
+                     (ServiceCaseKind.Inquiry, "Record inquiry", ButtonKind.Navy),
+                     (ServiceCaseKind.Complaint, "Record complaint", ButtonKind.Secondary),
+                     (ServiceCaseKind.Feedback, "Record feedback", ButtonKind.Secondary)
+                 })
+        {
+            var button = new StyledButton { Text = caption, Kind = buttonKind, AutoSize = true };
+            ButtonStyle.ApplyAvailability(
+                [new ButtonAvailability(button, canRecord, recordEnabled,
+                    recordEnabled ? null : IsWorkspaceReadOnly
+                        ? TenantAccessPolicy.ReadOnlyWorkspaceMessage
+                        : _presenter.LeadMutationUnavailableReason, buttonKind)],
+                actionToolTip);
+            button.Click += (_, _) => AsyncUiEvent.Run(
+                this, () => OpenServiceCaseDialogAsync(person, kind),
+                "Could not record the case. Try again.");
+            header.Controls.Add(button);
+        }
         SetCaseFilterStyle(openFilter, resolvedFilter, false);
         section.Content.Controls.Add(header);
 
@@ -1197,7 +1206,7 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
         actions.Controls.Add(button);
     }
 
-    private async Task OpenServiceCaseDialogAsync(PeopleListItemDto person)
+    private async Task OpenServiceCaseDialogAsync(PeopleListItemDto person, ServiceCaseKind kind)
     {
         if (_presenter is null) return;
         var contactId = person.ContactId;
@@ -1251,7 +1260,8 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
             linkedDeals.Select(deal => new ServiceCaseDialogOption(
                 deal.DealId, $"{deal.ParcelLabel} — {EnumText.Pretty(deal.Status)}",
                 ParcelId: deal.ParcelId)).ToArray(),
-            staffOptions);
+            staffOptions,
+            initialKind: kind);
         dialog.SaveHandler = _presenter.RecordServiceCaseAsync;
         if (dialog.ShowDialog(FindForm()) != DialogResult.OK || dialog.Result is not { Ok: true } result)
         {
@@ -1305,7 +1315,7 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
             };
             menu.Items.Add(item);
         }
-        menu.Closed += (_, _) => menu.Dispose();
+        menu.DisposeAfterClose(this);
         menu.Show(Cursor.Position);
     }
 
@@ -1348,7 +1358,7 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
             };
             menu.Items.Add(item);
         }
-        menu.Closed += (_, _) => menu.Dispose();
+        menu.DisposeAfterClose(this);
         menu.Show(Cursor.Position);
     }
 

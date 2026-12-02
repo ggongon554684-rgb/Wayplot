@@ -5,38 +5,45 @@ using Xunit;
 namespace WayPlot.Tests;
 
 /// <summary>
-/// The CSV report over the dashboard figures: the header, the caption, one row per KPI card and one
-/// row per chart category and series, with peso values marked and commas, quotes and newlines escaped.
+/// The CSV report over the dashboard figures: a title and caption, then one readable table per part
+/// of the dashboard (key figures, each chart, the demand ranking), with peso values marked and
+/// commas, quotes and newlines escaped.
 /// </summary>
 public sealed class BiReportCsvTests
 {
     [Fact]
-    public void The_file_starts_with_the_header_then_the_caption()
+    public void The_file_starts_with_the_report_title_then_the_caption()
     {
         var lines = Lines();
 
-        Assert.Equal("Section,Title,Series,Item,Value", lines[0]);
-        Assert.Equal(["Report", "Last 90 days · All agents", string.Empty, string.Empty, string.Empty],
-            lines[1].Split(','));
+        Assert.Equal(BiReportCsv.ReportTitle, lines[0]);
+        Assert.Equal("Report,Last 90 days · All agents", lines[1]);
+        Assert.Equal(string.Empty, lines[2]);
     }
 
     [Fact]
-    public void Every_kpi_card_is_one_row_and_a_peso_value_keeps_its_commas_quoted()
+    public void Key_figures_are_one_readable_table_and_a_peso_value_keeps_its_commas_quoted()
     {
         var lines = Lines();
 
-        Assert.Contains("KPI,Pipeline value,,Closed deals inside the period,\"₱8,688,000.00\"", lines);
-        Assert.Contains("KPI,Conversion,,Leads that closed,10%", lines);
+        Assert.Contains(BiReportCsv.KeyFiguresTitle, lines);
+        Assert.Contains(BiReportCsv.KpiHeader, lines);
+        Assert.Contains("Pipeline value,\"₱8,688,000.00\",Closed deals inside the period", lines);
+        Assert.Contains("Conversion,10%,Leads that closed", lines);
     }
 
     [Fact]
-    public void Every_chart_value_is_one_row_with_money_marked()
+    public void Every_chart_is_its_own_table_with_the_series_as_columns()
     {
         var lines = Lines();
 
-        Assert.Contains("Chart,Deals by status,Deals,Current,3", lines);
-        Assert.Contains("Chart,Deals by status,Deals,Overdue,1", lines);
-        Assert.Contains("Chart,Collected,Paid,\"Block 1, Lot 2\",\"₱1,250.00\"", lines);
+        Assert.Contains("Deals by status", lines);
+        Assert.Contains("Category,Deals", lines);
+        Assert.Contains("Current,3", lines);
+        Assert.Contains("Overdue,1", lines);
+        Assert.Contains("Collected", lines);
+        Assert.Contains("Category,Paid", lines);
+        Assert.Contains("\"Block 1, Lot 2\",\"₱1,250.00\"", lines);
     }
 
     [Fact]
@@ -58,12 +65,12 @@ public sealed class BiReportCsvTests
                 [new BiSeries("Leads", [2m, 1m])], false)],
             [], []));
 
-        Assert.Contains("Chart,Leads by source,Leads,Referral,1", csv);
+        Assert.Contains("Referral,1", csv);
         Assert.DoesNotContain("Event", csv);
     }
 
     [Fact]
-    public void An_empty_snapshot_still_writes_the_header_and_the_caption()
+    public void An_empty_snapshot_still_writes_the_title_and_the_caption()
     {
         var csv = BiReportCsv.Build(new BiSnapshot(
             new BiFilter(BiPeriod.Last30Days, null), "Last 30 days · All agents", [], [], [], [], []));
@@ -71,16 +78,15 @@ public sealed class BiReportCsvTests
         var lines = csv.Split(Environment.NewLine);
 
         Assert.Equal(2, lines.Length);
-        Assert.Equal("Section,Title,Series,Item,Value", lines[0]);
-        Assert.Equal(["Report", "Last 30 days · All agents", string.Empty, string.Empty, string.Empty],
-            lines[1].Split(','));
+        Assert.Equal(BiReportCsv.ReportTitle, lines[0]);
+        Assert.Equal("Report,Last 30 days · All agents", lines[1]);
     }
 
     private static string[] Lines() => BiReportCsv.Build(Snapshot("Deals by status"))
         .Split(Environment.NewLine);
 
     [Fact]
-    public void Demand_rows_keep_the_ranking_the_screen_shows()
+    public void Demand_rows_form_their_own_table_and_keep_the_ranking_the_screen_shows()
     {
         var snapshot = new BiSnapshot(
             new BiFilter(BiPeriod.Last30Days, null), "Last 30 days · All agents", [], [], [], [],
@@ -92,21 +98,22 @@ public sealed class BiReportCsvTests
 
         var rows = BiReportCsv.Build(snapshot).Split(Environment.NewLine);
 
-        // Header and caption, then the three parcels in the snapshot's order.
-        Assert.Equal(5, rows.Length);
-        Assert.Equal("Demand,Inquiries by region,Inquiries,Blk 4 Lot 9,7", rows[2]);
-        Assert.Equal(
-            "Demand,Inquiries by region,Inquiries,\"Blk 1 Lot 2, \"\"corner\"\"\",3", rows[3]);
-        Assert.Equal("Demand,Inquiries by region,Inquiries,Blk 2 Lot 5,1", rows[4]);
+        // Title, caption, blank line, table title and header, then the parcels in snapshot order.
+        Assert.Equal(8, rows.Length);
+        Assert.Equal(BiReportCsv.DemandTitle, rows[3]);
+        Assert.Equal(BiReportCsv.DemandHeader, rows[4]);
+        Assert.Equal("Blk 4 Lot 9,7", rows[5]);
+        Assert.Equal("\"Blk 1 Lot 2, \"\"corner\"\"\",3", rows[6]);
+        Assert.Equal("Blk 2 Lot 5,1", rows[7]);
     }
 
     [Fact]
-    public void A_snapshot_with_no_inquiries_writes_no_demand_rows()
+    public void A_snapshot_with_no_inquiries_writes_no_demand_table()
     {
         var snapshot = new BiSnapshot(
             new BiFilter(BiPeriod.Last30Days, null), "Last 30 days · All agents", [], [], [], [], []);
 
-        Assert.DoesNotContain("Demand", BiReportCsv.Build(snapshot));
+        Assert.DoesNotContain(BiReportCsv.DemandTitle, BiReportCsv.Build(snapshot));
     }
 
     private static BiSnapshot Snapshot(string chartTitle) => new(

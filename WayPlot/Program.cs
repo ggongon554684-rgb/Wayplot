@@ -20,6 +20,14 @@ internal static class Program
     private static void Main()
     {
         ApplicationConfiguration.Initialize();
+
+        // A dialog or menu that fails must not take the whole program down. Without a handler
+        // Windows terminates the process on the first unhandled exceptions.
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+        Application.ThreadException += (_, e) => ReportUnexpected(e.Exception);
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => AppLog.Error(
+            "Unhandled exception", e.ExceptionObject as Exception ?? new InvalidOperationException("Unknown"));
+
         AppScreenExtensions.RegisterExtensions();
         TimingLog.Info = AppLog.Info;
         try
@@ -85,5 +93,19 @@ internal static class Program
 
         using var host = builder.Build();
         Application.Run(host.Services.GetRequiredService<LoginForm>());
+    }
+
+    /// <summary>
+    /// Logs an exception that escaped a screen or dialog and tells the user, so a single faulty
+    /// action does not silently close the whole program.
+    /// </summary>
+    private static void ReportUnexpected(Exception exception)
+    {
+        AppLog.Error("Unhandled UI thread exception", exception);
+        MessageBox.Show(
+            "The screen hit an unexpected problem. Nothing was changed; the details were written to the log.",
+            "WayPlot CRM",
+            MessageBoxButtons.OK,
+            MessageBoxIcon.Warning);
     }
 }

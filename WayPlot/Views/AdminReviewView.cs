@@ -282,7 +282,7 @@ public partial class AdminReviewView : UserControl
             };
             menu.Items.Add(item);
         }
-        menu.Closed += (_, _) => menu.Dispose();
+        menu.DisposeAfterClose(this);
         menu.Show(Cursor.Position);
     }
 

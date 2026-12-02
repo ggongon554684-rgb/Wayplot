@@ -81,7 +81,8 @@ public partial class ServiceCaseDialog : DialogBase
         IReadOnlyList<ServiceCaseDialogOption> deals,
         IReadOnlyList<ServiceCaseDialogOption> staff,
         Guid? initialLeadId = null,
-        Guid? initialParcelId = null)
+        Guid? initialParcelId = null,
+        ServiceCaseKind? initialKind = null)
     {
         _contactId = contactId;
         _ownerId = ownerId;
@@ -93,6 +94,14 @@ public partial class ServiceCaseDialog : DialogBase
         SetAvailability(cboDeal, contactId is not null, "A deal can be selected only for a contact.");
         SetAvailability(cboParcel, contactId is not null || ownerId is not null,
             "Choose a contact or landowner first.");
+
+        // The Contacts screen opens this dialog from a "Record complaint" or "Record feedback" button,
+        // so the kind is already chosen; the combo still lets it be changed.
+        if (initialKind is { } kind)
+        {
+            var index = Array.FindIndex(Enum.GetValues<ServiceCaseKind>(), value => value == kind);
+            if (index >= 0) cboKind.SelectedIndex = index;
+        }
     }
 
     private static void FillOptions(
