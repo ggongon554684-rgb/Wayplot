@@ -46,6 +46,8 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
     private readonly Dictionary<string, Func<Guid, string>> _columnLookups = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _mutedColumnReasons = new(StringComparer.Ordinal);
     private readonly List<Control> _extensionControls = [];
+    private readonly MenuHost _staffMenu = new();
+    private readonly MenuHost _parcelMenu = new();
     private string _normalStatus = "Loading people...";
 
     public ContactsView()
@@ -1299,7 +1301,7 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
             ShowStatus("No eligible active staff member is available.", true);
             return;
         }
-        var menu = new ContextMenuStrip();
+        var menu = _staffMenu.Reset();
         foreach (var staff in eligible)
         {
             var item = new ToolStripMenuItem(staff.DisplayName) { Tag = staff.Id };
@@ -1315,7 +1317,6 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
             };
             menu.Items.Add(item);
         }
-        menu.DisposeAfterClose(this);
         menu.Show(Cursor.Position);
     }
 
@@ -1334,7 +1335,7 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
             ShowStatus("No Available parcel is available for a new lead.", true);
             return;
         }
-        var menu = new ContextMenuStrip();
+        var menu = _parcelMenu.Reset();
         foreach (var parcel in available)
         {
             var item = new ToolStripMenuItem(parcel.Label) { Tag = parcel.Id };
@@ -1358,7 +1359,6 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
             };
             menu.Items.Add(item);
         }
-        menu.DisposeAfterClose(this);
         menu.Show(Cursor.Position);
     }
 

@@ -12,6 +12,7 @@ namespace WayPlot.Views;
 public partial class PipelineView : UserControl, IPipelineView
 {
     private PipelinePresenter? _presenter;
+    private readonly MenuHost _stageMenu = new();
     private Guid? _selectedLeadId;
     private PipelineBoardDto? _board;
     private readonly ToolTip _tooltip = new();
@@ -331,7 +332,7 @@ public partial class PipelineView : UserControl, IPipelineView
             ShowStatus(result.Message, true);
             return;
         }
-        var menu = new ContextMenuStrip();
+        var menu = _stageMenu.Reset();
         foreach (var move in result.Value.Where(move => move.Allowed))
         {
             var stageName = _presenter.Stages.FirstOrDefault(stage =>
@@ -340,7 +341,6 @@ public partial class PipelineView : UserControl, IPipelineView
             menu.Items.Add(stageName, null, (_, _) =>
                 _ = RunUiAsync(() => ExecuteMoveAsync(leadId, move.TargetStage, move)));
         }
-        menu.DisposeAfterClose(this);
         if (btnMove.IsHandleCreated)
             menu.Show(btnMove, new Point(0, btnMove.Height));
         else

@@ -11,6 +11,7 @@ public partial class AdminReviewView : UserControl
 {
     private AdminReviewPresenter? _presenter;
     private ReviewEntry? _selectedEntry;
+    private readonly MenuHost _staffMenu = new();
     private readonly DetailSection _selectedItemSection = new()
     {
         Dock = DockStyle.Fill,
@@ -266,7 +267,7 @@ public partial class AdminReviewView : UserControl
         var eligible = staff.Value.Where(item => AdminReviewPresenter.CanAssignComplaintTo(item)
             && item.Id != entry.Item.SubjectStaffId).ToArray();
         if (eligible.Length == 0) { ShowStatus("No eligible active staff member is available.", true); return; }
-        var menu = new ContextMenuStrip();
+        var menu = _staffMenu.Reset();
         foreach (var member in eligible)
         {
             var item = new ToolStripMenuItem(member.DisplayName) { Tag = member.Id };
@@ -282,7 +283,6 @@ public partial class AdminReviewView : UserControl
             };
             menu.Items.Add(item);
         }
-        menu.DisposeAfterClose(this);
         menu.Show(Cursor.Position);
     }
 

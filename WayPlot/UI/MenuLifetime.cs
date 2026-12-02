@@ -1,37 +1,23 @@
 namespace WayPlot.UI;
 
 /// <summary>
-/// Shows and disposes the context menus screens open for a click.
-/// A menu shown with <see cref="ContextMenuStrip.Show(System.Drawing.Point)"/> becomes the active
-/// drop-down that Windows tracks until its menu filter finishes. Disposing it inside its own
-/// <c>Closed</c> handler leaves that filter holding a disposed handle, and the next click on the
-/// screen then terminates the process with an <see cref="ObjectDisposedException"/>. Disposing on
-/// the next message-loop turn lets the filter let go first.
+/// One context menu reused for the whole life of a screen.
+///
+/// WinForms keeps the strip a screen shows with <see cref="ContextMenuStrip.Show(Point)"/> as its
+/// active drop-down even after the menu closes. Disposing that strip — inside Closed, on the next
+/// message-loop turn, or when the screen goes away — makes the next click or screen switch touch a
+/// disposed handle, which terminates the process with an <see cref="ObjectDisposedException"/> that
+/// cannot be caught. One strip per screen, refilled before each show and released with the process,
+/// avoids that failure.
 /// </summary>
-internal static class MenuLifetime
+internal sealed class MenuHost
 {
-    /// <summary>Disposes the menu one message-loop turn after it closes, never inside Closed.</summary>
-    public static void DisposeAfterClose(this ContextMenuStrip menu, Control owner)
+    private readonly ContextMenuStrip _menu = new();
+
+    /// <summary>Clears the previous items and returns the strip, ready to be filled and shown.</summary>
+    public ContextMenuStrip Reset()
     {
-        ArgumentNullException.ThrowIfNull(menu);
-        ArgumentNullException.ThrowIfNull(owner);
-
-        menu.Closed += (_, _) =>
-        {
-            if (owner.IsDisposed || !owner.IsHandleCreated)
-            {
-                menu.Dispose();
-                return;
-            }
-
-            try
-            {
-                owner.BeginInvoke(new Action(menu.Dispose));
-            }
-            catch (ObjectDisposedException)
-            {
-                // The screen closed in the same turn; the menu goes with it.
-            }
-        };
+        _menu.Items.Clear();
+        return _menu;
     }
 }
