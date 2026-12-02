@@ -227,7 +227,6 @@ public partial class BusinessIntelligenceView : UserControl, IBusinessIntelligen
             var control = new BiChartControl
             {
                 Chart = chart,
-                IsPieChart = chart.Key == "service-cases",
                 Dock = DockStyle.Fill,
                 AccessibleName = chart.Title
             };
@@ -336,13 +335,7 @@ public partial class BusinessIntelligenceView : UserControl, IBusinessIntelligen
         _chartColumns = chartColumns;
 
         var kpiRows = Math.Max(1, (int)Math.Ceiling(Math.Max(1, _kpiCards.Count) / (double)kpiColumns));
-        var serviceCasesIndex = _chartCards.FindIndex(card =>
-            string.Equals(card.Tag as string, "service-cases", StringComparison.Ordinal));
-        var standardChartCount = _chartCards.Count - (serviceCasesIndex < 0 ? 0 : 1);
-        var chartRows = serviceCasesIndex < 0
-            ? Math.Max(1, (int)Math.Ceiling(Math.Max(1, standardChartCount) / (double)chartColumns))
-            : Math.Max(1, (int)Math.Ceiling(standardChartCount / (double)chartColumns) + 1);
-        var serviceCasesRow = serviceCasesIndex < 0 ? -1 : chartRows - 1;
+        var chartRows = Math.Max(1, (int)Math.Ceiling(Math.Max(1, _chartCards.Count) / (double)chartColumns));
 
         ApplyGrid(_kpiRow, kpiColumns, kpiRows);
         ApplyGrid(_chartsHost, chartColumns, chartRows);
@@ -350,36 +343,26 @@ public partial class BusinessIntelligenceView : UserControl, IBusinessIntelligen
         for (var index = 0; index < _kpiCards.Count; index++)
             _kpiRow.SetCellPosition(_kpiCards[index],
                 new TableLayoutPanelCellPosition(index % kpiColumns, index / kpiColumns));
-        var standardIndex = 0;
+        // Every chart takes one equal cell. Customer satisfaction used to own a full-width row twice
+        // the height of the others, which drew a ring bigger than its legend with half the card empty.
         for (var index = 0; index < _chartCards.Count; index++)
         {
-            if (index == serviceCasesIndex) continue;
+            _chartsHost.SetColumnSpan(_chartCards[index], 1);
             _chartsHost.SetCellPosition(_chartCards[index],
-                new TableLayoutPanelCellPosition(standardIndex % chartColumns, standardIndex / chartColumns));
-            standardIndex++;
-        }
-        if (serviceCasesIndex >= 0)
-        {
-            _chartsHost.SetCellPosition(_chartCards[serviceCasesIndex],
-                new TableLayoutPanelCellPosition(0, serviceCasesRow));
-            _chartsHost.SetColumnSpan(_chartCards[serviceCasesIndex], chartColumns);
+                new TableLayoutPanelCellPosition(index % chartColumns, index / chartColumns));
         }
 
         _content.SuspendLayout();
         _content.RowStyles[1].SizeType = SizeType.Absolute;
         _content.RowStyles[1].Height = kpiRows * LogicalToDeviceUnits(116);
-        var standardChartHeight = LogicalToDeviceUnits(chartColumns == 1 ? 300 : 280);
-        var enlargedChartHeight = LogicalToDeviceUnits(420);
-        var chartRowHeights = Enumerable.Repeat(standardChartHeight, chartRows).ToArray();
-        if (serviceCasesRow >= 0)
-            chartRowHeights[serviceCasesRow] = enlargedChartHeight;
+        var chartHeight = LogicalToDeviceUnits(chartColumns == 1 ? 300 : 280);
         for (var row = 0; row < chartRows; row++)
         {
             _chartsHost.RowStyles[row].SizeType = SizeType.Absolute;
-            _chartsHost.RowStyles[row].Height = chartRowHeights[row];
+            _chartsHost.RowStyles[row].Height = chartHeight;
         }
         _content.RowStyles[2].SizeType = SizeType.Absolute;
-        _content.RowStyles[2].Height = chartRowHeights.Sum();
+        _content.RowStyles[2].Height = chartRows * chartHeight;
         // The map takes the whole bottom row, tall enough to read the city around the parcels.
         _content.RowStyles[3].SizeType = SizeType.Absolute;
         _content.RowStyles[3].Height = LogicalToDeviceUnits(wide ? 460 : 380);

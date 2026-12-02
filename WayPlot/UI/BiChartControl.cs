@@ -7,7 +7,7 @@ namespace WayPlot.UI;
 
 /// <summary>
 /// One reusable dashboard chart. The kind decides the drawing (line, column, stacked column,
-/// pie, donut, funnel, horizontal bar) but the data shape is always the same: categories plus series.
+/// donut, funnel, horizontal bar) but the data shape is always the same: categories plus series.
 /// A click resolves to a category index and raises CategoryClicked so the screen can open the
 /// matching drilldown table. No chart library and no NuGet package is used.
 /// </summary>
@@ -21,7 +21,6 @@ public sealed class BiChartControl : Control
     private readonly List<(Rectangle Bounds, int Index)> _zones = [];
     private BiChart? _chart;
     private int _hoverIndex = -1;
-    private bool _isPieChart;
 
     // Pie and donut hit-testing state, captured during paint.
     private PointF _donutCenter;
@@ -51,18 +50,6 @@ public sealed class BiChartControl : Control
             _donutInner = 0;
             _donutValues = [];
             _zones.Clear();
-            Invalidate();
-        }
-    }
-
-    [DefaultValue(false)]
-    public bool IsPieChart
-    {
-        get => _isPieChart;
-        set
-        {
-            if (_isPieChart == value) return;
-            _isPieChart = value;
             Invalidate();
         }
     }
@@ -283,7 +270,7 @@ public sealed class BiChartControl : Control
         var center = new PointF(plot.Left + radius + LogicalToDeviceUnits(6), plot.Top + plot.Height / 2f);
         _donutCenter = center;
         _donutOuter = radius;
-        _donutInner = _isPieChart ? 0f : radius * 0.58f;
+        _donutInner = radius * 0.58f;
         _donutValues = values.ToArray();
 
         var bounds = new RectangleF(center.X - radius, center.Y - radius, radius * 2, radius * 2);
@@ -297,23 +284,23 @@ public sealed class BiChartControl : Control
             start += sweep;
         }
 
-        if (!_isPieChart)
-        {
-            using (var hole = new SolidBrush(Theme.Surface))
-                g.FillEllipse(hole, center.X - _donutInner, center.Y - _donutInner,
-                    _donutInner * 2, _donutInner * 2);
+        // The hole carries the total, so the ring reads as one figure rather than a slice contest.
+        using (var hole = new SolidBrush(Theme.Surface))
+            g.FillEllipse(hole, center.X - _donutInner, center.Y - _donutInner,
+                _donutInner * 2, _donutInner * 2);
 
-            TextRenderer.DrawText(g, total.ToString("N0"), Theme.Heading,
-                new Rectangle((int)(center.X - _donutInner), (int)(center.Y - LogicalToDeviceUnits(14)),
-                    (int)(_donutInner * 2), LogicalToDeviceUnits(20)),
-                Theme.TextPrimary, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-        }
+        TextRenderer.DrawText(g, total.ToString("N0"), Theme.Heading,
+            new Rectangle((int)(center.X - _donutInner), (int)(center.Y - LogicalToDeviceUnits(14)),
+                (int)(_donutInner * 2), LogicalToDeviceUnits(20)),
+            Theme.TextPrimary, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
 
-        // Legend column on the right: swatch, label, value.
+        // Legend column on the right: swatch, label, value. The value stays next to its label
+        // instead of riding the card edge, where it reads as a stray number far from its name.
         var legendLeft = (int)(center.X + radius + LogicalToDeviceUnits(16));
         var rowHeight = LogicalToDeviceUnits(22);
         var valueWidth = LogicalToDeviceUnits(46);
-        var legendWidth = plot.Right - legendLeft - valueWidth;
+        var valueRight = Math.Min(plot.Right, legendLeft + LogicalToDeviceUnits(230));
+        var legendWidth = valueRight - legendLeft - valueWidth;
 
         var maxRows = Math.Max(1, plot.Height / rowHeight);
         for (var index = 0; index < values.Count && index < maxRows; index++)
@@ -322,10 +309,11 @@ public sealed class BiChartControl : Control
             using var swatch = new SolidBrush(Palette[index % Palette.Length]);
             g.FillRectangle(swatch, legendLeft, top + LogicalToDeviceUnits(5), LogicalToDeviceUnits(10), LogicalToDeviceUnits(10));
             TextRenderer.DrawText(g, chart.Categories[index], Theme.Small,
-                new Rectangle(legendLeft + LogicalToDeviceUnits(16), top, legendWidth - LogicalToDeviceUnits(16), rowHeight),
+                new Rectangle(legendLeft + LogicalToDeviceUnits(16), top,
+                    Math.Max(LogicalToDeviceUnits(40), legendWidth - LogicalToDeviceUnits(16)), rowHeight),
                 Theme.TextPrimary, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
             TextRenderer.DrawText(g, values[index].ToString("N0"), Theme.SmallBold,
-                new Rectangle(plot.Right - valueWidth, top, valueWidth, rowHeight),
+                new Rectangle(valueRight - valueWidth, top, valueWidth, rowHeight),
                 Theme.TextPrimary, TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
         }
     }

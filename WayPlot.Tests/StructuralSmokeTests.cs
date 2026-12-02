@@ -162,7 +162,7 @@ public sealed class StructuralSmokeTests
     }
 
     [Fact]
-    public void Customer_satisfaction_uses_an_enlarged_pie_with_clickable_case_categories()
+    public void Customer_satisfaction_is_a_donut_in_the_chart_grid_with_clickable_case_categories()
     {
         var caseChart = new BiChart(
             "service-cases", "Customer satisfaction", "Cases and resolution rate.",
@@ -180,17 +180,15 @@ public sealed class StructuralSmokeTests
 
         var chartControl = Assert.Single(Descendants(view).OfType<BiChartControl>());
         Assert.Equal(BiChartKind.Donut, chartControl.Chart!.Kind);
-        Assert.True(chartControl.IsPieChart);
         Assert.Equal([1m, 2m, 3m], chartControl.Chart.Series[0].Values);
 
         var host = (TableLayoutPanel)typeof(BusinessIntelligenceView)
             .GetField("_chartsHost", BindingFlags.Instance | BindingFlags.NonPublic)!
             .GetValue(view)!;
         var card = Assert.IsType<Card>(chartControl.Parent!.Parent);
-        Assert.Equal(host.ColumnCount, host.GetColumnSpan(card));
+        Assert.Equal(1, host.GetColumnSpan(card));
         Assert.Equal(SizeType.Absolute, host.RowStyles[0].SizeType);
-        Assert.True(host.RowStyles[0].Height > 300f,
-            $"customer-satisfaction row was only {host.RowStyles[0].Height}px tall");
+        Assert.InRange(host.RowStyles[0].Height, 200f, 300f);
         Assert.Equal(0, BiChartControl.DonutSliceAt(
             new Point(125, 100), new PointF(100, 100), 50, 0, [1m, 1m, 1m]));
     }
