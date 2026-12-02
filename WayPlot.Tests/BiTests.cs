@@ -87,6 +87,18 @@ public sealed class BiTests
         OpenRow(dialog, 0);
         Assert.Same(withRecord, dialog.RequestedRecord);
 
+        var caseRow = new BiDrillRow(["Customer", "Complaint"], DetailText: "Resolution summary: Called back.");
+        using var caseDialog = new BiDrilldownDialog();
+        caseDialog.LoadDrilldown(
+            new BiDrilldown("service-cases", "Customer satisfaction", "Cases.",
+                [new BiColumn("Contact", false), new BiColumn("Kind", false)], [caseRow]),
+            _ => false);
+        typeof(BiDrilldownDialog)
+            .GetMethod("ShowRowDetails", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(caseDialog, [0]);
+        var details = Descendants(caseDialog).OfType<TextBox>().Single();
+        Assert.Equal("Resolution summary: Called back.", details.Text);
+
         static void OpenRow(BiDrilldownDialog target, int index) =>
             typeof(BiDrilldownDialog)
                 .GetMethod("OpenRow", BindingFlags.Instance | BindingFlags.NonPublic)!
@@ -174,6 +186,61 @@ public sealed class BiTests
         // A single-agent filter has nobody to rank, so the Top agents chart is not produced at all.
         Assert.DoesNotContain(snapshot.Charts, chart => chart.Key == "agents");
         Assert.Equal("₱2,000,000.00", Kpi(snapshot, "closed").Value);
+    }
+
+    [Fact]
+    public void Service_case_chart_counts_kinds_and_statuses_and_drills_into_case_details()
+    {
+        var source = Source() with
+        {
+            ServiceCases =
+            [
+                Case(ServiceCaseKind.Inquiry, ServiceCaseStatus.Open, "Buyer", AgentA),
+                Case(ServiceCaseKind.Complaint, ServiceCaseStatus.Resolved, "Owner", AgentA,
+                    details: "The parcel update was late.", resolution: "The owner was called."),
+                Case(ServiceCaseKind.Feedback, ServiceCaseStatus.Resolved, "Client", AgentA, rating: 4)
+            ]
+        };
+
+        var snapshot = BiCalculator.Build(source, BiFilter.Default, Now);
+        var chart = Assert.IsType<BiChart>(snapshot.Charts.Single(item => item.Key == "service-cases"));
+
+        Assert.Equal(["Inquiry", "Complaint", "Feedback"], chart.Categories);
+        Assert.Equal([1m, 0m, 0m], chart.Series[0].Values);
+        Assert.Equal([0m, 1m, 1m], chart.Series[2].Values);
+        Assert.Contains("50% of inquiries and complaints resolved", chart.Subtitle);
+        Assert.Contains("average feedback rating 4/5", chart.Subtitle);
+
+        var table = Assert.IsType<BiDrilldown>(snapshot.Find("service-cases"));
+        var complaint = table.Rows.Single(row => row.Cells[2] == "Complaint");
+        Assert.Contains("The parcel update was late.", complaint.DetailText);
+        Assert.Contains("The owner was called.", complaint.DetailText);
+
+        var agentSnapshot = BiCalculator.Build(
+            source, new BiFilter(BiPeriod.Last90Days, AgentB), Now);
+        Assert.All(agentSnapshot.Charts.Single(item => item.Key == "service-cases").Series,
+            series => Assert.All(series.Values, value => Assert.Equal(0m, value)));
+    }
+
+    [Fact]
+    public void Branch_manager_case_drilldown_redacts_details_and_resolution_notes()
+    {
+        var source = Source() with
+        {
+            ServiceCases =
+            [
+                Case(ServiceCaseKind.Complaint, ServiceCaseStatus.Resolved, "Owner", AgentA,
+                    details: "Private complaint details.", resolution: "Private resolution.")
+            ],
+            RedactCaseDetails = true
+        };
+
+        var snapshot = BiCalculator.Build(source, BiFilter.Default, Now);
+        var row = Assert.Single(snapshot.Find("service-cases")!.Rows);
+
+        Assert.Contains("Summary:", row.DetailText);
+        Assert.DoesNotContain("Private complaint details.", row.DetailText);
+        Assert.DoesNotContain("Private resolution.", row.DetailText);
     }
 
     [Fact]
@@ -383,7 +450,7 @@ public sealed class BiTests
         Assert.Equal(6, kpiGrid.ColumnCount);
         Assert.Equal(1, kpiGrid.RowCount);
         Assert.Equal(3, chartGrid.ColumnCount);
-        Assert.Equal(2, chartGrid.RowCount);
+        Assert.Equal(3, chartGrid.RowCount);
 
         // The 1100 px minimum window leaves this view 765 px. A resize alone must reflow it to
         // three KPI columns and two chart columns, not to the one-chart-wide layout.
@@ -391,7 +458,7 @@ public sealed class BiTests
         Assert.Equal(3, kpiGrid.ColumnCount);
         Assert.Equal(2, kpiGrid.RowCount);
         Assert.Equal(2, chartGrid.ColumnCount);
-        Assert.Equal(3, chartGrid.RowCount);
+        Assert.Equal(4, chartGrid.RowCount);
 
         // The donut keeps a readable legend column at the narrowest two-column chart width.
         var plot = new Rectangle(0, 0, 330, 220);
@@ -404,7 +471,7 @@ public sealed class BiTests
         // Every card sits in a distinct cell and none is squeezed out of the grid.
         Assert.Equal(6, kpiGrid.Controls.Count);
         Assert.All(kpiGrid.Controls.Cast<Control>(), card => Assert.True(card.Width > 0 && card.Height > 0));
-        Assert.Equal(6, chartGrid.Controls.Count);
+        Assert.Equal(7, chartGrid.Controls.Count);
         var cells = chartGrid.Controls.Cast<Control>()
             .Select(card => chartGrid.GetCellPosition(card))
             .ToList();
@@ -551,6 +618,32 @@ public sealed class BiTests
         };
 
         return new BiSource([active, cancelled, closedForB], [openLead], commissions, bonuses, staff, Stages);
+    }
+
+    private static BiServiceCase Case(
+        ServiceCaseKind kind,
+        ServiceCaseStatus status,
+        string party,
+        Guid agentId,
+        string? details = null,
+        string? resolution = null,
+        int? rating = null)
+    {
+        var contact = new Contact { FullName = party };
+        return new BiServiceCase(
+            new ServiceCase
+            {
+                Kind = kind,
+                Status = status,
+                Contact = contact,
+                ContactId = contact.Id,
+                OccurredAtUtc = Now.AddDays(-1),
+                Summary = $"{kind} summary",
+                Details = details,
+                ResolutionNote = resolution,
+                Rating = rating
+            },
+            new HashSet<Guid> { agentId });
     }
 
     private static BiKpi Kpi(BiSnapshot snapshot, string key) =>

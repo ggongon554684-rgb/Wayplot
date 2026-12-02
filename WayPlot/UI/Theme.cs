@@ -9,7 +9,7 @@ namespace WayPlot.UI;
 /// </summary>
 public static class Theme
 {
-    // ---- Palette: navy chrome + slate canvas, blue actions (EstateCRM reference) -----
+    // ---- Palette: navy chrome and actions + slate canvas with blue accents ----------
     public static readonly Color Primary = Hex("#2563EB");
     public static readonly Color PrimaryDark = Hex("#1D4ED8");
     public static readonly Color PrimaryTint = Hex("#EFF6FF");

@@ -51,7 +51,8 @@ public sealed record BiDrillRow(
     IReadOnlyList<string> Cells,
     int CategoryIndex = -1,
     BiRecordKind RecordKind = BiRecordKind.None,
-    Guid? RecordId = null)
+    Guid? RecordId = null,
+    string? DetailText = null)
 {
     public bool HasRecord => RecordKind is not BiRecordKind.None && RecordId is not null;
 }

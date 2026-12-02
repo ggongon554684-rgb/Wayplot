@@ -31,6 +31,7 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
     private IReadOnlyList<ContactLeadCardDto> _detailLeads = [];
     private IReadOnlyList<ParcelDto> _detailParcels = [];
     private IReadOnlyList<ServiceCaseListItem> _detailCases = [];
+    private bool _showResolvedCases;
     private readonly Dictionary<Guid, IReadOnlyList<DealPaymentDto>> _detailPayments = [];
     private readonly Dictionary<Guid, LeadMoveOptionDto?> _requestClosedOptions = [];
     private readonly Dictionary<Guid, IReadOnlyList<LeadMoveOptionDto>> _leadStageMoves = [];
@@ -641,6 +642,7 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
         _detailLeads = [];
         _detailParcels = [];
         _detailCases = [];
+        _showResolvedCases = false;
         _selectedContact = null;
         _detailPayments.Clear();
         _expandedPayments.Clear();
@@ -936,29 +938,98 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
             WrapContents = true,
             Margin = Padding.Empty
         };
-        var record = new StyledButton { Text = "Record case", Primary = true, AutoSize = true };
+        var openCount = _detailCases.Count(serviceCase => serviceCase.Status != ServiceCaseStatus.Resolved);
+        var resolvedCount = _detailCases.Count(serviceCase => serviceCase.Status == ServiceCaseStatus.Resolved);
+        var openFilter = new StyledButton
+        {
+            Text = $"Open ({openCount})",
+            Kind = ButtonKind.Navy,
+            AutoSize = true
+        };
+        var resolvedFilter = new StyledButton
+        {
+            Text = $"Resolved ({resolvedCount})",
+            Kind = ButtonKind.Secondary,
+            AutoSize = true
+        };
+        openFilter.Click += (_, _) =>
+        {
+            _showResolvedCases = false;
+            SetCaseFilterStyle(openFilter, resolvedFilter, false);
+            RenderServiceCases(section, header);
+        };
+        resolvedFilter.Click += (_, _) =>
+        {
+            _showResolvedCases = true;
+            SetCaseFilterStyle(openFilter, resolvedFilter, true);
+            RenderServiceCases(section, header);
+        };
+        header.Controls.Add(openFilter);
+        header.Controls.Add(resolvedFilter);
+
+        var record = new StyledButton { Text = "Record case", Kind = ButtonKind.Navy, AutoSize = true };
         var canRecord = _presenter.CanRecordCases;
         var recordEnabled = canRecord && !IsWorkspaceReadOnly;
         ButtonStyle.ApplyAvailability(
             [new ButtonAvailability(record, canRecord, recordEnabled,
                 recordEnabled ? null : IsWorkspaceReadOnly
                     ? TenantAccessPolicy.ReadOnlyWorkspaceMessage
-                    : _presenter.LeadMutationUnavailableReason, Primary: true)],
+                    : _presenter.LeadMutationUnavailableReason, ButtonKind.Navy)],
             actionToolTip);
         record.Click += (_, _) => AsyncUiEvent.Run(
             this, () => OpenServiceCaseDialogAsync(person), "Could not record the case. Try again.");
         header.Controls.Add(record);
+        SetCaseFilterStyle(openFilter, resolvedFilter, false);
         section.Content.Controls.Add(header);
 
         if (!result.Ok || result.Value is null)
             section.AddRow("Cases", result.Message);
-        else if (_detailCases.Count == 0)
-            section.AddRow("Cases", "No feedback or cases recorded.");
         else
-            foreach (var serviceCase in _detailCases)
-                section.Content.Controls.Add(CreateServiceCaseCard(serviceCase));
+            RenderServiceCases(section, header);
 
         detailBody.Controls.Add(section);
+    }
+
+    private static void SetCaseFilterStyle(
+        StyledButton openFilter, StyledButton resolvedFilter, bool showingResolved)
+    {
+        openFilter.Kind = showingResolved ? ButtonKind.Secondary : ButtonKind.Navy;
+        resolvedFilter.Kind = showingResolved ? ButtonKind.Navy : ButtonKind.Secondary;
+    }
+
+    private void RenderServiceCases(DetailSection section, Control header)
+    {
+        foreach (var control in section.Content.Controls.Cast<Control>()
+                     .Where(control => control != header).ToList())
+        {
+            section.Content.Controls.Remove(control);
+            control.Dispose();
+        }
+
+        var cases = _detailCases
+            .Where(serviceCase => (serviceCase.Status == ServiceCaseStatus.Resolved) == _showResolvedCases)
+            .ToList();
+        if (cases.Count == 0)
+        {
+            var message = new Label
+            {
+                AutoSize = true,
+                Font = Theme.Body,
+                ForeColor = Theme.TextMuted,
+                Text = _showResolvedCases ? "No resolved cases yet." : "No open cases.",
+                Margin = new Padding(0, 8, 0, 0)
+            };
+            section.Content.Controls.Add(message);
+        }
+        else
+        {
+            foreach (var serviceCase in cases)
+                section.Content.Controls.Add(CreateServiceCaseCard(serviceCase));
+        }
+
+        section.Content.PerformLayout();
+        section.PerformLayout();
+        detailBody.PerformLayout();
     }
 
     private Control CreateServiceCaseCard(ServiceCaseListItem serviceCase)
@@ -971,6 +1042,10 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
             Dock = DockStyle.Top,
             Margin = new Padding(4, 6, 4, 6)
         };
+        card.Content.Dock = DockStyle.Top;
+        card.Content.AutoSize = true;
+        card.Content.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        card.Content.Padding = new Padding(0, 4, 0, 4);
         var content = new TableLayoutPanel
         {
             AutoSize = true,
@@ -1032,7 +1107,7 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
                 MaximumSize = new Size(LogicalToDeviceUnits(340), 0),
                 Font = Theme.Body,
                 ForeColor = Theme.TextMuted,
-                Text = $"Resolution: {serviceCase.ResolutionNote}",
+                Text = $"Resolution summary: {serviceCase.ResolutionNote}",
                 UseMnemonic = false,
                 Margin = new Padding(0, 4, 0, 0)
             });
@@ -1040,6 +1115,10 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
         if (actions.Controls.Count > 0)
             AddServiceCaseContentRow(content, actions);
         card.Content.Controls.Add(content);
+        content.PerformLayout();
+        var contentHeight = content.GetPreferredSize(new Size(LogicalToDeviceUnits(380), 0)).Height;
+        card.AutoSize = false;
+        card.Height = card.Padding.Vertical + LogicalToDeviceUnits(40) + contentHeight;
         return card;
     }
 
@@ -1111,8 +1190,8 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
 
     private void AddCaseAction(FlowLayoutPanel actions, string text, Func<Task> click)
     {
-        var button = new StyledButton { Text = text, AutoSize = true, Primary = false };
-        ButtonStyle.Apply(button, false);
+        var button = new StyledButton { Text = text, AutoSize = true, Kind = ButtonKind.Navy };
+        ButtonStyle.Apply(button, ButtonKind.Navy);
         button.Click += (_, _) => AsyncUiEvent.Run(
             this, click, "Could not update the case. Try again.");
         actions.Controls.Add(button);

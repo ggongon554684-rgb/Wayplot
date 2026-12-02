@@ -66,6 +66,135 @@ public sealed class StructuralSmokeTests
             Assert.Contains(expected, names);
     }
 
+    [Fact]
+    public void Service_case_dialog_has_selected_defaults_and_a_content_sized_form()
+    {
+        using var dialog = new ServiceCaseDialog();
+        var controls = Descendants(dialog).ToList();
+        var kind = Assert.Single(controls.OfType<ComboBox>(), item => item.Name == "cboKind");
+        var channel = Assert.Single(controls.OfType<ComboBox>(), item => item.Name == "cboChannel");
+        var layout = Assert.Single(controls.OfType<TableLayoutPanel>(), item => item.Name == "layout");
+
+        Assert.True(kind.SelectedIndex >= 0);
+        Assert.True(channel.SelectedIndex >= 0);
+        Assert.True(layout.AutoSize);
+        Assert.Equal(DockStyle.Top, layout.Dock);
+        dialog.PerformLayout();
+        Assert.True(layout.Height > 320, $"case dialog field stack was only {layout.Height}px tall");
+    }
+
+    [Fact]
+    public void Service_case_card_grows_to_show_its_summary_and_resolution()
+    {
+        using var view = new ContactsView();
+        var serviceCase = new ServiceCaseListItem(
+            Guid.NewGuid(), ServiceCaseKind.Complaint, ServiceCaseStatus.Resolved,
+            Guid.NewGuid(), "Customer", null, null, null, null, null, null,
+            InteractionChannel.Call, DateTime.UtcNow, 2,
+            "The customer could not reach the office.", "They called twice.",
+            null, Guid.NewGuid(), null, null, "The agent called the customer back.",
+            DateTime.UtcNow, Guid.NewGuid(), 1);
+        var method = typeof(ContactsView).GetMethod("CreateServiceCaseCard",
+            BindingFlags.Instance | BindingFlags.NonPublic)!;
+        using var card = Assert.IsType<Card>(method.Invoke(view, [serviceCase]));
+        card.Width = 420;
+        card.PerformLayout();
+
+        Assert.True(card.Content.AutoSize);
+        Assert.Equal(DockStyle.Top, card.Content.Dock);
+        Assert.True(card.Content.Height > 100, $"case card content was only {card.Content.Height}px tall");
+        Assert.True(card.Height > 140, $"case card was only {card.Height}px tall");
+    }
+
+    [Fact]
+    public void Campaign_filter_separates_active_finished_cancelled_and_archived_rows()
+    {
+        using var view = new CampaignsView();
+        var controls = Descendants(view).ToList();
+        var filter = Assert.Single(controls.OfType<ComboBox>(), item => item.Name == "_filterCombo");
+        var matches = typeof(CampaignsView).GetMethod(
+            "MatchesSelectedFilter", BindingFlags.Instance | BindingFlags.NonPublic)!;
+
+        bool IsVisible(int index, CampaignListItem row)
+        {
+            filter.SelectedIndex = index;
+            return (bool)matches.Invoke(view, [row])!;
+        }
+
+        var draft = CampaignRow(CampaignStatus.Draft);
+        var sent = CampaignRow(CampaignStatus.Sent);
+        var cancelled = CampaignRow(CampaignStatus.Cancelled);
+        var archived = CampaignRow(CampaignStatus.Sent, isArchived: true);
+
+        Assert.True(IsVisible(0, draft));
+        Assert.False(IsVisible(0, sent));
+        Assert.True(IsVisible(1, sent));
+        Assert.True(IsVisible(2, cancelled));
+        Assert.True(IsVisible(3, archived));
+        Assert.False(IsVisible(1, archived));
+    }
+
+    [Fact]
+    public void Primary_actions_use_the_navy_button_palette()
+    {
+        using var button = new StyledButton { Kind = ButtonKind.Primary };
+
+        Assert.Equal(Theme.Navy, button.BackColor);
+        Assert.Equal(Theme.Navy, button.FlatAppearance.BorderColor);
+        Assert.Equal(Theme.SidebarActive, button.FlatAppearance.MouseOverBackColor);
+
+        var palette = (Color[])typeof(BiChartControl)
+            .GetField("Palette", BindingFlags.Static | BindingFlags.NonPublic)!
+            .GetValue(null)!;
+        Assert.Equal(palette.Length, palette.Distinct().Count());
+    }
+
+    [Fact]
+    public void Team_admin_reassignment_actions_use_navy_primary_buttons()
+    {
+        using var view = new TeamAdminView();
+        var buttons = Descendants(view).OfType<StyledButton>().ToList();
+        var selected = Assert.Single(buttons, button => button.Text == "Reassign selected record");
+        var all = Assert.Single(buttons, button => button.Text == "Reassign all from Agent");
+
+        Assert.Equal(Theme.Navy, selected.BackColor);
+        Assert.Equal(Theme.Navy, all.BackColor);
+    }
+
+    [Fact]
+    public void Customer_satisfaction_uses_an_enlarged_pie_with_clickable_case_categories()
+    {
+        var caseChart = new BiChart(
+            "service-cases", "Customer satisfaction", "Cases and resolution rate.",
+            BiChartKind.StackedColumn, ["Inquiry", "Complaint", "Feedback"],
+            [
+                new BiSeries("Open", [1m, 0m, 0m]),
+                new BiSeries("In review", [0m, 1m, 0m]),
+                new BiSeries("Resolved", [0m, 1m, 3m])
+            ],
+            IsMoney: false);
+        var snapshot = new BiSnapshot(
+            BiFilter.Default, "Dashboard loaded.", [], [], [caseChart], [], []);
+        using var view = new BusinessIntelligenceView();
+        view.ShowDashboard(snapshot);
+
+        var chartControl = Assert.Single(Descendants(view).OfType<BiChartControl>());
+        Assert.Equal(BiChartKind.Donut, chartControl.Chart!.Kind);
+        Assert.True(chartControl.IsPieChart);
+        Assert.Equal([1m, 2m, 3m], chartControl.Chart.Series[0].Values);
+
+        var host = (TableLayoutPanel)typeof(BusinessIntelligenceView)
+            .GetField("_chartsHost", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .GetValue(view)!;
+        var card = Assert.IsType<Card>(chartControl.Parent!.Parent);
+        Assert.Equal(host.ColumnCount, host.GetColumnSpan(card));
+        Assert.Equal(SizeType.Absolute, host.RowStyles[0].SizeType);
+        Assert.True(host.RowStyles[0].Height > 300f,
+            $"customer-satisfaction row was only {host.RowStyles[0].Height}px tall");
+        Assert.Equal(0, BiChartControl.DonutSliceAt(
+            new Point(125, 100), new PointF(100, 100), 50, 0, [1m, 1m, 1m]));
+    }
+
     private static void AssertSmoke(string name, Func<Control> factory)
     {
         Control control;
@@ -111,6 +240,12 @@ public sealed class StructuralSmokeTests
                 yield return nested;
         }
     }
+
+    private static CampaignListItem CampaignRow(CampaignStatus status, bool isArchived = false) =>
+        new(Guid.NewGuid(), "Campaign", null, CampaignChannel.Sms, status, 0,
+            DateTime.UtcNow, DateTime.UtcNow, null, null,
+            isArchived ? "Archived" : status.ToString(), 1,
+            false, false, false, false, false, isArchived, false);
 
     private static IReadOnlyList<(string Key, Func<Control> Factory)> BuildScreens()
     {

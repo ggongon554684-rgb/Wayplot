@@ -6,5 +6,6 @@ public enum ButtonKind
     Primary,
     Secondary,
     Danger,
-    Link
+    Link,
+    Navy
 }

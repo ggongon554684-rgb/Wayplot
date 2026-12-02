@@ -21,9 +21,9 @@ The normal solution build then succeeded with 0 warnings and 0 errors.
 
 | Token | Value | Use |
 |---|---|---|
-| `Primary` | `#1F3C88` | Main actions, active navigation |
-| `PrimaryDark` | `#162C66` | Primary hover/pressed |
-| `PrimaryTint` | `#E8EDFA` | Hover for secondary actions, selection |
+| `Primary` | `#2563EB` | Blue accent token; Primary buttons use `Navy` |
+| `PrimaryDark` | `#1D4ED8` | Blue accent hover token |
+| `PrimaryTint` | `#EFF6FF` | Hover for secondary actions, selection |
 | `Background` (Canvas) | `#F3F5FA` | Window/page background |
 | `Surface` | `#FFFFFF` | Cards and content panels |
 | `SurfaceAlt` | `#F8FAFD` | Grid header row, subtle surfaces |
@@ -37,8 +37,8 @@ The normal solution build then succeeded with 0 warnings and 0 errors.
 | `Danger` | `#C0392B` | Lost / error |
 | `Info` | `#3F7DD8` | Contacted / information |
 | `Viewing` | `#7A5BC7` | Viewing stage only |
-| `Navy` | `#0B1D3F` | Sidebar background (M1: no longer an alias of Primary) |
-| `SidebarActive` | `#1B3A78` | Active nav item (new M1) |
+| `Navy` | `#172554` | Sidebar and Primary/Navy button fill |
+| `SidebarActive` | `#1E3A8A` | Active nav item and Primary/Navy button hover |
 | `SidebarText` | `#D6DEEF` | Sidebar text (new M1) |
 | `SidebarTextMuted` | `#8EA0C4` | Sidebar muted text (new M1) |
 | `ErrorText` | `#8F2A1B` | Error/status text (M1: migrated from the `#8F2A1B` literal) |
@@ -62,7 +62,9 @@ New code uses the semantic names.
 
 ## 3. Shared controls
 
-- `StyledButton` — the only button styling implementation. `Primary` selects the palette;
+- `StyledButton` — the only button styling implementation. Primary and Navy actions use
+  `Theme.Navy` with `Theme.SidebarActive` hover/pressed; `Theme.Primary` remains an accent token.
+  `Primary` selects the palette;
   `ApplyAvailability(ButtonAvailability, ToolTip?)` applies a decision from existing permission
   code, including the disabled-reason tooltip.
 - `ButtonStyle.Apply` / `ButtonStyle.ApplyAvailability` — unchanged public signatures, now

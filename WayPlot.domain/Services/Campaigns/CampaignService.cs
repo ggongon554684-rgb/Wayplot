@@ -48,7 +48,7 @@ public sealed class CampaignService(
 
     // ---- lists and loads -----------------------------------------------------------------------
 
-    public async Task<ServiceResult<IReadOnlyList<CampaignListItem>>> LoadAsync()
+    public async Task<ServiceResult<IReadOnlyList<CampaignListItem>>> LoadAsync(bool archivedOnly = false)
     {
         if (!features.Actions)
             return ServiceResult<IReadOnlyList<CampaignListItem>>.Fail(NotInPlanMessage);
@@ -60,7 +60,7 @@ public sealed class CampaignService(
         try
         {
             await using var uow = uowFactory.Create();
-            var rows = await uow.Campaigns.ListAsync(scope.Value);
+            var rows = await uow.Campaigns.ListAsync(scope.Value, archivedOnly);
             var items = rows
                 .OrderByDescending(row => row.UpdatedAtUtc)
                 .ThenBy(row => row.Name, StringComparer.OrdinalIgnoreCase)
@@ -87,7 +87,7 @@ public sealed class CampaignService(
         try
         {
             await using var uow = uowFactory.Create();
-            var campaign = await uow.Campaigns.GetAsync(id, scope.Value);
+            var campaign = await uow.Campaigns.GetAsync(id, scope.Value, includeArchived: true);
             return campaign is null
                 ? ServiceResult<CampaignDetail>.Fail(MissingMessage)
                 : ServiceResult<CampaignDetail>.Success(ToDetail(campaign));
@@ -533,6 +533,68 @@ public sealed class CampaignService(
         }
     }
 
+    public async Task<ServiceResult<bool>> ArchiveAsync(Guid id, int version)
+    {
+        var permission = WritePermission("archive a campaign");
+        if (!permission.Ok)
+            return ServiceResult<bool>.Fail(permission.Message);
+
+        var scope = access.GetDataReadScope("campaigns");
+        if (!scope.Ok)
+            return ServiceResult<bool>.Fail(scope.Message);
+
+        ServiceResult<bool> result = ServiceResult<bool>.Fail(SaveFailed);
+        Campaign? archived = null;
+        try
+        {
+            await using var uow = uowFactory.Create();
+            await uow.ExecuteInTransactionAsync(async () =>
+            {
+                var campaign = await uow.Campaigns.GetAsync(id, scope.Value);
+                if (campaign is null)
+                {
+                    result = ServiceResult<bool>.Fail(MissingMessage);
+                    return;
+                }
+                if (!CanEdit(campaign))
+                {
+                    result = ServiceResult<bool>.Fail(EditRefusal(campaign));
+                    return;
+                }
+                if (campaign.Version != version)
+                {
+                    result = ServiceResult<bool>.Fail(ConflictMessage);
+                    return;
+                }
+                if (campaign.Status is not (CampaignStatus.Sent or CampaignStatus.Cancelled))
+                {
+                    result = ServiceResult<bool>.Fail(
+                        "Only a sent or cancelled campaign can be archived.");
+                    return;
+                }
+
+                campaign.IsDeleted = true;
+                await uow.SaveAsync();
+                archived = campaign;
+                result = ServiceResult<bool>.Success(true, "Campaign archived.");
+            });
+        }
+        catch (CampaignConcurrencyConflictException)
+        {
+            return ServiceResult<bool>.Fail(ConflictMessage);
+        }
+        catch (Exception)
+        {
+            return ServiceResult<bool>.Fail(SaveFailed);
+        }
+
+        if (!result.Ok || archived is null)
+            return result;
+
+        await events.DispatchAsync(new CampaignChanged(archived.Id, archived.Status, clock.UtcNow));
+        return result;
+    }
+
     // ---- message log reads ---------------------------------------------------------------------
 
     public async Task<ServiceResult<IReadOnlyList<CampaignMessage>>> LoadMessagesAsync(Guid campaignId)
@@ -745,18 +807,21 @@ public sealed class CampaignService(
 
     private CampaignListItem ToListItem(Campaign campaign)
     {
-        var editable = CanEdit(campaign);
+        var editable = !campaign.IsDeleted && CanEdit(campaign);
         var open = campaign.Status is CampaignStatus.Draft or CampaignStatus.PendingApproval
             or CampaignStatus.Approved or CampaignStatus.Expired;
         return new CampaignListItem(
             campaign.Id, campaign.Name, campaign.Parcel?.Label, campaign.Channel, campaign.Status,
             campaign.RecipientCount, campaign.ValidFromUtc, campaign.ValidToUtc,
-            campaign.SubmittedAtUtc, campaign.ReviewNote, StatusText(campaign.Status), campaign.Version,
+            campaign.SubmittedAtUtc, campaign.ReviewNote,
+            campaign.IsDeleted ? "Archived" : StatusText(campaign.Status), campaign.Version,
             CanWrite && editable && campaign.Status is not (CampaignStatus.Sent or CampaignStatus.Cancelled),
             CanReview && campaign.Status == CampaignStatus.PendingApproval,
             CanWrite && editable && campaign.Status == CampaignStatus.Approved,
             CanWrite && editable && campaign.Status == CampaignStatus.Approved,
-            CanWrite && editable && open);
+            CanWrite && editable && open,
+            campaign.IsDeleted,
+            CanWrite && editable && campaign.Status is (CampaignStatus.Sent or CampaignStatus.Cancelled));
     }
 
     private static string StatusText(CampaignStatus status) => status switch
@@ -773,7 +838,7 @@ public sealed class CampaignService(
         campaign.Id, campaign.Name, campaign.ParcelId, campaign.Offer,
         campaign.ValidFromUtc, campaign.ValidToUtc, campaign.Channel, campaign.Subject, campaign.Body,
         Deserialize(campaign.AudienceJson), campaign.Status, campaign.ReviewNote,
-        campaign.RecipientCount, campaign.Version, Promotions(campaign.PromotionsJson));
+        campaign.RecipientCount, campaign.Version, Promotions(campaign.PromotionsJson), campaign.IsDeleted);
 
     /// <summary>
     /// The checklist is a short list of labels, so blanks, repeats and over-long entries are dropped

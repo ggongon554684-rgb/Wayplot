@@ -97,6 +97,10 @@ internal sealed class TenantUnitOfWork : ITenantUnitOfWork
         {
             throw new ServiceCaseConcurrencyConflictException(ex);
         }
+        catch (DbUpdateConcurrencyException ex) when (ex.Entries.Any(entry => entry.Entity is Campaign))
+        {
+            throw new CampaignConcurrencyConflictException(ex);
+        }
         catch (DbUpdateException ex) when (
             ex.Entries.Any(entry => entry.Entity is Setting)
             && ex.InnerException is SqlException sql

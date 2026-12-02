@@ -60,7 +60,9 @@ public sealed record CampaignListItem(
     bool CanReview,
     bool CanExport,
     bool CanMarkSent,
-    bool CanCancel);
+    bool CanCancel,
+    bool IsArchived = false,
+    bool CanArchive = false);
 
 /// <summary>A campaign loaded for editing, with its audience filter back in typed form.</summary>
 public sealed record CampaignDetail(
@@ -78,7 +80,8 @@ public sealed record CampaignDetail(
     string? ReviewNote,
     int RecipientCount,
     int Version,
-    IReadOnlyList<string> Promotions);
+    IReadOnlyList<string> Promotions,
+    bool IsArchived = false);
 
 /// <summary>The text a person copies for a payment reminder. The app prepares it and never sends it.</summary>
 public sealed record PaymentReminderText(Guid DealId, Guid ContactId, string Address, string Text);

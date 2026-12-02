@@ -340,6 +340,60 @@ public sealed class CampaignTests
         Assert.False(saved.Ok);
     }
 
+    [Fact]
+    public async Task Only_creator_agent_or_admin_can_archive_sent_or_cancelled_campaigns()
+    {
+        var agent = new Harness(Roles.Agent, AgentId);
+        var mine = agent.AddCampaign(AgentId, CampaignStatus.Sent);
+        var theirs = agent.AddCampaign(OtherAgentId, CampaignStatus.Cancelled);
+        var active = agent.AddCampaign(AgentId, CampaignStatus.Draft);
+
+        var otherArchive = await agent.Service.ArchiveAsync(theirs.Id, theirs.Version);
+        var activeArchive = await agent.Service.ArchiveAsync(active.Id, active.Version);
+        var staleVersion = await agent.Service.ArchiveAsync(mine.Id, mine.Version + 1);
+        var archive = await agent.Service.ArchiveAsync(mine.Id, mine.Version);
+
+        Assert.False(otherArchive.Ok);
+        Assert.False(activeArchive.Ok);
+        Assert.Contains("sent or cancelled", activeArchive.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.False(staleVersion.Ok);
+        Assert.Contains("changed", staleVersion.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.True(archive.Ok, archive.Message);
+        Assert.True(mine.IsDeleted);
+
+        var activeRows = await agent.Service.LoadAsync();
+        var archivedRows = await agent.Service.LoadAsync(archivedOnly: true);
+        Assert.Contains(activeRows.Value!, row => row.Id == active.Id);
+        Assert.DoesNotContain(activeRows.Value!, row => row.Id == mine.Id);
+        var archivedItem = Assert.Single(archivedRows.Value!);
+        Assert.Equal(mine.Id, archivedItem.Id);
+        Assert.True(archivedItem.IsArchived);
+        Assert.False(archivedItem.CanArchive);
+        Assert.Equal("Archived", archivedItem.StatusText);
+
+        var detail = await agent.Service.GetAsync(mine.Id);
+        Assert.True(detail.Ok, detail.Message);
+        Assert.True(detail.Value!.IsArchived);
+    }
+
+    [Fact]
+    public async Task Tenant_admin_can_archive_a_cancelled_campaign_but_branch_manager_cannot()
+    {
+        var admin = new Harness();
+        var campaign = admin.AddCampaign(AgentId, CampaignStatus.Cancelled);
+        var archived = await admin.Service.ArchiveAsync(campaign.Id, campaign.Version);
+        Assert.True(archived.Ok, archived.Message);
+
+        var branchManager = new Harness(Roles.BranchManager, null);
+        var branchCampaign = branchManager.AddCampaign(AgentId, CampaignStatus.Sent);
+        var refused = await branchManager.Service.ArchiveAsync(
+            branchCampaign.Id, branchCampaign.Version);
+
+        Assert.False(refused.Ok);
+        Assert.Contains("read-only", refused.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.False(branchCampaign.IsDeleted);
+    }
+
     // ---- harness -----------------------------------------------------------------------------------
 
     private sealed class Harness
@@ -552,14 +606,19 @@ public sealed class CampaignTests
     {
         public List<Campaign> Rows { get; } = [];
 
-        public Task<Campaign?> GetAsync(Guid id, TenantDataScope? scope = null) =>
-            Task.FromResult(Scope(scope).FirstOrDefault(row => row.Id == id));
+        public Task<Campaign?> GetAsync(
+            Guid id, TenantDataScope? scope = null, bool includeArchived = false) =>
+            Task.FromResult(Scope(scope)
+                .FirstOrDefault(row => row.Id == id && (includeArchived || !row.IsDeleted)));
 
-        public Task<IReadOnlyList<Campaign>> ListAsync(TenantDataScope? scope = null) =>
-            Task.FromResult<IReadOnlyList<Campaign>>(Scope(scope).ToList());
+        public Task<IReadOnlyList<Campaign>> ListAsync(
+            TenantDataScope? scope = null, bool archivedOnly = false) =>
+            Task.FromResult<IReadOnlyList<Campaign>>(Scope(scope)
+                .Where(row => row.IsDeleted == archivedOnly).ToList());
 
         public Task<IReadOnlyList<Campaign>> ListByParcelAsync(Guid parcelId, TenantDataScope? scope = null) =>
-            Task.FromResult<IReadOnlyList<Campaign>>(Scope(scope).Where(row => row.ParcelId == parcelId).ToList());
+            Task.FromResult<IReadOnlyList<Campaign>>(
+                Scope(scope).Where(row => !row.IsDeleted && row.ParcelId == parcelId).ToList());
 
         public void Add(Campaign campaign) => Rows.Add(campaign);
 

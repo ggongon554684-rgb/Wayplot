@@ -8,15 +8,27 @@ namespace WayPlot.infrastructure.Repositories;
 
 internal sealed class CampaignRepository(TenantDbContext db) : ICampaignRepository
 {
-    public Task<Campaign?> GetAsync(Guid id, TenantDataScope? scope = null) =>
-        ApplyScope(db.Campaigns.Include(campaign => campaign.Parcel), scope)
+    public Task<Campaign?> GetAsync(
+        Guid id, TenantDataScope? scope = null, bool includeArchived = false)
+    {
+        IQueryable<Campaign> query = includeArchived
+            ? db.Campaigns.IgnoreQueryFilters()
+            : db.Campaigns;
+        return ApplyScope(query.Include(campaign => campaign.Parcel), scope)
             .FirstOrDefaultAsync(campaign => campaign.Id == id);
+    }
 
-    public async Task<IReadOnlyList<Campaign>> ListAsync(TenantDataScope? scope = null) =>
-        await ApplyScope(db.Campaigns.AsNoTracking().Include(campaign => campaign.Parcel), scope)
+    public async Task<IReadOnlyList<Campaign>> ListAsync(
+        TenantDataScope? scope = null, bool archivedOnly = false)
+    {
+        IQueryable<Campaign> query = archivedOnly
+            ? db.Campaigns.IgnoreQueryFilters().Where(campaign => campaign.IsDeleted)
+            : db.Campaigns;
+        return await ApplyScope(query.AsNoTracking().Include(campaign => campaign.Parcel), scope)
             .OrderByDescending(campaign => campaign.UpdatedAtUtc)
             .Take(500)
             .ToListAsync();
+    }
 
     public async Task<IReadOnlyList<Campaign>> ListByParcelAsync(Guid parcelId, TenantDataScope? scope = null) =>
         await ApplyScope(db.Campaigns.AsNoTracking().Include(campaign => campaign.Parcel), scope)

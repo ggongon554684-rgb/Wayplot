@@ -31,6 +31,8 @@ public sealed class BusinessIntelligenceScopeTests
         Assert.Equal(TenantDataScopeKind.Agent, queries.Scope!.Value.Kind);
         Assert.Equal(AnaId, queries.Scope!.Value.StaffId);
         Assert.Equal(AnaId, result.Value!.Filter.AgentStaffId);
+        Assert.Equal(AnaId, queries.CaseAgentFilter);
+        Assert.Equal(AnaId, queries.ExcludedCaseSubjectStaffId);
     }
 
     [Fact]
@@ -117,10 +119,15 @@ public sealed class BusinessIntelligenceScopeTests
     private sealed class RecordingQueries : IBusinessIntelligenceQueries
     {
         public TenantDataScope? Scope { get; private set; }
+        public Guid? CaseAgentFilter { get; private set; }
+        public Guid? ExcludedCaseSubjectStaffId { get; private set; }
 
-        public Task<BiRecords> LoadAsync(TenantDataScope scope)
+        public Task<BiRecords> LoadAsync(
+            TenantDataScope scope, Guid? caseAgentFilter = null, Guid? excludedCaseSubjectStaffId = null)
         {
             Scope = scope;
+            CaseAgentFilter = caseAgentFilter;
+            ExcludedCaseSubjectStaffId = excludedCaseSubjectStaffId;
             return Task.FromResult(new BiRecords([], [], [], [], []));
         }
     }

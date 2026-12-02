@@ -10,5 +10,6 @@ namespace WayPlot.domain.Repositories;
 /// </summary>
 public interface IBusinessIntelligenceQueries
 {
-    Task<BiRecords> LoadAsync(TenantDataScope scope);
+    Task<BiRecords> LoadAsync(
+        TenantDataScope scope, Guid? caseAgentFilter = null, Guid? excludedCaseSubjectStaffId = null);
 }

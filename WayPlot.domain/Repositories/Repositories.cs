@@ -214,8 +214,8 @@ public interface ILandownerPayoutRepository
 /// <summary>Promo campaigns. Every read takes the caller's scope so a campaign never leaves its owner.</summary>
 public interface ICampaignRepository
 {
-    Task<Campaign?> GetAsync(Guid id, TenantDataScope? scope = null);
-    Task<IReadOnlyList<Campaign>> ListAsync(TenantDataScope? scope = null);
+    Task<Campaign?> GetAsync(Guid id, TenantDataScope? scope = null, bool includeArchived = false);
+    Task<IReadOnlyList<Campaign>> ListAsync(TenantDataScope? scope = null, bool archivedOnly = false);
     Task<IReadOnlyList<Campaign>> ListByParcelAsync(Guid parcelId, TenantDataScope? scope = null);
     void Add(Campaign campaign);
 }

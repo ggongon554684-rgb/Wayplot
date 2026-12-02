@@ -72,11 +72,11 @@ public sealed class StyledButton : Button
         switch (kind)
         {
             case ButtonKind.Primary:
-                button.BackColor = Theme.Primary;
+                button.BackColor = Theme.Navy;
                 button.ForeColor = Theme.OnDark;
-                button.FlatAppearance.BorderColor = Theme.Primary;
-                button.FlatAppearance.MouseOverBackColor = Theme.PrimaryDark;
-                button.FlatAppearance.MouseDownBackColor = Theme.PrimaryDark;
+                button.FlatAppearance.BorderColor = Theme.Navy;
+                button.FlatAppearance.MouseOverBackColor = Theme.SidebarActive;
+                button.FlatAppearance.MouseDownBackColor = Theme.SidebarActive;
                 break;
             case ButtonKind.Secondary:
                 button.BackColor = Theme.Surface;
@@ -98,6 +98,13 @@ public sealed class StyledButton : Button
                 button.FlatAppearance.BorderColor = Theme.Surface;   // hidden by BorderSize=0
                 button.FlatAppearance.MouseOverBackColor = Theme.PrimaryTint;
                 button.FlatAppearance.MouseDownBackColor = Theme.PrimaryTint;
+                break;
+            case ButtonKind.Navy:
+                button.BackColor = Theme.Navy;
+                button.ForeColor = Theme.OnDark;
+                button.FlatAppearance.BorderColor = Theme.Navy;
+                button.FlatAppearance.MouseOverBackColor = Theme.SidebarActive;
+                button.FlatAppearance.MouseDownBackColor = Theme.SidebarActive;
                 break;
         }
 

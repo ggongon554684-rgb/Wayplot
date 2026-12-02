@@ -9,7 +9,8 @@ namespace WayPlot.Views;
 
 /// <summary>
 /// The Campaigns screen. It shows what the service returned and asks it for everything; the only work
-/// done here is opening the editor, saving the CSV through a Save dialog and painting the status chips.
+/// done here is opening the editor, saving the CSV through a Save dialog, filtering statuses and
+/// requesting terminal campaign archives.
 /// </summary>
 public partial class CampaignsView : UserControl, ICampaignsView
 {
@@ -29,7 +30,22 @@ public partial class CampaignsView : UserControl, ICampaignsView
         _exportButton.Click += async (_, _) => await ExportAsync();
         _markSentButton.Click += async (_, _) => await MarkSentAsync();
         _cancelButton.Click += async (_, _) => await CancelAsync();
+        _archiveButton.Click += (_, _) => AsyncUiEvent.Run(
+            this, ArchiveAsync, "Could not archive the campaign. Try again.");
         _refreshButton.Click += async (_, _) => await RefreshAsync();
+        _filterCombo.Items.AddRange(
+        [
+            new CampaignFilterChoice(CampaignFilter.Active, "Active"),
+            new CampaignFilterChoice(CampaignFilter.Finished, "Finished"),
+            new CampaignFilterChoice(CampaignFilter.Cancelled, "Cancelled"),
+            new CampaignFilterChoice(CampaignFilter.Archived, "Archived")
+        ]);
+        _filterCombo.SelectedIndex = 0;
+        _filterCombo.SelectedIndexChanged += (_, _) =>
+        {
+            if (Presenter is null) return;
+            AsyncUiEvent.Run(this, RefreshAsync, "Could not filter campaigns. Try again.");
+        };
         _list.SelectedIndexChanged += (_, _) =>
         {
             ApplyAvailability();
@@ -60,9 +76,10 @@ public partial class CampaignsView : UserControl, ICampaignsView
             _rows[campaign.Id] = campaign;
 
         var selected = SelectedCampaignId;
+        var visibleCampaigns = campaigns.Where(MatchesSelectedFilter).ToList();
         _list.BeginUpdate();
         _list.Items.Clear();
-        foreach (var campaign in campaigns)
+        foreach (var campaign in visibleCampaigns)
         {
             var item = new ListViewItem(campaign.Name) { Tag = campaign.Id };
             item.SubItems.Add(campaign.ParcelLabel ?? "Any parcel");
@@ -255,9 +272,26 @@ public partial class CampaignsView : UserControl, ICampaignsView
     private async Task RefreshAsync()
     {
         if (Presenter is null) return;
-        await Presenter.LoadAsync();
+        await Presenter.LoadAsync(SelectedFilter == CampaignFilter.Archived);
         ApplyAvailability();
     }
+
+    private bool MatchesSelectedFilter(CampaignListItem campaign)
+    {
+        if (campaign.IsArchived)
+            return SelectedFilter == CampaignFilter.Archived;
+
+        return SelectedFilter switch
+        {
+            CampaignFilter.Finished => campaign.Status is CampaignStatus.Sent or CampaignStatus.Expired,
+            CampaignFilter.Cancelled => campaign.Status == CampaignStatus.Cancelled,
+            CampaignFilter.Archived => false,
+            _ => campaign.Status is not (CampaignStatus.Sent or CampaignStatus.Cancelled or CampaignStatus.Expired)
+        };
+    }
+
+    private CampaignFilter SelectedFilter =>
+        _filterCombo.SelectedItem is CampaignFilterChoice choice ? choice.Filter : CampaignFilter.Active;
 
     private void ApplyAvailability()
     {
@@ -269,6 +303,7 @@ public partial class CampaignsView : UserControl, ICampaignsView
         // can only fail. Only a control that is momentarily inapplicable stays visible and muted.
         var canWrite = Presenter.CanWrite;
         var canReview = Presenter.CanReview;
+        var isArchived = selected?.IsArchived == true;
         _noteLabel.Visible = canReview;
         _noteBox.Visible = canReview;
         var noSelection = "Select a campaign first.";
@@ -279,20 +314,22 @@ public partial class CampaignsView : UserControl, ICampaignsView
         ButtonStyle.ApplyAvailability(
             [
                 new ButtonAvailability(_newButton, canWrite, canWrite, null, false),
-                new ButtonAvailability(_editButton, canWrite, canWrite && selected?.CanEdit == true,
+                new ButtonAvailability(_editButton, canWrite && !isArchived, canWrite && selected?.CanEdit == true,
                     canWrite ? noSelection : null, false),
-                new ButtonAvailability(_submitButton, canWrite, canWrite && selected?.CanEdit == true,
+                new ButtonAvailability(_submitButton, canWrite && !isArchived, canWrite && selected?.CanEdit == true,
                     canWrite ? noSelection : null, false),
-                new ButtonAvailability(_approveButton, canReview, canReview && selected?.CanReview == true,
+                new ButtonAvailability(_approveButton, canReview && !isArchived, canReview && selected?.CanReview == true,
                     reviewReason, ButtonKind.Secondary),
-                new ButtonAvailability(_rejectButton, canReview, canReview && selected?.CanReview == true,
+                new ButtonAvailability(_rejectButton, canReview && !isArchived, canReview && selected?.CanReview == true,
                     reviewReason, ButtonKind.Secondary),
-                new ButtonAvailability(_exportButton, canWrite, canWrite && selected?.CanExport == true,
+                new ButtonAvailability(_exportButton, canWrite && !isArchived, canWrite && selected?.CanExport == true,
                     "An approved campaign can be exported.", false),
-                new ButtonAvailability(_markSentButton, canWrite, canWrite && selected?.CanMarkSent == true,
+                new ButtonAvailability(_markSentButton, canWrite && !isArchived, canWrite && selected?.CanMarkSent == true,
                     "Export an approved campaign first.", false),
-                new ButtonAvailability(_cancelButton, canWrite, canWrite && selected?.CanCancel == true,
+                new ButtonAvailability(_cancelButton, canWrite && !isArchived, canWrite && selected?.CanCancel == true,
                     canWrite ? noSelection : null, false),
+                new ButtonAvailability(_archiveButton, canWrite && selected?.CanArchive == true,
+                    canWrite && selected?.CanArchive == true, null, ButtonKind.Navy),
                 new ButtonAvailability(_refreshButton, true, true, null, false)
             ],
             _toolTip);
@@ -417,5 +454,30 @@ public partial class CampaignsView : UserControl, ICampaignsView
             return;
 
         await Presenter.CancelAsync(id, row.Version);
+    }
+
+    private async Task ArchiveAsync()
+    {
+        if (Presenter is null || SelectedCampaignId is not { } id
+            || !_rows.TryGetValue(id, out var row) || !row.CanArchive)
+            return;
+
+        if (ConfirmationDialog.Show(
+                this,
+                "Archive campaign",
+                $"Archive '{row.Name}'? It will remain available in the Archived filter.",
+                "Archive",
+                "Keep",
+                ButtonKind.Navy) != DialogResult.OK)
+            return;
+
+        await Presenter.ArchiveAsync(id, row.Version);
+    }
+
+    private enum CampaignFilter { Active, Finished, Cancelled, Archived }
+
+    private sealed record CampaignFilterChoice(CampaignFilter Filter, string Label)
+    {
+        public override string ToString() => Label;
     }
 }

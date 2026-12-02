@@ -37,9 +37,14 @@ partial class ServiceCaseDialog
         layout.RowCount = 10;
         for (var row = 0; row < layout.RowCount; row++)
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.Dock = DockStyle.Fill;
+        layout.Dock = DockStyle.Top;
+        layout.AutoSize = true;
+        layout.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         layout.Padding = new Padding(12);
+        layout.Name = "layout";
 
+        cboKind.Name = "cboKind";
+        cboChannel.Name = "cboChannel";
         ConfigureCombo(cboKind);
         ConfigureCombo(cboChannel);
         ConfigureCombo(cboRating);

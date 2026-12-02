@@ -115,7 +115,7 @@ partial class BusinessIntelligenceView
 
         // _refreshButton
         _refreshButton.Text = "Refresh";
-        _refreshButton.Kind = ButtonKind.Secondary;
+        _refreshButton.Kind = ButtonKind.Primary;
         _refreshButton.Width = 96;
         _refreshButton.Margin = new Padding(0, 3, 0, 0);
         _refreshButton.Name = "_refreshButton";

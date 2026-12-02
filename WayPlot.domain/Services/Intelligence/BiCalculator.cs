@@ -11,7 +11,12 @@ public sealed record BiRecords(
     IReadOnlyList<Lead> Leads,
     IReadOnlyList<Commission> Commissions,
     IReadOnlyList<ReferralBonus> ReferralBonuses,
-    IReadOnlyList<Staff> Staff);
+    IReadOnlyList<Staff> Staff)
+{
+    public IReadOnlyList<BiServiceCase> ServiceCases { get; init; } = [];
+}
+
+public sealed record BiServiceCase(ServiceCase Case, IReadOnlySet<Guid> AssignedStaffIds);
 
 /// <summary>One pipeline stage as the tenant configured it. Names and order come from IPipelineStageProvider.</summary>
 public sealed record BiStage(LeadStage Stage, string Name, int Order);
@@ -23,7 +28,12 @@ public sealed record BiSource(
     IReadOnlyList<Commission> Commissions,
     IReadOnlyList<ReferralBonus> ReferralBonuses,
     IReadOnlyList<Staff> Staff,
-    IReadOnlyList<BiStage> Stages);
+    IReadOnlyList<BiStage> Stages)
+{
+    public IReadOnlyList<BiServiceCase> ServiceCases { get; init; } = [];
+    public bool PersonalScope { get; init; }
+    public bool RedactCaseDetails { get; init; }
+}
 
 /// <summary>
 /// Turns tenant records into the dashboard model. Pure and deterministic: no clock, database or
@@ -69,6 +79,12 @@ public static class BiCalculator
             .ToList();
         var bonuses = source.ReferralBonuses
             .Where(bonus => agentId is null || bonus.Deal is null || bonus.Deal.AgentStaffId == agentId)
+            .ToList();
+        var serviceCases = source.ServiceCases
+            .Where(item => agentId is null || item.AssignedStaffIds.Contains(agentId.Value))
+            .Select(item => item.Case)
+            .Where(serviceCase => InPeriod(serviceCase.OccurredAtUtc))
+            .OrderByDescending(serviceCase => serviceCase.OccurredAtUtc)
             .ToList();
 
         bool InPeriod(DateTime value) => start is null || (value >= start.Value && value < now);
@@ -123,7 +139,8 @@ public static class BiCalculator
                 commissions.Count == 0 ? null : commissions.Min(commission => commission.CreatedAtUtc),
                 commissions.Count == 0 ? null : commissions.Min(commission => commission.PaidAtUtc),
                 bonuses.Count == 0 ? null : bonuses.Min(bonus => bonus.CreatedAtUtc),
-                bonuses.Count == 0 ? null : bonuses.Min(bonus => bonus.PaidAtUtc)
+                bonuses.Count == 0 ? null : bonuses.Min(bonus => bonus.PaidAtUtc),
+                serviceCases.Count == 0 ? null : serviceCases.Min(serviceCase => serviceCase.OccurredAtUtc)
             }
             .Where(value => value is { } date && date > EarliestReliableDate)
             .Select(value => value!.Value)
@@ -227,7 +244,28 @@ public static class BiCalculator
                 BiChartKind.StackedColumn,
                 buckets.Select(bucket => bucket.Label).ToList(),
                 methodSeries,
-                IsMoney: true)
+                IsMoney: true),
+
+            new("service-cases",
+                source.PersonalScope ? "Your feedback & cases" : "Customer satisfaction",
+                CaseSummary(serviceCases, filter.Period),
+                BiChartKind.StackedColumn,
+                CaseKinds.Select(Pretty).ToList(),
+                [
+                    new BiSeries("Open", CaseKinds
+                        .Select(kind => (decimal)serviceCases.Count(serviceCase =>
+                            serviceCase.Kind == kind && serviceCase.Status == ServiceCaseStatus.Open))
+                        .ToList()),
+                    new BiSeries("In review", CaseKinds
+                        .Select(kind => (decimal)serviceCases.Count(serviceCase =>
+                            serviceCase.Kind == kind && serviceCase.Status == ServiceCaseStatus.InReview))
+                        .ToList()),
+                    new BiSeries("Resolved", CaseKinds
+                        .Select(kind => (decimal)serviceCases.Count(serviceCase =>
+                            serviceCase.Kind == kind && serviceCase.Status == ServiceCaseStatus.Resolved))
+                        .ToList())
+                ],
+                IsMoney: false)
         };
 
         // One person's performance has nobody to rank, so a single-bar "Top agents" chart is dropped
@@ -375,6 +413,23 @@ public static class BiCalculator
                             Date(item.Payment.PaidAtUtc), item.Payment.ReceiptNo, ClientName(item.Deal),
                             Pretty(item.Payment.Method), Money(item.Payment.Amount)
                         ], BucketIndex(buckets, item.Payment.PaidAtUtc), BiRecordKind.Deal, item.Deal.Id))
+                    .ToList()),
+
+            new("service-cases",
+                source.PersonalScope ? "Your feedback & cases" : "Customer satisfaction",
+                "Cases recorded in the selected period. Select a row to read the case summary and resolution.",
+                Columns("Contact or landowner", "Occurred", "Kind", "Status", "Summary"),
+                serviceCases
+                    .Select(serviceCase => new BiDrillRow(
+                        [
+                            serviceCase.Contact?.FullName ?? serviceCase.Owner?.Name ?? "Unknown party",
+                            Date(serviceCase.OccurredAtUtc),
+                            Pretty(serviceCase.Kind),
+                            Pretty(serviceCase.Status),
+                            serviceCase.Summary
+                        ],
+                        Array.IndexOf(CaseKinds, serviceCase.Kind),
+                        DetailText: CaseDetails(serviceCase, source.RedactCaseDetails)))
                     .ToList())
         };
 
@@ -418,6 +473,44 @@ public static class BiCalculator
 
         IReadOnlyList<BiColumn> Columns(params string[] names) =>
             names.Select(name => new BiColumn(name, name is "Value" or "Amount")).ToList();
+    }
+
+    private static readonly ServiceCaseKind[] CaseKinds =
+        [ServiceCaseKind.Inquiry, ServiceCaseKind.Complaint, ServiceCaseKind.Feedback];
+
+    private static string CaseSummary(IReadOnlyList<ServiceCase> serviceCases, BiPeriod period)
+    {
+        var actionable = serviceCases
+            .Where(serviceCase => serviceCase.Kind is ServiceCaseKind.Inquiry or ServiceCaseKind.Complaint)
+            .ToList();
+        var feedback = serviceCases
+            .Where(serviceCase => serviceCase.Kind == ServiceCaseKind.Feedback && serviceCase.Rating is not null)
+            .ToList();
+        var resolution = actionable.Count == 0
+            ? "No inquiries or complaints"
+            : $"{actionable.Count(serviceCase => serviceCase.Status == ServiceCaseStatus.Resolved) * 100m / actionable.Count:0.#}% of inquiries and complaints resolved";
+        var rating = feedback.Count == 0
+            ? "no feedback ratings"
+            : $"average feedback rating {feedback.Average(serviceCase => serviceCase.Rating!.Value):0.#}/5";
+        return $"{PeriodText(period)} · {resolution} · {rating}";
+    }
+
+    private static string CaseDetails(ServiceCase serviceCase, bool redact)
+    {
+        var details = new List<string>
+        {
+            $"Contact or landowner: {serviceCase.Contact?.FullName ?? serviceCase.Owner?.Name ?? "Unknown party"}",
+            $"Summary: {serviceCase.Summary}"
+        };
+        if (serviceCase.Rating is { } rating)
+            details.Add($"Feedback rating: {rating}/5");
+        if (redact)
+            return string.Join(Environment.NewLine, details);
+        if (!string.IsNullOrWhiteSpace(serviceCase.Details))
+            details.Add($"Details: {serviceCase.Details}");
+        if (!string.IsNullOrWhiteSpace(serviceCase.ResolutionNote))
+            details.Add($"Resolution summary: {serviceCase.ResolutionNote}");
+        return string.Join(Environment.NewLine, details);
     }
 
     // ---------------------------------------------------------------- helpers

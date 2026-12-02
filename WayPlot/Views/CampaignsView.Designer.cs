@@ -28,7 +28,10 @@ partial class CampaignsView
         _exportButton = new StyledButton();
         _markSentButton = new StyledButton();
         _cancelButton = new StyledButton();
+        _archiveButton = new StyledButton();
         _refreshButton = new StyledButton();
+        _filterLabel = new Label();
+        _filterCombo = new ComboBox();
         _noteLabel = new Label();
         _noteBox = new TextBox();
         _listCard = new Card();
@@ -91,7 +94,7 @@ partial class CampaignsView
         foreach (var button in new[]
                  {
                      _newButton, _editButton, _submitButton, _approveButton, _rejectButton,
-                     _exportButton, _markSentButton, _cancelButton, _refreshButton
+                     _exportButton, _markSentButton, _cancelButton, _archiveButton, _refreshButton
                  })
         {
             button.AutoSize = true;
@@ -109,7 +112,19 @@ partial class CampaignsView
         _exportButton.Text = "Export audience (CSV)";
         _markSentButton.Text = "Mark as sent";
         _cancelButton.Text = "Cancel campaign";
+        _archiveButton.Text = "Archive";
         _refreshButton.Text = "Refresh";
+
+        _filterLabel.AutoSize = true;
+        _filterLabel.Text = "Show";
+        _filterLabel.ForeColor = Theme.TextMuted;
+        _filterLabel.Margin = new Padding(Theme.SpaceMd, 9, Theme.SpaceSm, 0);
+        _filterLabel.Name = "_filterLabel";
+        _filterCombo.DropDownStyle = ComboBoxStyle.DropDownList;
+        _filterCombo.Font = Theme.Body;
+        _filterCombo.Width = 150;
+        _filterCombo.Margin = new Padding(0, 4, Theme.SpaceSm, 0);
+        _filterCombo.Name = "_filterCombo";
 
         // _noteLabel and _noteBox
         _noteLabel.AutoSize = true;
@@ -121,6 +136,8 @@ partial class CampaignsView
         _noteBox.Margin = new Padding(0, 5, 0, 0);
         _toolbar.Controls.Add(_noteLabel);
         _toolbar.Controls.Add(_noteBox);
+        _toolbar.Controls.Add(_filterLabel);
+        _toolbar.Controls.Add(_filterCombo);
 
         // Card hosts its children in Content; adding to the card itself puts them behind that panel.
         _toolbarCard.Content.Controls.Add(_toolbar);
@@ -227,7 +244,10 @@ partial class CampaignsView
     private StyledButton _exportButton = null!;
     private StyledButton _markSentButton = null!;
     private StyledButton _cancelButton = null!;
+    private StyledButton _archiveButton = null!;
     private StyledButton _refreshButton = null!;
+    private Label _filterLabel = null!;
+    private ComboBox _filterCombo = null!;
     private Label _noteLabel = null!;
     private TextBox _noteBox = null!;
     private Card _listCard = null!;

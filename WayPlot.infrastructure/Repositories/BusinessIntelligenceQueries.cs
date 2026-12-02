@@ -16,7 +16,8 @@ namespace WayPlot.infrastructure.Repositories;
 internal sealed class BusinessIntelligenceQueries(ITenantDbContextFactory factory, TenantSession session)
     : IBusinessIntelligenceQueries
 {
-    public async Task<BiRecords> LoadAsync(TenantDataScope scope)
+    public async Task<BiRecords> LoadAsync(
+        TenantDataScope scope, Guid? caseAgentFilter = null, Guid? excludedCaseSubjectStaffId = null)
     {
         await using var db = factory.Create(session.ConnectionString);
 
@@ -54,11 +55,72 @@ internal sealed class BusinessIntelligenceQueries(ITenantDbContextFactory factor
         if (scope.Kind == TenantDataScopeKind.Branch && scope.BranchId is { } staffBranchId)
             staff = staff.Where(member => member.BranchId == staffBranchId);
 
+        IQueryable<ServiceCase> cases = db.ServiceCases.AsNoTracking()
+            .Include(serviceCase => serviceCase.Contact)
+            .Include(serviceCase => serviceCase.Owner)
+            .Include(serviceCase => serviceCase.Parcel)
+            .Include(serviceCase => serviceCase.Lead)
+            .Include(serviceCase => serviceCase.Deal);
+        cases = ServiceCaseRepository.ApplyScope(db, cases, scope, excludedCaseSubjectStaffId);
+        if (caseAgentFilter is { } agentId)
+            cases = ServiceCaseRepository.ApplyScope(
+                db, cases, new TenantDataScope(TenantDataScopeKind.Agent, StaffId: agentId), null);
+        var serviceCases = await cases.ToListAsync();
+        var caseContactIds = serviceCases
+            .Where(serviceCase => serviceCase.ContactId is not null)
+            .Select(serviceCase => serviceCase.ContactId!.Value)
+            .Distinct()
+            .ToList();
+        var caseOwnerIds = serviceCases
+            .Where(serviceCase => serviceCase.OwnerId is not null)
+            .Select(serviceCase => serviceCase.OwnerId!.Value)
+            .Distinct()
+            .ToList();
+        var leadAssignments = await db.Leads.AsNoTracking()
+            .Where(lead => caseContactIds.Contains(lead.ContactId) && lead.AssignedStaffId != null)
+            .Select(lead => new { lead.ContactId, lead.AssignedStaffId })
+            .ToListAsync();
+        var ownerAssignments = await db.Parcels.AsNoTracking()
+            .Where(parcel => caseOwnerIds.Contains(parcel.OwnerId) && parcel.AssignedStaffId != null)
+            .Select(parcel => new { parcel.OwnerId, parcel.AssignedStaffId })
+            .ToListAsync();
+        var leadAgents = leadAssignments
+            .GroupBy(item => item.ContactId)
+            .ToDictionary(
+                group => group.Key,
+                group => group.Select(item => item.AssignedStaffId!.Value).ToHashSet());
+        var ownerAgents = ownerAssignments
+            .GroupBy(item => item.OwnerId)
+            .ToDictionary(
+                group => group.Key,
+                group => group.Select(item => item.AssignedStaffId!.Value).ToHashSet());
+
+        var scopedServiceCases = serviceCases.Select(serviceCase =>
+        {
+            var assignedStaffIds = new HashSet<Guid>();
+            if (serviceCase.Contact?.AssignedStaffId is { } contactStaffId)
+                assignedStaffIds.Add(contactStaffId);
+            if (serviceCase.Lead?.AssignedStaffId is { } leadStaffId)
+                assignedStaffIds.Add(leadStaffId);
+            if (serviceCase.Parcel?.AssignedStaffId is { } parcelStaffId)
+                assignedStaffIds.Add(parcelStaffId);
+            if (serviceCase.Deal?.AgentStaffId is { } dealStaffId)
+                assignedStaffIds.Add(dealStaffId);
+            if (serviceCase.ContactId is { } contactId && leadAgents.TryGetValue(contactId, out var agents))
+                assignedStaffIds.UnionWith(agents);
+            if (serviceCase.OwnerId is { } ownerId && ownerAgents.TryGetValue(ownerId, out var ownerStaff))
+                assignedStaffIds.UnionWith(ownerStaff);
+            return new BiServiceCase(serviceCase, assignedStaffIds);
+        }).ToList();
+
         return new BiRecords(
             await deals.ToListAsync(),
             await leads.ToListAsync(),
             await commissions.ToListAsync(),
             await bonuses.ToListAsync(),
-            scope.Kind == TenantDataScopeKind.Agent ? [] : await staff.ToListAsync());
+            scope.Kind == TenantDataScopeKind.Agent ? [] : await staff.ToListAsync())
+        {
+            ServiceCases = scopedServiceCases
+        };
     }
 }

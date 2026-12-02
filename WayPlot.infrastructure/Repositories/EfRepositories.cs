@@ -759,7 +759,7 @@ internal sealed class ServiceCaseRepository(TenantDbContext db) : IServiceCaseRe
 {
     public Task<ServiceCase?> GetAsync(
         Guid id, TenantDataScope scope, Guid? excludedSubjectStaffId = null) =>
-        ApplyScope(db.ServiceCases
+        ApplyScope(db, db.ServiceCases
                 .Include(serviceCase => serviceCase.Contact)
                 .Include(serviceCase => serviceCase.Owner)
                 .Include(serviceCase => serviceCase.Parcel)
@@ -769,7 +769,7 @@ internal sealed class ServiceCaseRepository(TenantDbContext db) : IServiceCaseRe
 
     public async Task<IReadOnlyList<ServiceCase>> ListByContactAsync(
         Guid contactId, TenantDataScope scope, Guid? excludedSubjectStaffId = null) =>
-        await ApplyScope(db.ServiceCases.AsNoTracking()
+        await ApplyScope(db, db.ServiceCases.AsNoTracking()
                 .Include(serviceCase => serviceCase.Contact)
                 .Include(serviceCase => serviceCase.Owner)
                 .Include(serviceCase => serviceCase.Parcel)
@@ -782,7 +782,7 @@ internal sealed class ServiceCaseRepository(TenantDbContext db) : IServiceCaseRe
 
     public async Task<IReadOnlyList<ServiceCase>> ListByOwnerAsync(
         Guid ownerId, TenantDataScope scope, Guid? excludedSubjectStaffId = null) =>
-        await ApplyScope(db.ServiceCases.AsNoTracking()
+        await ApplyScope(db, db.ServiceCases.AsNoTracking()
                 .Include(serviceCase => serviceCase.Contact)
                 .Include(serviceCase => serviceCase.Owner)
                 .Include(serviceCase => serviceCase.Parcel)
@@ -795,7 +795,7 @@ internal sealed class ServiceCaseRepository(TenantDbContext db) : IServiceCaseRe
 
     public async Task<IReadOnlyList<ServiceCase>> ListOpenComplaintsAsync(
         TenantDataScope scope, Guid? excludedSubjectStaffId = null) =>
-        await ApplyScope(db.ServiceCases.AsNoTracking()
+        await ApplyScope(db, db.ServiceCases.AsNoTracking()
                 .Include(serviceCase => serviceCase.Contact)
                 .Include(serviceCase => serviceCase.Owner)
                 .Include(serviceCase => serviceCase.Parcel)
@@ -808,8 +808,11 @@ internal sealed class ServiceCaseRepository(TenantDbContext db) : IServiceCaseRe
 
     public void Add(ServiceCase serviceCase) => db.ServiceCases.Add(serviceCase);
 
-    private IQueryable<ServiceCase> ApplyScope(
-        IQueryable<ServiceCase> query, TenantDataScope scope, Guid? excludedSubjectStaffId)
+    internal static IQueryable<ServiceCase> ApplyScope(
+        TenantDbContext db,
+        IQueryable<ServiceCase> query,
+        TenantDataScope scope,
+        Guid? excludedSubjectStaffId)
     {
         if (excludedSubjectStaffId is { } excludedId)
             query = query.Where(serviceCase => serviceCase.SubjectStaffId != excludedId);

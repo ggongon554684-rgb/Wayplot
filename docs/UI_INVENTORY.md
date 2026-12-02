@@ -830,16 +830,20 @@ measurement probes or computed positions; none was a real layout violation.
 `WayPlot/Views/BiDrilldownDialog.cs` and `.Designer.cs`, `WayPlot/UI/BiKpiCard.cs`,
 `WayPlot/UI/BiChartControl.cs`, `WayPlot/Presenters/BusinessIntelligencePresenter.cs`,
 `WayPlot.domain/Services/Intelligence/BiCalculator.cs`, `BusinessIntelligenceService.cs` and
-`WayPlot.domain/Contracts/BiContracts.cs`. Six KPI cards, six charts (line, column, donut, funnel,
-horizontal bar, stacked column), one period and one agent filter, and a click-through table with a
-description. Tier B only; Tier A hides it and an Agent is role-denied. Visual review still deferred
-(S16).
+`WayPlot.domain/Contracts/BiContracts.cs`, plus `WayPlot.infrastructure/Repositories/BusinessIntelligenceQueries.cs`.
+Six KPI cards, seven charts (line, column, donut, funnel, horizontal bar, stacked column, customer
+satisfaction/case activity), one period and one agent filter, and click-through tables. Customer
+satisfaction is a full-width, enlarged pie showing case counts by kind with distinct slice colours.
+Case data
+uses the service-case scope helper; the Agent dashboard excludes complaints naming that Agent, and
+Branch Manager case details carry summaries only. Tier B only; Tier A hides it and an Agent is
+limited to the My performance variant while Admins and Branch Managers see their permitted
+workspace scopes. Visual review still deferred (S16).
 
-Drilldown shape: there are exactly two levels. A KPI card or a chart bar/slice/point says what it
-counts, and clicking it opens `BiDrilldownDialog` with that one-line description above a table of the
-records behind the number, plus an optional total line. Rows inside the dialog are **not** clickable;
-there is no per-row detail view. Adding one would mean a third level (row to record), which does not
-exist today.
+Drilldown shape: a KPI card or chart category opens `BiDrilldownDialog` with a description and the
+records behind it. The service-case table shows a selected case's contact/landowner, summary, details
+and resolution in the same dialog (Branch Manager details remain redacted); it does not navigate to a
+third screen. Other rows remain non-navigating.
 
 Layout rule (2026-11-27): the card grids reflow from the window width. KPI cards are six across at
 >= 1500 px, three by two at the 1100 px minimum and two across below 1000 px; charts are three

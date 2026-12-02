@@ -8,8 +8,8 @@ using WayPlot.UI;
 namespace WayPlot.Views;
 
 /// <summary>
-/// Tier B business intelligence: six KPI cards over six charts, with one period and one agent
-/// filter. Clicking a card, a bar, a slice or a month opens a table of the records behind it with
+/// Tier B business intelligence: six KPI cards over the workspace charts, with one period and one agent
+/// filter. Clicking a card, a bar, a pie slice or a month opens a table of the records behind it with
 /// a short description. The view never queries and never decides access; it renders the snapshot
 /// the presenter supplies.
 /// </summary>
@@ -215,16 +215,19 @@ public partial class BusinessIntelligenceView : UserControl, IBusinessIntelligen
 
         for (var index = 0; index < snapshot.Charts.Count; index++)
         {
-            var chart = snapshot.Charts[index];
+            var sourceChart = snapshot.Charts[index];
+            var chart = ChartForDisplay(sourceChart);
             var card = new Card
             {
                 Title = chart.Title,
                 Dock = DockStyle.Fill,
-                Margin = new Padding(Theme.SpaceXs, Theme.SpaceXs, Theme.SpaceXs, Theme.SpaceXs)
+                Margin = new Padding(Theme.SpaceXs, Theme.SpaceXs, Theme.SpaceXs, Theme.SpaceXs),
+                Tag = chart.Key
             };
             var control = new BiChartControl
             {
                 Chart = chart,
+                IsPieChart = chart.Key == "service-cases",
                 Dock = DockStyle.Fill,
                 AccessibleName = chart.Title
             };
@@ -277,6 +280,22 @@ public partial class BusinessIntelligenceView : UserControl, IBusinessIntelligen
         }
     }
 
+    private static BiChart ChartForDisplay(BiChart chart)
+    {
+        if (chart.Key != "service-cases" || chart.Kind != BiChartKind.StackedColumn)
+            return chart;
+
+        var counts = chart.Categories
+            .Select((_, index) => chart.Series.Sum(series =>
+                index < series.Values.Count ? series.Values[index] : 0))
+            .ToList();
+        return chart with
+        {
+            Kind = BiChartKind.Donut,
+            Series = [new BiSeries("Cases", counts)]
+        };
+    }
+
     /// <summary>Opens one lead's file. Null when the workspace has no parcel map to host it.</summary>
     [Browsable(false)]
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -317,7 +336,13 @@ public partial class BusinessIntelligenceView : UserControl, IBusinessIntelligen
         _chartColumns = chartColumns;
 
         var kpiRows = Math.Max(1, (int)Math.Ceiling(Math.Max(1, _kpiCards.Count) / (double)kpiColumns));
-        var chartRows = Math.Max(1, (int)Math.Ceiling(Math.Max(1, _chartCards.Count) / (double)chartColumns));
+        var serviceCasesIndex = _chartCards.FindIndex(card =>
+            string.Equals(card.Tag as string, "service-cases", StringComparison.Ordinal));
+        var standardChartCount = _chartCards.Count - (serviceCasesIndex < 0 ? 0 : 1);
+        var chartRows = serviceCasesIndex < 0
+            ? Math.Max(1, (int)Math.Ceiling(Math.Max(1, standardChartCount) / (double)chartColumns))
+            : Math.Max(1, (int)Math.Ceiling(standardChartCount / (double)chartColumns) + 1);
+        var serviceCasesRow = serviceCasesIndex < 0 ? -1 : chartRows - 1;
 
         ApplyGrid(_kpiRow, kpiColumns, kpiRows);
         ApplyGrid(_chartsHost, chartColumns, chartRows);
@@ -325,15 +350,36 @@ public partial class BusinessIntelligenceView : UserControl, IBusinessIntelligen
         for (var index = 0; index < _kpiCards.Count; index++)
             _kpiRow.SetCellPosition(_kpiCards[index],
                 new TableLayoutPanelCellPosition(index % kpiColumns, index / kpiColumns));
+        var standardIndex = 0;
         for (var index = 0; index < _chartCards.Count; index++)
+        {
+            if (index == serviceCasesIndex) continue;
             _chartsHost.SetCellPosition(_chartCards[index],
-                new TableLayoutPanelCellPosition(index % chartColumns, index / chartColumns));
+                new TableLayoutPanelCellPosition(standardIndex % chartColumns, standardIndex / chartColumns));
+            standardIndex++;
+        }
+        if (serviceCasesIndex >= 0)
+        {
+            _chartsHost.SetCellPosition(_chartCards[serviceCasesIndex],
+                new TableLayoutPanelCellPosition(0, serviceCasesRow));
+            _chartsHost.SetColumnSpan(_chartCards[serviceCasesIndex], chartColumns);
+        }
 
         _content.SuspendLayout();
         _content.RowStyles[1].SizeType = SizeType.Absolute;
         _content.RowStyles[1].Height = kpiRows * LogicalToDeviceUnits(116);
+        var standardChartHeight = LogicalToDeviceUnits(chartColumns == 1 ? 300 : 280);
+        var enlargedChartHeight = LogicalToDeviceUnits(420);
+        var chartRowHeights = Enumerable.Repeat(standardChartHeight, chartRows).ToArray();
+        if (serviceCasesRow >= 0)
+            chartRowHeights[serviceCasesRow] = enlargedChartHeight;
+        for (var row = 0; row < chartRows; row++)
+        {
+            _chartsHost.RowStyles[row].SizeType = SizeType.Absolute;
+            _chartsHost.RowStyles[row].Height = chartRowHeights[row];
+        }
         _content.RowStyles[2].SizeType = SizeType.Absolute;
-        _content.RowStyles[2].Height = chartRows * LogicalToDeviceUnits(chartColumns == 1 ? 300 : 280);
+        _content.RowStyles[2].Height = chartRowHeights.Sum();
         // The map takes the whole bottom row, tall enough to read the city around the parcels.
         _content.RowStyles[3].SizeType = SizeType.Absolute;
         _content.RowStyles[3].Height = LogicalToDeviceUnits(wide ? 460 : 380);

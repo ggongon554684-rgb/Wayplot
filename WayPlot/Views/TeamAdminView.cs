@@ -85,7 +85,8 @@ public partial class TeamAdminView : UserControl
         listStaff.ForeColor = Theme.Text;
         foreach (var button in new[] { btnInvite, btnCompanyProfile, btnDeactivate,
                      btnReactivate, btnChangeBranch, btnReassign, btnReassignAll })
-            ButtonStyle.Apply(button, button == btnCompanyProfile || button == btnReassignAll);
+            ButtonStyle.Apply(button, button == btnCompanyProfile
+                || button == btnReassign || button == btnReassignAll);
         cboRecordType.Items.AddRange(["Lead", "Contact", "Parcel"]);
         cboRecordType.SelectedIndex = 0;
         chkIncludeOpenLeads.Checked = true;
@@ -220,7 +221,7 @@ public partial class TeamAdminView : UserControl
         [
             new(btnReassign, true, hasRecord && hasTarget,
                 !hasRecord ? "Select a lead, contact, or parcel." :
-                !hasTarget ? "No active Agent is available." : null, false),
+                !hasTarget ? "No active Agent is available." : null, true),
             new(btnReassignAll, true, hasSource && hasDestination && cboSource.SelectedIndex != cboDestination.SelectedIndex,
                 !hasSource || !hasDestination ? "Choose an active source and destination Agent." :
                 cboSource.SelectedIndex == cboDestination.SelectedIndex ? "Choose different source and destination Agents." : null, true)

@@ -7,7 +7,7 @@ namespace WayPlot.UI;
 
 /// <summary>
 /// One reusable dashboard chart. The kind decides the drawing (line, column, stacked column,
-/// donut, funnel, horizontal bar) but the data shape is always the same: categories plus series.
+/// pie, donut, funnel, horizontal bar) but the data shape is always the same: categories plus series.
 /// A click resolves to a category index and raises CategoryClicked so the screen can open the
 /// matching drilldown table. No chart library and no NuGet package is used.
 /// </summary>
@@ -15,14 +15,15 @@ public sealed class BiChartControl : Control
 {
     private static readonly Color[] Palette =
     [
-        Theme.Primary, Theme.Info, Theme.Success, Theme.Warning, Theme.Viewing, Theme.Danger
+        Theme.Navy, Theme.Info, Theme.Success, Theme.Warning, Theme.Viewing, Theme.Danger
     ];
 
     private readonly List<(Rectangle Bounds, int Index)> _zones = [];
     private BiChart? _chart;
     private int _hoverIndex = -1;
+    private bool _isPieChart;
 
-    // Donut hit-testing state, captured during paint.
+    // Pie and donut hit-testing state, captured during paint.
     private PointF _donutCenter;
     private float _donutOuter;
     private float _donutInner;
@@ -45,6 +46,23 @@ public sealed class BiChartControl : Control
         {
             _chart = value;
             _hoverIndex = -1;
+            _donutCenter = PointF.Empty;
+            _donutOuter = 0;
+            _donutInner = 0;
+            _donutValues = [];
+            _zones.Clear();
+            Invalidate();
+        }
+    }
+
+    [DefaultValue(false)]
+    public bool IsPieChart
+    {
+        get => _isPieChart;
+        set
+        {
+            if (_isPieChart == value) return;
+            _isPieChart = value;
             Invalidate();
         }
     }
@@ -59,6 +77,10 @@ public sealed class BiChartControl : Control
         g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
         g.Clear(Theme.Surface);
         _zones.Clear();
+        _donutCenter = PointF.Empty;
+        _donutOuter = 0;
+        _donutInner = 0;
+        _donutValues = [];
 
         var chart = _chart;
         if (chart is null)
@@ -261,7 +283,7 @@ public sealed class BiChartControl : Control
         var center = new PointF(plot.Left + radius + LogicalToDeviceUnits(6), plot.Top + plot.Height / 2f);
         _donutCenter = center;
         _donutOuter = radius;
-        _donutInner = radius * 0.58f;
+        _donutInner = _isPieChart ? 0f : radius * 0.58f;
         _donutValues = values.ToArray();
 
         var bounds = new RectangleF(center.X - radius, center.Y - radius, radius * 2, radius * 2);
@@ -275,15 +297,17 @@ public sealed class BiChartControl : Control
             start += sweep;
         }
 
-        using (var hole = new SolidBrush(Theme.Surface))
-            g.FillEllipse(hole, center.X - _donutInner, center.Y - _donutInner, _donutInner * 2, _donutInner * 2);
+        if (!_isPieChart)
+        {
+            using (var hole = new SolidBrush(Theme.Surface))
+                g.FillEllipse(hole, center.X - _donutInner, center.Y - _donutInner,
+                    _donutInner * 2, _donutInner * 2);
 
-        // Only the total goes in the hole: the chart subtitle already says what the slices count, and
-        // a second caption is the first thing to be clipped when the ring is small.
-        TextRenderer.DrawText(g, total.ToString("N0"), Theme.Heading,
-            new Rectangle((int)(center.X - _donutInner), (int)(center.Y - LogicalToDeviceUnits(14)),
-                (int)(_donutInner * 2), LogicalToDeviceUnits(20)),
-            Theme.TextPrimary, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            TextRenderer.DrawText(g, total.ToString("N0"), Theme.Heading,
+                new Rectangle((int)(center.X - _donutInner), (int)(center.Y - LogicalToDeviceUnits(14)),
+                    (int)(_donutInner * 2), LogicalToDeviceUnits(20)),
+                Theme.TextPrimary, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        }
 
         // Legend column on the right: swatch, label, value.
         var legendLeft = (int)(center.X + radius + LogicalToDeviceUnits(16));
@@ -513,7 +537,7 @@ public sealed class BiChartControl : Control
         return Math.Clamp((int)((y - plot.Top) / height), 0, count - 1);
     }
 
-    /// <summary>Slice under a point in a donut, or -1 outside the ring.</summary>
+    /// <summary>Slice under a point in a pie or donut, or -1 outside its painted area.</summary>
     public static int DonutSliceAt(
         Point point,
         PointF center,

@@ -40,10 +40,10 @@ public sealed class CampaignsPresenter(
 
     public Task<ServiceResult<IReadOnlyList<ParcelDto>>> ParcelsAsync() => parcels.ListAsync();
 
-    public async Task LoadAsync()
+    public async Task LoadAsync(bool archivedOnly = false)
     {
         var ticket = ++_latest;
-        var loaded = await campaigns.LoadAsync();
+        var loaded = await campaigns.LoadAsync(archivedOnly);
         if (view.IsDisposed || ticket != _latest)
             return;
 
@@ -93,6 +93,9 @@ public sealed class CampaignsPresenter(
 
     public async Task CancelAsync(Guid id, int version) =>
         await AfterWriteAsync(await campaigns.CancelAsync(id, version));
+
+    public async Task ArchiveAsync(Guid id, int version) =>
+        await AfterWriteAsync(await campaigns.ArchiveAsync(id, version));
 
     private async Task AfterWriteAsync(ServiceResult<bool> result)
     {

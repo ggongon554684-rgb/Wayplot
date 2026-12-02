@@ -19,7 +19,12 @@ public partial class BiDrilldownDialog : DialogBase
         Theme.StyleGrid(_grid);
         var close = AddFooterButton("Close", true, DialogResult.Cancel);
         CancelButton = close;
-        _grid.CellClick += (_, e) => OpenRow(e.RowIndex);
+        _grid.CellClick += (_, e) =>
+        {
+            ShowRowDetails(e.RowIndex);
+            OpenRow(e.RowIndex);
+        };
+        _grid.SelectionChanged += (_, _) => ShowRowDetails(_grid.CurrentCell?.RowIndex ?? -1);
         _grid.KeyDown += (_, e) =>
         {
             if (e.KeyCode != Keys.Enter) return;
@@ -56,14 +61,31 @@ public partial class BiDrilldownDialog : DialogBase
         foreach (var row in drilldown.Rows)
             _grid.Rows.Add(row.Cells.Cast<object>().ToArray());
 
+        var hasDetails = drilldown.Rows.Any(row => !string.IsNullOrWhiteSpace(row.DetailText));
+        _recordDetailsLabel.Visible = hasDetails;
+        _recordDetails.Visible = hasDetails;
+        _layout.RowStyles[2].Height = hasDetails ? 24 : 0;
+        _layout.RowStyles[3].Height = hasDetails ? 112 : 0;
+        _grid.ClearSelection();
+        _grid.CurrentCell = null;
+        _recordDetails.Clear();
+
         var count = drilldown.Rows.Count == 1 ? "1 row" : $"{drilldown.Rows.Count} rows";
         var opens = canOpen is not null && drilldown.Rows.Any(row => row.HasRecord && canOpen(row));
+        var hasRowDetails = drilldown.Rows.Any(row => !string.IsNullOrWhiteSpace(row.DetailText));
         _total.Text = (drilldown.TotalLabel is null
             ? count
             : $"{drilldown.TotalLabel}: {drilldown.TotalValue} · {count}")
-            + (opens ? " · click a row to open it" : string.Empty);
+            + (opens ? " · click a row to open it" : hasRowDetails ? " · select a row to read details" : string.Empty);
         _grid.Cursor = opens ? Cursors.Hand : Cursors.Default;
         _grid.Visible = drilldown.Rows.Count > 0;
+    }
+
+    private void ShowRowDetails(int index)
+    {
+        _recordDetails.Clear();
+        if (index >= 0 && index < _rows.Count)
+            _recordDetails.Text = _rows[index].DetailText ?? string.Empty;
     }
 
     private void OpenRow(int index)

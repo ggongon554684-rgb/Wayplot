@@ -40,12 +40,15 @@ public partial class ServiceCaseDialog : DialogBase
             cboKind.Items.Add(new CaseKindOption(kind, EnumText.Pretty(kind)));
         foreach (var channel in Enum.GetValues<InteractionChannel>())
             cboChannel.Items.Add(new CaseChannelOption(channel, EnumText.Pretty(channel)));
+        cboKind.SelectedIndex = 0;
+        cboChannel.SelectedIndex = 0;
         cboRating.Items.Add(new RatingOption(null, "No rating"));
         for (var rating = 1; rating <= 5; rating++)
             cboRating.Items.Add(new RatingOption(rating, rating.ToString()));
         cboRating.SelectedIndex = 0;
 
         cboKind.SelectedIndexChanged += (_, _) => UpdateKindFields();
+        UpdateKindFields();
         _cancel = AddFooterButton("Cancel", false, DialogResult.Cancel);
         _save = AddFooterButton("Record case", true, DialogResult.None);
         _save.Click += (_, _) => AsyncUiEvent.Run(
@@ -116,8 +119,8 @@ public partial class ServiceCaseDialog : DialogBase
         var isComplaint = kind == ServiceCaseKind.Complaint;
         SetAvailability(cboRating, isFeedback, "Rating is available for Feedback.");
         SetAvailability(cboSubjectStaff, isComplaint, "Choose Complaint to name a staff member.");
-        if (!isFeedback) cboRating.SelectedIndex = 0;
-        if (!isComplaint) cboSubjectStaff.SelectedIndex = 0;
+        if (!isFeedback && cboRating.Items.Count > 0) cboRating.SelectedIndex = 0;
+        if (!isComplaint && cboSubjectStaff.Items.Count > 0) cboSubjectStaff.SelectedIndex = 0;
     }
 
     private void SetAvailability(Control control, bool enabled, string reason)

@@ -46,7 +46,10 @@ public sealed class BusinessIntelligenceService(
         try
         {
             await pipelineStages.EnsureLoadedAsync();
-            var records = await queries.LoadAsync(dataScope);
+            var records = await queries.LoadAsync(
+                dataScope,
+                target.AgentStaffId,
+                IsPersonalScope ? user.UserId : null);
 
             var stages = pipelineStages.GetStages()
                 .Select(info => Enum.TryParse<LeadStage>(info.Key, out var stage)
@@ -59,7 +62,12 @@ public sealed class BusinessIntelligenceService(
             var snapshot = BiCalculator.Build(
                 new BiSource(
                     records.Deals, records.Leads, records.Commissions, records.ReferralBonuses,
-                    records.Staff, stages),
+                    records.Staff, stages)
+                {
+                    ServiceCases = records.ServiceCases,
+                    PersonalScope = IsPersonalScope,
+                    RedactCaseDetails = access.IsBranchManager
+                },
                 target,
                 clock.UtcNow);
             return ServiceResult<BiSnapshot>.Success(snapshot);
