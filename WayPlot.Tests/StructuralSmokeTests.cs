@@ -374,6 +374,8 @@ public sealed class StructuralSmokeTests
             typeof(WayPlot.domain.Services.Campaigns.CampaignScoringRules)
         })
             services[type] = RuntimeHelpers.GetUninitializedObject(type);
+        // ParcelMapPresenter resolves the interface, so the same stand-in answers both names.
+        services[typeof(IParcelService)] = services[typeof(ParcelService)];
         return new DictionaryServices(services);
     }
 

@@ -60,6 +60,16 @@ internal static class Program
         // Everything the desktop app needs to reach the tenant database. No Master connection string.
         builder.Services.AddWayPlotTenantClient(serverName);
 
+        // The parcel screen can talk to WayPlot.api instead of the tenant database directly. Both
+        // implementations are registered, so flipping Api:UseParcelApi is the only change needed.
+        // Default false: the app behaves exactly as before.
+        var useParcelApi = bool.TryParse(builder.Configuration["Api:UseParcelApi"], out var parcelApi)
+            && parcelApi;
+        builder.Services.AddSingleton<ApiParcelService>();
+        builder.Services.AddSingleton<IParcelService>(sp => useParcelApi
+            ? sp.GetRequiredService<ApiParcelService>()
+            : sp.GetRequiredService<ParcelService>());
+
         // The shell is built after login, from the signed-in user's LoginResult.
         builder.Services.AddSingleton<Func<LoginResult, MainShell>>(sp => login =>
         {

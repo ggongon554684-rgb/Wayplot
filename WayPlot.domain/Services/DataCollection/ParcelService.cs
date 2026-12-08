@@ -18,6 +18,7 @@ public sealed class ParcelService(
     IDomainEventDispatcher events,
     IClock clock,
     IPipelineStageProvider pipelineStages)
+    : IParcelService
 {
     public async Task<OwnerResult> CreateOwnerAsync(CreateOwnerRequest request)
     {

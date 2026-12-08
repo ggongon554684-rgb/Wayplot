@@ -75,7 +75,7 @@ public sealed class StaffRolePolicyTests
 
         Assert.Empty(offenders);
 
-        var legacy = Path.Combine(views, "PipelineView.cs");
+        var legacy = Path.Combine(views, "Shared", "Pipeline", "PipelineView.cs");
         Assert.True(File.Exists(legacy), "Legacy PipelineView.cs was not found; report this instead of skipping.");
         Assert.Contains("Roles.", File.ReadAllText(legacy), StringComparison.Ordinal);
     }

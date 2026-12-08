@@ -169,7 +169,11 @@ public partial class LoginForm : DialogBase
     private void OpenShell(LoginResult login)
     {
         var shell = _shellFactory(login);
-        shell.SignOutRequested += (_, _) => _sessionStarter.End();
+        shell.SignOutRequested += (_, _) =>
+        {
+            _auth.ClearToken();
+            _sessionStarter.End();
+        };
         shell.FormClosed += (_, _) =>
         {
             if (!shell.IsSigningOut)

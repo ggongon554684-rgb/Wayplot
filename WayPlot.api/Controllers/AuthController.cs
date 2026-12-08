@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using WayPlot.api.Auth;
+using WayPlot.api.Tenancy;
 using WayPlot.domain.Common;
 using WayPlot.domain.Contracts;
 using WayPlot.infrastructure.Data;
@@ -10,7 +12,7 @@ namespace WayPlot.api.Controllers;
 
 [ApiController]
 [Route("api/v1/auth")]
-public class AuthController(UserManager<AppUser> users, MasterDbContext master) : ControllerBase
+public class AuthController(UserManager<AppUser> users, MasterDbContext master, JwtSetup jwt) : ControllerBase
 {
     private const string Invalid = "Invalid username or password.";
 
@@ -34,23 +36,13 @@ public class AuthController(UserManager<AppUser> users, MasterDbContext master) 
             : await master.Tenants.Include(t => t.Plan).FirstOrDefaultAsync(t => t.Id == user.TenantId, ct);
 
         var role = (await users.GetRolesAsync(user)).FirstOrDefault() ?? string.Empty;
-        var latestSubscription = tenant is null
-            ? null
-            : await master.Subscriptions.AsNoTracking()
-                .Where(subscription => subscription.TenantId == tenant.Id)
-                .OrderByDescending(subscription => subscription.StartsAtUtc)
-                .ThenByDescending(subscription => subscription.Id)
-                .Select(subscription => new { subscription.Status, subscription.ExpiresAtUtc })
-                .FirstOrDefaultAsync(ct);
-        var readOnly = tenant is not null && TenantReadOnlyPolicy.IsReadOnly(
-            tenant.Status,
-            tenant.ExpiresAtUtc,
-            latestSubscription?.Status,
-            latestSubscription?.ExpiresAtUtc,
-            DateTime.UtcNow);
+        // The same computation the per-request tenant resolution runs, so the two cannot disagree.
+        var readOnly = tenant is not null
+            && await WorkspaceReadOnlyCheck.EvaluateAsync(master, tenant, DateTime.UtcNow, ct);
 
-        return new LoginResult(user.Id, user.UserName!, user.DisplayName, role,
+        var login = new LoginResult(user.Id, user.UserName!, user.DisplayName, role,
             tenant?.Id, tenant?.Name, tenant?.Plan?.Tier, tenant?.DatabaseName, readOnly);
+        return login with { Token = jwt.Create(login) };
     }
 
     /// <summary>

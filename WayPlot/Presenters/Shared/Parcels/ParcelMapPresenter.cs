@@ -51,7 +51,7 @@ public interface IParcelMapView
 /// All data comes from the services; the map and the inspector only draw what they are given.</summary>
 public sealed class ParcelMapPresenter(
     IParcelMapView view,
-    ParcelService parcels,
+    IParcelService parcels,
     LeadService leads,
     DealService deals,
     ContactService contacts,

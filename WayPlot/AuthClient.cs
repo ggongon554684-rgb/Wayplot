@@ -9,14 +9,27 @@ namespace WayPlot;
 /// <summary>Talks to WayPlot.api. First sign-in needs a connection.</summary>
 public sealed class AuthClient(HttpClient http)
 {
+    /// <summary>The bearer token for the Parcel API, held in memory only for the life of the sign-in.</summary>
+    public string? Token { get; private set; }
+
     public async Task<LoginResult?> LoginAsync(string username, string password, CancellationToken ct = default)
     {
-        var response = await http.PostAsJsonAsync("api/v1/auth/login", new LoginRequest(username, password), ct);
-        if (response.StatusCode == HttpStatusCode.Unauthorized) return null;
+        var response = await http.PostAsJsonAsync(
+            "api/v1/auth/login", new LoginRequest(username, password), ApiJson.Options, ct);
+        if (response.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            Token = null;
+            return null;
+        }
 
         response.EnsureSuccessStatusCode();
-        return await response.Content.ReadFromJsonAsync<LoginResult>(ct);
+        var login = await response.Content.ReadFromJsonAsync<LoginResult>(ApiJson.Options, ct);
+        Token = login?.Token;
+        return login;
     }
+
+    /// <summary>Sign-out: the token never outlives the session it was issued for.</summary>
+    public void ClearToken() => Token = null;
 
     /// <summary>
     /// Creates a login in the caller's own workspace. The API refuses the call unless the admin
@@ -27,10 +40,10 @@ public sealed class AuthClient(HttpClient http)
     {
         try
         {
-            var response = await http.PostAsJsonAsync("api/v1/auth/users", request, ct);
+            var response = await http.PostAsJsonAsync("api/v1/auth/users", request, ApiJson.Options, ct);
             if (response.IsSuccessStatusCode)
             {
-                var created = await response.Content.ReadFromJsonAsync<CreateStaffAccountResult>(ct);
+                var created = await response.Content.ReadFromJsonAsync<CreateStaffAccountResult>(ApiJson.Options, ct);
                 return created is null
                     ? ServiceResult<CreateStaffAccountResult>.Fail(
                         "The account was created but not confirmed. Check the Team screen.")

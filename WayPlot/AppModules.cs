@@ -32,7 +32,7 @@ public static class AppModules
                     var view = new ParcelMapView();
                     view.ConfigureMapTiles(mapTileOptions);
                     view.Presenter = new ParcelMapPresenter(
-                        view, services.GetRequiredService<ParcelService>(), services.GetRequiredService<LeadService>(),
+                        view, services.GetRequiredService<IParcelService>(), services.GetRequiredService<LeadService>(),
                         services.GetRequiredService<DealService>(),
                         services.GetRequiredService<ContactService>(), services.GetRequiredService<InteractionService>(),
                         services.GetRequiredService<ParcelPhotoService>(),

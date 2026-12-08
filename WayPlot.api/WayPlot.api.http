@@ -1,16 +1,20 @@
 # Open this file in Visual Studio and press the green arrow beside a request.
-# Replace the port with the http port in WayPlot.API/Properties/launchSettings.json.
-@host = http://localhost:5080
+# The port is the http port in WayPlot.api/Properties/launchSettings.json (5039).
+@host = http://localhost:5039
 
-### Agent of Tenant A
+### Agent of Tenant A. The response carries a bearer token in "token".
+# @name login
 POST {{host}}/api/v1/auth/login
 Content-Type: application/json
 
 { "username": "ana.a", "password": "Demo#2026" }
+
+### Parcel list with the token from the login above.
+GET {{host}}/api/v1/parcels
+Authorization: Bearer {{login.response.body.token}}
 
 ### Wrong password (should return 401)
 POST {{host}}/api/v1/auth/login
 Content-Type: application/json
 
 { "username": "ana.a", "password": "wrong" }
-  
