@@ -45,7 +45,7 @@ public static class AppModules
                     return view;
                 },
                 Roles.TenantAdmin, Roles.BranchManager, Roles.Agent)
-            .WithFeature(features => features.DataCollection),
+            .WithFeature(features => features.Parcels && features.DataCollection),
 
         AppModuleDescriptor.Create(
                 "contacts", "Contacts", NavSection.Main, 20, Tier.A,
@@ -71,7 +71,7 @@ public static class AppModules
                     return view;
                 },
                 Roles.TenantAdmin, Roles.BranchManager, Roles.Agent)
-            .WithFeature(features => features.DataCollection),
+            .WithFeature(features => features.Contacts && features.DataCollection),
 
         AppModuleDescriptor.Create(
                 "pipeline-summary", "Pipeline summary", NavSection.Main, 30, Tier.A,
@@ -91,7 +91,7 @@ public static class AppModules
                     return view;
                 },
                 Roles.TenantAdmin, Roles.BranchManager, Roles.Agent)
-            .WithFeature(features => features.MainTransaction),
+            .WithFeature(features => features.Pipeline && features.MainTransaction),
 
         AppModuleDescriptor.Create(
                 "deals", "Deals & payments", NavSection.Main, 40, Tier.A,
@@ -110,7 +110,7 @@ public static class AppModules
                     return view;
                 },
                 Roles.TenantAdmin, Roles.BranchManager)
-            .WithFeature(features => features.DealsPayments),
+            .WithFeature(features => features.Deals && features.DealsPayments),
 
         AppModuleDescriptor.Create(
                 "commissions", "Commissions", NavSection.Main, 50, Tier.A,
@@ -128,7 +128,7 @@ public static class AppModules
                     return view;
                 },
                 Roles.TenantAdmin, Roles.BranchManager, Roles.Agent)
-            .WithFeature(features => features.DealsPayments),
+            .WithFeature(features => features.Commissions && features.DealsPayments),
 
         AppModuleDescriptor.Create(
                 "intelligence", "Business intelligence", NavSection.Intelligence, 10, Tier.B,
@@ -173,7 +173,7 @@ public static class AppModules
                     return view;
                 },
                 Roles.TenantAdmin, Roles.BranchManager, Roles.Agent)
-            .WithFeature(features => features.Actions),
+            .WithFeature(features => features.Actions && features.ActionInbox),
 
         AppModuleDescriptor.Create(
                 "campaigns", "Campaigns", NavSection.Actions, 20, Tier.B,
@@ -187,7 +187,7 @@ public static class AppModules
                     return view;
                 },
                 Roles.TenantAdmin, Roles.BranchManager, Roles.Agent)
-            .WithFeature(features => features.Actions),
+            .WithFeature(features => features.Campaigns && features.Actions),
 
         AppModuleDescriptor.Create(
                 "team", "Team", NavSection.Admin, 10, Tier.A,
@@ -208,7 +208,7 @@ public static class AppModules
                     return view;
                 },
                 Roles.TenantAdmin)
-            .WithFeature(features => features.DataCollection),
+            .WithFeature(features => features.Team && features.DataCollection),
 
         AppModuleDescriptor.Create(
                 "review", "Review", NavSection.Admin, 20, Tier.A,
@@ -224,6 +224,6 @@ public static class AppModules
                     return view;
                 },
                 Roles.TenantAdmin)
-            .WithFeature(features => features.DealsPayments)
+            .WithFeature(features => features.AdminReview && features.DealsPayments)
     ];
 }

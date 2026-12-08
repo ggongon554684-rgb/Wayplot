@@ -30,6 +30,17 @@ internal sealed class FakeTenantFeatures : ITenantFeatures
     public bool BusinessIntelligence { get; set; } = true;
     public bool Actions { get; set; } = true;
     public bool Branching { get; set; } = true;
+    public bool Parcels { get; set; } = true;
+    public bool Contacts { get; set; } = true;
+    public bool Leads { get; set; } = true;
+    public bool Pipeline { get; set; } = true;
+    public bool Deals { get; set; } = true;
+    public bool Commissions { get; set; } = true;
+    public bool Campaigns { get; set; } = true;
+    public bool ActionInbox { get; set; } = true;
+    public bool AdminReview { get; set; } = true;
+    public bool Team { get; set; } = true;
+    public bool ServiceCases { get; set; } = true;
 }
 
 /// <summary>Module factories must not run in gating tests, so no real service is supplied.</summary>

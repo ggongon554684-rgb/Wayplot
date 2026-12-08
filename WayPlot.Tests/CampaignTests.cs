@@ -427,7 +427,7 @@ public sealed class CampaignTests
                 new FakeSender(),
                 new TenantAccessPolicy(User),
                 Clock,
-                new AllFeatures(),
+                new FakeTenantFeatures(),
                 new DefaultRules(),
                 new Events());
 
@@ -734,16 +734,6 @@ public sealed class CampaignTests
             Dispatched.Add(domainEvent);
             return Task.CompletedTask;
         }
-    }
-
-    private sealed class AllFeatures : ITenantFeatures
-    {
-        public bool DataCollection => true;
-        public bool MainTransaction => true;
-        public bool DealsPayments => true;
-        public bool BusinessIntelligence => true;
-        public bool Actions => true;
-        public bool Branching => true;
     }
 
     private sealed class TestUser(string role, Guid? userId) : ICurrentUser
