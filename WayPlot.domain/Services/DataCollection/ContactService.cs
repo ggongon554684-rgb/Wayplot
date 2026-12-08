@@ -15,7 +15,7 @@ public sealed class ContactService(
     IDomainEventDispatcher events,
     ICurrentUser user,
     IClock clock,
-    TenantAccessPolicy access)
+    TenantAccessPolicy access) : IContactService
 {
     public async Task<CaptureResult> CaptureAsync(CaptureContactRequest request)
     {

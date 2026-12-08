@@ -55,6 +55,11 @@ public static class TenantApiExtensions
         services.AddScoped<ParcelService>();
         services.AddScoped<IParcelService>(sp => sp.GetRequiredService<ParcelService>());
 
+        // The contacts screen's service. Same scoped collaborators as ParcelService, so the row
+        // scope an Agent or Branch Manager gets is the one their own request identity produces.
+        services.AddScoped<ContactService>();
+        services.AddScoped<IContactService>(sp => sp.GetRequiredService<ContactService>());
+
         // TenantMigrator runs at startup, in its own scope, before any request exists. It keeps the
         // identity startup has always used: the (still empty) SessionContext singleton, not a
         // per-request user. This is why the scoped graph above does not change startup behavior.

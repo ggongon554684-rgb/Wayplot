@@ -70,6 +70,15 @@ internal static class Program
             ? sp.GetRequiredService<ApiParcelService>()
             : sp.GetRequiredService<ParcelService>());
 
+        // The contacts screen has its own switch. Both implementations are registered, so flipping
+        // Api:UseContactsApi is the only change needed; it is independent of the parcel switch.
+        var useContactsApi = bool.TryParse(builder.Configuration["Api:UseContactsApi"], out var contactsApi)
+            && contactsApi;
+        builder.Services.AddSingleton<ApiContactService>();
+        builder.Services.AddSingleton<IContactService>(sp => useContactsApi
+            ? sp.GetRequiredService<ApiContactService>()
+            : sp.GetRequiredService<ContactService>());
+
         // The shell is built after login, from the signed-in user's LoginResult.
         builder.Services.AddSingleton<Func<LoginResult, MainShell>>(sp => login =>
         {

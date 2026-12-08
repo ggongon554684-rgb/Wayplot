@@ -13,6 +13,25 @@ Content-Type: application/json
 GET {{host}}/api/v1/parcels
 Authorization: Bearer {{login.response.body.token}}
 
+### Contacts list. POST /search takes the same PeopleFilter the screen builds; kinds are enum names.
+# @name search
+POST {{host}}/api/v1/contacts/search
+Authorization: Bearer {{login.response.body.token}}
+Content-Type: application/json
+
+{ "kinds": ["Customer", "Client", "Landowner"], "searchText": null, "assignedStaffId": null, "limit": 200 }
+
+### One contact by id (use an id from the search above).
+GET {{host}}/api/v1/contacts/00000000-0000-0000-0000-000000000000
+Authorization: Bearer {{login.response.body.token}}
+
+### Capture a contact. A phone or email that already exists answers 200 with matchedExisting = true.
+POST {{host}}/api/v1/contacts
+Authorization: Bearer {{login.response.body.token}}
+Content-Type: application/json
+
+{ "fullName": "Maria Santos", "phone": "0917 123 4567", "email": null, "source": "WalkIn", "type": "Customer", "consentSms": true, "consentEmail": false }
+
 ### Wrong password (should return 401)
 POST {{host}}/api/v1/auth/login
 Content-Type: application/json

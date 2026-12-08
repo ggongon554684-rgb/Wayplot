@@ -19,7 +19,7 @@ public interface IContactsView
 /// <summary>Loads and searches the contact list and saves new contacts. All rules stay in ContactService.</summary>
 public sealed class ContactsPresenter(
     IContactsView view,
-    ContactService contacts,
+    IContactService contacts,
     ContactImportService imports,
     LeadService leads,
     ParcelService parcels,

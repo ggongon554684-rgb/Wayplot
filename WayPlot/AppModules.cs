@@ -54,7 +54,7 @@ public static class AppModules
                     var view = new ContactsView();
                     view.Presenter = new ContactsPresenter(
                         view,
-                        services.GetRequiredService<ContactService>(),
+                        services.GetRequiredService<IContactService>(),
                         services.GetRequiredService<ContactImportService>(),
                         services.GetRequiredService<LeadService>(),
                         services.GetRequiredService<ParcelService>(),
