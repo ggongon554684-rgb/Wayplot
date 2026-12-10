@@ -15,8 +15,10 @@ The Campaigns screen now creates a campaign in this order, from one presenter ca
    No audience exists yet.
 2. `CampaignService.SaveDraftAsync` stored the message, promotions and the audience filter. (Phase 4c
    folded this and step 3 into one `SaveCampaignAsync` call inside one transaction.)
-3. `CampaignService.SelectAudienceAsync` runs the audience rules again and stores one
-   `CampaignAudience` row per eligible person with `ConsentSnapshotAtUtc`. `RecipientCount` follows.
+3. `CampaignService.SelectAudienceAsync` ran the audience rules again and stored one
+   `CampaignAudience` row per eligible person with `ConsentSnapshotAtUtc`. `RecipientCount` followed.
+   (Phase 4c folded steps 2 and 3 into `SaveCampaignAsync`; Phase 4d removed `SelectAudienceAsync`
+   altogether, so the save is the only writer.)
 
 `CampaignsPresenter.SaveAsync(CampaignDraft)` does these three steps. The view still makes one call
 and shows one message, so the sequence is not the screen's business. If the draft saves but the

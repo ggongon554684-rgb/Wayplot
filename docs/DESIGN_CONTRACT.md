@@ -347,15 +347,17 @@ The Actions card says the app prepares the text and records it; it does not send
   campaign.` and an empty body with `Write the message before submitting it.`
 - `SaveCampaignAsync(CampaignDraft)` writes the campaign, its promotions and its audience in one
   transaction with one save, so a draft can never be stored without the audience it saved with. A
-  failure at any step stores nothing.
+  failure at any step stores nothing. It is the only path that writes audience rows and
+  `RecipientCount`: `SelectAudienceAsync` and its route are gone, and `SubmitAsync` only checks that
+  somebody is still eligible.
 - Promotions are their own table, `CampaignPromotions` (`CampaignId` FK, `Label`, one row per label,
   unique filtered to `[IsDeleted] = 0`). `Campaigns.PromotionsJson` was dropped after the migration
   backfilled every existing array into rows. `CampaignDetail.Promotions` keeps its shape.
 - New tenant table `CampaignAudience` (`CampaignAudienceMember`): `CampaignId`, `ContactId`,
   `Channel`, `ConsentSnapshotAtUtc`, plus audit columns, soft-delete filter and `Version`. Unique
-  index `UX_CampaignAudience_Campaign_Contact_Channel` filtered to `[IsDeleted] = 0`.
-  `SelectAudienceAsync(Guid, CampaignAudienceSelection)` re-runs `CampaignAudience.Eligible`,
-  replaces the rows and sets `RecipientCount`.
+  index `UX_CampaignAudience_Campaign_Contact_Channel` filtered to `[IsDeleted] = 0`. The rows and
+  `RecipientCount` are written only by `SaveCampaignAsync`, which runs `CampaignAudience.Eligible`
+  and replaces the set inside its transaction.
 - The snapshot records consent at the moment the audience was chosen. Export, submit and
   mark-as-sent still re-read consent, so a withdrawn consent is never overridden by a stored row.
 - `CampaignDeletionReason` (text column, appended last): `NoResponse`, `NoLeadsGenerated`,

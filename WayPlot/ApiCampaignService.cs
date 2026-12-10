@@ -47,10 +47,6 @@ public sealed class ApiCampaignService(
     public Task<ServiceResult<CampaignDetail>> SaveCampaignAsync(CampaignDraft draft) =>
         call.SendAsync<CampaignDetail>(HttpMethod.Post, $"{BaseRoute}/save", draft);
 
-    public Task<ServiceResult<CampaignDetail>> SelectAudienceAsync(
-        Guid id, CampaignAudienceSelection selection) =>
-        call.SendAsync<CampaignDetail>(HttpMethod.Post, $"{BaseRoute}/{id}/audience", selection);
-
     public Task<ServiceResult<bool>> DeleteAsync(Guid id, CampaignDeleteRequest request) =>
         call.SendAsync<bool>(HttpMethod.Post, $"{BaseRoute}/{id}/delete", request);
 

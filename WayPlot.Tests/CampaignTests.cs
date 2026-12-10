@@ -487,18 +487,21 @@ public sealed class CampaignTests
     }
 
     [Fact]
-    public async Task Choosing_the_audience_stores_the_consent_snapshot()
+    public async Task Only_the_save_path_stores_the_audience_and_the_consent_snapshot()
     {
         var harness = new Harness();
         harness.AddLead("Maria Santo", consentSms: true);
         var created = await harness.Service.CreateDraftAsync(new CampaignCreateRequest(
             "December offer", "Fill the December lots", CampaignChannel.Sms));
         Assert.True(created.Ok, created.Message);
+        // A campaign written as a draft has no audience and no count yet.
+        Assert.Empty(harness.Campaigns.Audience);
+        Assert.Equal(0, harness.Campaigns.Rows.Single().RecipientCount);
 
-        var chosen = await harness.Service.SelectAudienceAsync(created.Value!.Id,
-            new CampaignAudienceSelection(created.Value.Version, CampaignAudienceFilter.Everyone));
+        var saved = await harness.Service.SaveCampaignAsync(
+            Draft(created.Value!.Id, created.Value.Version));
 
-        Assert.True(chosen.Ok, chosen.Message);
+        Assert.True(saved.Ok, saved.Message);
         var member = Assert.Single(harness.Campaigns.Audience);
         Assert.Equal(CampaignChannel.Sms, member.Channel);
         Assert.Equal(harness.Clock.UtcNow, member.ConsentSnapshotAtUtc);

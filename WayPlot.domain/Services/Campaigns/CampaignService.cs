@@ -166,57 +166,6 @@ public sealed class CampaignService(
     }
 
     /// <summary>
-    /// Chooses the audience after the draft and stores one row per person with the consent that was
-    /// true at that moment. A later export still re-reads consent, so this snapshot is for reporting
-    /// and never a promise to send.
-    /// </summary>
-    public async Task<ServiceResult<CampaignDetail>> SelectAudienceAsync(
-        Guid id, CampaignAudienceSelection selection)
-    {
-        ArgumentNullException.ThrowIfNull(selection);
-
-        var permission = WritePermission("choose an audience");
-        if (!permission.Ok)
-            return ServiceResult<CampaignDetail>.Fail(permission.Message);
-
-        var scope = access.GetDataReadScope("campaigns");
-        if (!scope.Ok)
-            return ServiceResult<CampaignDetail>.Fail(scope.Message);
-
-        try
-        {
-            await using var uow = uowFactory.Create();
-            var campaign = await uow.Campaigns.GetAsync(id, scope.Value);
-            if (campaign is null)
-                return ServiceResult<CampaignDetail>.Fail(MissingMessage);
-            if (!CanEdit(campaign))
-                return ServiceResult<CampaignDetail>.Fail(EditRefusal(campaign));
-            if (campaign.Version != selection.Version)
-                return ServiceResult<CampaignDetail>.Fail(ConflictMessage);
-            if (campaign.Status is not (CampaignStatus.Draft or CampaignStatus.Rejected))
-                return ServiceResult<CampaignDetail>.Fail(
-                    "The audience can be chosen only while the campaign is a draft.");
-
-            var filter = selection.Filter ?? CampaignAudienceFilter.Everyone;
-            var candidates = await CandidatesAsync(uow, scope.Value);
-            var eligible = CampaignAudience.Eligible(candidates, filter, campaign.ParcelId, campaign.Channel);
-            campaign.AudienceJson = JsonSerializer.Serialize(filter);
-            campaign.RecipientCount = eligible.Count;
-            await ReplaceAudienceAsync(uow, campaign, eligible);
-
-            await uow.SaveAsync();
-
-            await events.DispatchAsync(new CampaignChanged(campaign.Id, campaign.Status, clock.UtcNow));
-            return ServiceResult<CampaignDetail>.Success(ToDetail(campaign),
-                $"{eligible.Count} recipient{(eligible.Count == 1 ? string.Empty : "s")} added to the audience.");
-        }
-        catch (Exception)
-        {
-            return ServiceResult<CampaignDetail>.Fail(SaveFailed);
-        }
-    }
-
-    /// <summary>
     /// Deletes a campaign with a reason. A Tenant Admin may delete one in any state; an Agent only
     /// their own draft. The row is kept (soft delete) with its reason, so the dashboard can report why
     /// campaigns stop instead of silently losing them.
@@ -560,7 +509,8 @@ public sealed class CampaignService(
                         : "This audience is empty. Widen the filters and try again.");
 
             campaign.Status = CampaignStatus.PendingApproval;
-            campaign.RecipientCount = preview.Eligible;
+            // The count is not written here. SaveCampaignAsync is the only writer of a campaign's
+            // audience and its size; submit only checks that somebody is still eligible.
             campaign.SubmittedAtUtc = clock.UtcNow;
             campaign.SubmittedByStaffId = staffId;
             campaign.ReviewNote = null;

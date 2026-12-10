@@ -41,12 +41,6 @@ public sealed class CampaignsController(ICampaignService campaigns) : Controller
         [FromBody] CampaignDraft draft) =>
         ServiceResultEnvelope<CampaignDetail>.From(await campaigns.SaveCampaignAsync(draft));
 
-    [HttpPost("{id:guid}/audience")]
-    [Authorize(Roles = MutatorRoles)]
-    public async Task<ServiceResultEnvelope<CampaignDetail>> SelectAudienceAsync(
-        Guid id, [FromBody] CampaignAudienceSelection selection) =>
-        ServiceResultEnvelope<CampaignDetail>.From(await campaigns.SelectAudienceAsync(id, selection));
-
     [HttpPost("{id:guid}/delete")]
     [Authorize(Roles = MutatorRoles)]
     public async Task<ServiceResultEnvelope<bool>> DeleteAsync(

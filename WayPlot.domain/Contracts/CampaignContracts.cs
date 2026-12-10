@@ -66,9 +66,6 @@ public sealed record CampaignDeleteRequest(
     CampaignDeletionReason Reason,
     string? Note = null);
 
-/// <summary>The audience chosen after the draft: replaces the stored audience rows.</summary>
-public sealed record CampaignAudienceSelection(int Version, CampaignAudienceFilter Filter);
-
 /// <summary>
 /// One person the campaign was aimed at, with the consent that was true when the audience was chosen.
 /// Names and addresses are shown on the campaign screen only.

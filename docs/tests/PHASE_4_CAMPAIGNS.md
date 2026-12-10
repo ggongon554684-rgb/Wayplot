@@ -23,8 +23,9 @@ work, so no new branch could be cut without losing it). Nothing is committed.
   `Channel`, `ConsentSnapshotAtUtc`, plus the usual audit columns, soft-delete filter and `Version`.
   Unique index `UX_CampaignAudience_Campaign_Contact_Channel` filtered to `[IsDeleted] = 0`, so
   re-choosing the audience replaces rows instead of duplicating a person.
-- `SelectAudienceAsync(Guid, CampaignAudienceSelection)` re-runs `CampaignAudience.Eligible` (same
-  rules as preview and export), replaces the stored rows, and sets `RecipientCount`.
+- `SelectAudienceAsync(Guid, CampaignAudienceSelection)` re-ran `CampaignAudience.Eligible` (same
+  rules as preview and export), replaced the stored rows, and set `RecipientCount`. Superseded: the
+  save is now the only writer (see [PHASE_4D_ONE_AUDIENCE_WRITER.md](./PHASE_4D_ONE_AUDIENCE_WRITER.md)).
 - The snapshot is a record of what was true when the audience was chosen. Every export and
   mark-as-sent still re-reads consent, so a withdrawn consent is never overridden by an old row.
 

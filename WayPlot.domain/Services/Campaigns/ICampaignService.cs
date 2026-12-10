@@ -23,9 +23,6 @@ public interface ICampaignService
     /// </summary>
     Task<ServiceResult<CampaignDetail>> SaveCampaignAsync(CampaignDraft draft);
 
-    /// <summary>Chooses the audience after the draft and stores the consent snapshot it was chosen on.</summary>
-    Task<ServiceResult<CampaignDetail>> SelectAudienceAsync(Guid id, CampaignAudienceSelection selection);
-
     /// <summary>Deletes a campaign with the reason a person gave. The row stays, so the dashboard can count it.</summary>
     Task<ServiceResult<bool>> DeleteAsync(Guid id, CampaignDeleteRequest request);
 
