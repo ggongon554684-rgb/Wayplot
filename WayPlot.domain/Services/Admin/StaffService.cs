@@ -13,7 +13,7 @@ public sealed class StaffService(
     TenantAccessPolicy access,
     ITenantFeatures features,
     IClock clock,
-    IDomainEventDispatcher events)
+    IDomainEventDispatcher events) : IStaffService
 {
     public async Task<ServiceResult<IReadOnlyList<StaffListItem>>> ListStaffAsync()
     {

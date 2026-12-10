@@ -26,7 +26,7 @@ public sealed class PipelineSummaryPresenter(
     IPipelineSummaryView view,
     ILeadService leads,
     ParcelService parcels,
-    StaffService staff,
+    IStaffService staff,
     IPipelineConfigService pipelineConfig,
     ILeadScoringRulesService scoringRules,
     ICurrentUser user,

@@ -142,6 +142,22 @@ internal static class Program
             ? sp.GetRequiredService<ApiDocumentService>()
             : sp.GetRequiredService<DocumentService>());
 
+        // Phase 2c switches: Team/staff & branches, and Company profile.
+        var useStaffApi = bool.TryParse(builder.Configuration["Api:UseStaffApi"], out var staffApi)
+            && staffApi;
+        builder.Services.AddSingleton<ApiStaffService>();
+        builder.Services.AddSingleton<IStaffService>(sp => useStaffApi
+            ? sp.GetRequiredService<ApiStaffService>()
+            : sp.GetRequiredService<StaffService>());
+
+        var useCompanyProfileApi = bool.TryParse(
+            builder.Configuration["Api:UseCompanyProfileApi"], out var companyProfileApi)
+            && companyProfileApi;
+        builder.Services.AddSingleton<ApiCompanyProfileService>();
+        builder.Services.AddSingleton<ICompanyProfileService>(sp => useCompanyProfileApi
+            ? sp.GetRequiredService<ApiCompanyProfileService>()
+            : sp.GetRequiredService<CompanyProfileService>());
+
         // The shell is built after login, from the signed-in user's LoginResult.
         builder.Services.AddSingleton<Func<LoginResult, MainShell>>(sp => login =>
         {
@@ -156,7 +172,7 @@ internal static class Program
 
             // The name in the top bar opens the account; the company profile it links to is the
             // workspace's letterhead, editable by a Tenant Admin and readable by everyone else.
-            var companyProfile = sp.GetRequiredService<CompanyProfileService>();
+            var companyProfile = sp.GetRequiredService<ICompanyProfileService>();
             var canEditProfile = login.Role == Roles.TenantAdmin;
             shell.AccountRequested = () =>
             {

@@ -14,7 +14,7 @@ public sealed class CompanyProfileService(
     ICurrentUser user,
     TenantAccessPolicy access,
     IClock clock,
-    IDomainEventDispatcher events)
+    IDomainEventDispatcher events) : ICompanyProfileService
 {
     private const string SettingKey = "CompanyProfile";
 

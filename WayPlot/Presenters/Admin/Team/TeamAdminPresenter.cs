@@ -19,11 +19,11 @@ public sealed record TeamAdminData(
     IReadOnlyList<ReassignmentChoice> Parcels);
 
 public sealed class TeamAdminPresenter(
-    StaffService staff,
+    IStaffService staff,
     ILeadService leads,
     IContactService contacts,
-    ParcelService parcels,
-    CompanyProfileService companyProfile,
+    IParcelService parcels,
+    ICompanyProfileService companyProfile,
     bool hasBranching,
     Guid? currentStaffId)
 {

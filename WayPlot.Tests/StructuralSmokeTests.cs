@@ -387,6 +387,8 @@ public sealed class StructuralSmokeTests
         services[typeof(ICommissionService)] = services[typeof(CommissionService)];
         services[typeof(ILandownerPayoutService)] = services[typeof(LandownerPayoutService)];
         services[typeof(IDocumentService)] = services[typeof(DocumentService)];
+        services[typeof(IStaffService)] = services[typeof(StaffService)];
+        services[typeof(ICompanyProfileService)] = services[typeof(CompanyProfileService)];
         return new DictionaryServices(services);
     }
 

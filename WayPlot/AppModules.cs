@@ -58,7 +58,7 @@ public static class AppModules
                         services.GetRequiredService<ContactImportService>(),
                         services.GetRequiredService<ILeadService>(),
                         services.GetRequiredService<ParcelService>(),
-                        services.GetRequiredService<StaffService>(),
+                        services.GetRequiredService<IStaffService>(),
                         services.GetRequiredService<IDealService>(),
                         services.GetRequiredService<IDocumentService>(),
                         services.GetRequiredService<ICurrentUser>(),
@@ -82,7 +82,7 @@ public static class AppModules
                         view,
                         services.GetRequiredService<ILeadService>(),
                         services.GetRequiredService<ParcelService>(),
-                        services.GetRequiredService<StaffService>(),
+                        services.GetRequiredService<IStaffService>(),
                         services.GetRequiredService<IPipelineConfigService>(),
                         services.GetRequiredService<ILeadScoringRulesService>(),
                         services.GetRequiredService<ICurrentUser>(),
@@ -122,8 +122,8 @@ public static class AppModules
                         services.GetRequiredService<ICommissionService>(),
                         services.GetRequiredService<ICurrentUser>(),
                         services.GetRequiredService<ITenantFeatures>(),
-                        services.GetRequiredService<CompanyProfileService>(),
-                        services.GetRequiredService<StaffService>(),
+                        services.GetRequiredService<ICompanyProfileService>(),
+                        services.GetRequiredService<IStaffService>(),
                         services.GetRequiredService<ParcelService>());
                     return view;
                 },
@@ -195,11 +195,11 @@ public static class AppModules
                 {
                     var view = new TeamAdminView();
                     view.Presenter = new TeamAdminPresenter(
-                        services.GetRequiredService<StaffService>(),
+                        services.GetRequiredService<IStaffService>(),
                         services.GetRequiredService<ILeadService>(),
                         services.GetRequiredService<IContactService>(),
-                        services.GetRequiredService<ParcelService>(),
-                        services.GetRequiredService<CompanyProfileService>(),
+                        services.GetRequiredService<IParcelService>(),
+                        services.GetRequiredService<ICompanyProfileService>(),
                         services.GetRequiredService<ITenantFeatures>().Branching,
                         services.GetRequiredService<ICurrentUser>().UserId);
                     view.CurrentUsername = services.GetRequiredService<ICurrentUser>().UserName;
@@ -220,7 +220,7 @@ public static class AppModules
                         services.GetRequiredService<ICommissionService>(),
                         services.GetRequiredService<IPipelineStageProvider>(),
                         services.GetRequiredService<IServiceCaseService>(),
-                        services.GetRequiredService<StaffService>());
+                        services.GetRequiredService<IStaffService>());
                     return view;
                 },
                 Roles.TenantAdmin)

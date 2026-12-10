@@ -26,8 +26,8 @@ public sealed class CommissionsPresenter(
     ICommissionService commissions,
     ICurrentUser user,
     ITenantFeatures features,
-    CompanyProfileService companyProfile,
-    StaffService staff,
+    ICompanyProfileService companyProfile,
+    IStaffService staff,
     ParcelService parcels)
 {
     private int _latest;

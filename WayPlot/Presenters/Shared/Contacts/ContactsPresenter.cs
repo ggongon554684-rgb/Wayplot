@@ -23,7 +23,7 @@ public sealed class ContactsPresenter(
     ContactImportService imports,
     ILeadService leads,
     ParcelService parcels,
-    StaffService staff,
+    IStaffService staff,
     IDealService deals,
     IDocumentService documents,
     ICurrentUser user,

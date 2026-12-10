@@ -329,3 +329,10 @@ Shell at the minimum window
 - Verify sign-in status refresh (`POST /api/v1/deals/refresh-statuses`), **Deals & payments** (deal list, payment list, **Landowner payouts**, **Documents**), **Parcel map** (parcel documents), **Commissions** (payout list, **Commission rules**), **Contacts** (deal summaries and deal documents), and **Review** (admin review queue and unpaid payouts) all hit `WayPlot.api`.
 - Proof step: stop `WayPlot.api`, refresh **Deals & payments** and **Commissions**, and open **Landowner payouts** / **Documents**; verify all report `Could not reach the server. Check the connection and try again.`
 - See [API_PASS_2B_LIVE.md](./tests/API_PASS_2B_LIVE.md) for the full live checklist.
+
+## Phase 2c — Team, Staff, Reassignment, Admin Review & Company Profile API
+
+- Start `WayPlot.api` (`http://localhost:5039`), then launch `WayPlot` with `Api__UseStaffApi=true` and `Api__UseCompanyProfileApi=true` (plus `Api__UseParcelApi=true`, `Api__UseContactsApi=true`, `Api__UseLeadsApi=true`, `Api__UseServiceCasesApi=true`, `Api__UseDealsApi=true`, `Api__UseCommissionsApi=true` to route all Team reassignment and Admin Review calls through the API).
+- Verify **Team** (staff list, Tier C branches, lead/contact/parcel reassignment), **Company profile** (from **Team** and top-bar **Account** dialog, plus read-only letterhead for Agents), and **Review** (review queue + complaint staff assignment picker) all hit `WayPlot.api`.
+- Proof step: stop `WayPlot.api`, refresh **Team**, open **Company profile**, and refresh **Review**; verify all fail with `Could not reach the server. Check the connection and try again.`
+- See [API_PASS_2C_LIVE.md](./tests/API_PASS_2C_LIVE.md) for the full live checklist.
