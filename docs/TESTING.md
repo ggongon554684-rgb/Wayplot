@@ -307,3 +307,11 @@ Shell at the minimum window
 - Open a legacy Complaint/Feedback interaction in the lead timeline and file; verify existing rating/status are read-only and no case is backfilled.
 - Open Log interaction and verify Complaint and Feedback are no longer offered.
 - See [SERVICE_CASES.md](./tests/SERVICE_CASES.md) for the full manual checklist.
+
+## Phase 0 — Close API Pass B (Contacts API live check)
+
+- Start `WayPlot.api` (`http://localhost:5039`), then launch `WayPlot` with `Api__UseContactsApi=true`.
+- Verify **Parcel map** -> **Attach lead** contact search loads and filters via `GET /api/v1/contacts`.
+- Verify **Team** -> **Reassign records** (**Record type** = **Contact**) loads contacts via `POST /api/v1/contacts/search`.
+- Proof step: stop `WayPlot.api`, search again in **Attach lead** and reload **Team**, and verify both fail with `Could not reach the server. Check the connection and try again.`
+- See [API_PASS_B_LIVE.md](./tests/API_PASS_B_LIVE.md) for the full live checklist.

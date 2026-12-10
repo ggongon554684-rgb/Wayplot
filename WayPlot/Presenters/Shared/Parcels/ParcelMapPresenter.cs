@@ -54,7 +54,7 @@ public sealed class ParcelMapPresenter(
     IParcelService parcels,
     LeadService leads,
     DealService deals,
-    ContactService contacts,
+    IContactService contacts,
     InteractionService interactions,
     ParcelPhotoService photos,
     DocumentService documents,

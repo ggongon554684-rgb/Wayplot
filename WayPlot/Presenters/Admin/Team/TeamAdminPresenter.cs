@@ -21,7 +21,7 @@ public sealed record TeamAdminData(
 public sealed class TeamAdminPresenter(
     StaffService staff,
     LeadService leads,
-    ContactService contacts,
+    IContactService contacts,
     ParcelService parcels,
     CompanyProfileService companyProfile,
     bool hasBranching,

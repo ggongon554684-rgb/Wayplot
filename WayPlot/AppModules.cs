@@ -34,7 +34,7 @@ public static class AppModules
                     view.Presenter = new ParcelMapPresenter(
                         view, services.GetRequiredService<IParcelService>(), services.GetRequiredService<LeadService>(),
                         services.GetRequiredService<DealService>(),
-                        services.GetRequiredService<ContactService>(), services.GetRequiredService<InteractionService>(),
+                        services.GetRequiredService<IContactService>(), services.GetRequiredService<InteractionService>(),
                         services.GetRequiredService<ParcelPhotoService>(),
                         services.GetRequiredService<DocumentService>(),
                         services.GetRequiredService<TenantAccessPolicy>(),
@@ -197,7 +197,7 @@ public static class AppModules
                     view.Presenter = new TeamAdminPresenter(
                         services.GetRequiredService<StaffService>(),
                         services.GetRequiredService<LeadService>(),
-                        services.GetRequiredService<ContactService>(),
+                        services.GetRequiredService<IContactService>(),
                         services.GetRequiredService<ParcelService>(),
                         services.GetRequiredService<CompanyProfileService>(),
                         services.GetRequiredService<ITenantFeatures>().Branching,
