@@ -1,4 +1,4 @@
-﻿using WayPlot.domain.Common;
+using WayPlot.domain.Common;
 using WayPlot.domain.Contracts;
 using WayPlot.domain.Entities;
 using WayPlot.domain.Events;
@@ -20,7 +20,7 @@ public sealed class LeadService(
     TenantAccessPolicy access,
     IPipelineStageProvider pipelineStages,
     TimeProvider timeProvider,
-    ITenantFeatures features)
+    ITenantFeatures features) : ILeadService
 {
     public async Task<LeadResult> AttachContactToParcelAsync(AttachLeadRequest request)
     {

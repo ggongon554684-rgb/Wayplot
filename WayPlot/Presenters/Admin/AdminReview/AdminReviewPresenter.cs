@@ -17,7 +17,7 @@ public sealed class AdminReviewPresenter(
     DealService deals,
     CommissionService commissions,
     IPipelineStageProvider pipelineStages,
-    ServiceCaseService? serviceCases = null,
+    IServiceCaseService? serviceCases = null,
     StaffService? staff = null)
 {
     public async Task<ServiceResult<AdminReviewData>> LoadAsync()

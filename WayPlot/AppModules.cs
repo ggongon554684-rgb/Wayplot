@@ -32,9 +32,9 @@ public static class AppModules
                     var view = new ParcelMapView();
                     view.ConfigureMapTiles(mapTileOptions);
                     view.Presenter = new ParcelMapPresenter(
-                        view, services.GetRequiredService<IParcelService>(), services.GetRequiredService<LeadService>(),
+                        view, services.GetRequiredService<IParcelService>(), services.GetRequiredService<ILeadService>(),
                         services.GetRequiredService<DealService>(),
-                        services.GetRequiredService<IContactService>(), services.GetRequiredService<InteractionService>(),
+                        services.GetRequiredService<IContactService>(), services.GetRequiredService<IInteractionService>(),
                         services.GetRequiredService<ParcelPhotoService>(),
                         services.GetRequiredService<DocumentService>(),
                         services.GetRequiredService<TenantAccessPolicy>(),
@@ -56,7 +56,7 @@ public static class AppModules
                         view,
                         services.GetRequiredService<IContactService>(),
                         services.GetRequiredService<ContactImportService>(),
-                        services.GetRequiredService<LeadService>(),
+                        services.GetRequiredService<ILeadService>(),
                         services.GetRequiredService<ParcelService>(),
                         services.GetRequiredService<StaffService>(),
                         services.GetRequiredService<DealService>(),
@@ -66,7 +66,7 @@ public static class AppModules
                         services.GetRequiredService<TenantAccessPolicy>(),
                         services.GetRequiredService<IPipelineStageProvider>(),
                         services.GetRequiredService<CampaignService>(),
-                        services.GetRequiredService<ServiceCaseService>());
+                        services.GetRequiredService<IServiceCaseService>());
                     view.DocumentsDialogFactory = () => services.GetRequiredService<DocumentsDialog>();
                     return view;
                 },
@@ -80,14 +80,14 @@ public static class AppModules
                     var view = new PipelineSummaryView();
                     view.Presenter = new PipelineSummaryPresenter(
                         view,
-                        services.GetRequiredService<LeadService>(),
+                        services.GetRequiredService<ILeadService>(),
                         services.GetRequiredService<ParcelService>(),
                         services.GetRequiredService<StaffService>(),
-                        services.GetRequiredService<PipelineConfigService>(),
-                        services.GetRequiredService<LeadScoringRulesService>(),
+                        services.GetRequiredService<IPipelineConfigService>(),
+                        services.GetRequiredService<ILeadScoringRulesService>(),
                         services.GetRequiredService<ICurrentUser>(),
                         services.GetRequiredService<ITenantFeatures>(),
-                        services.GetRequiredService<ServiceCaseService>());
+                        services.GetRequiredService<IServiceCaseService>());
                     return view;
                 },
                 Roles.TenantAdmin, Roles.BranchManager, Roles.Agent)
@@ -196,7 +196,7 @@ public static class AppModules
                     var view = new TeamAdminView();
                     view.Presenter = new TeamAdminPresenter(
                         services.GetRequiredService<StaffService>(),
-                        services.GetRequiredService<LeadService>(),
+                        services.GetRequiredService<ILeadService>(),
                         services.GetRequiredService<IContactService>(),
                         services.GetRequiredService<ParcelService>(),
                         services.GetRequiredService<CompanyProfileService>(),
@@ -219,7 +219,7 @@ public static class AppModules
                         services.GetRequiredService<DealService>(),
                         services.GetRequiredService<CommissionService>(),
                         services.GetRequiredService<IPipelineStageProvider>(),
-                        services.GetRequiredService<ServiceCaseService>(),
+                        services.GetRequiredService<IServiceCaseService>(),
                         services.GetRequiredService<StaffService>());
                     return view;
                 },

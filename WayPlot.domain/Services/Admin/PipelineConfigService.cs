@@ -15,7 +15,7 @@ public sealed class PipelineConfigService(
     IClock clock,
     TenantAccessPolicy access,
     IPipelineStageProvider stages,
-    IDomainEventDispatcher events)
+    IDomainEventDispatcher events) : IPipelineConfigService
 {
     private const string SettingKey = PipelineStageConfigJson.SettingKey;
 

@@ -38,7 +38,7 @@ public sealed class LeadScoringRulesService(
     TenantAccessPolicy access,
     IClock clock,
     ITenantFeatures features,
-    IDomainEventDispatcher events)
+    IDomainEventDispatcher events) : ILeadScoringRulesService
 {
     public const string NotInPlanMessage = "Lead scoring is not included in your plan.";
     public const string NotTenantAdminMessage = "Only a Tenant Admin can change the lead scoring rules.";

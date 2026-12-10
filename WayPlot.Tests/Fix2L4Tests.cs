@@ -223,7 +223,8 @@ public sealed class Fix2L4Tests
         var constructor = typeof(ContactsPresenter).GetConstructors().Single();
         var args = constructor.GetParameters().Select<ParameterInfo, object?>(parameter =>
         {
-            if (parameter.ParameterType == typeof(LeadService)) return leads;
+            if (parameter.ParameterType == typeof(LeadService)
+                || parameter.ParameterType == typeof(ILeadService)) return leads;
             if (parameter.ParameterType == typeof(ICurrentUser)) return user;
             if (parameter.ParameterType == typeof(ITenantFeatures)) return features;
             if (parameter.ParameterType == typeof(TenantAccessPolicy)) return access;

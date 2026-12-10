@@ -18,6 +18,7 @@ internal sealed class ApiCall(HttpClient http, AuthClient auth)
     private static readonly TimeSpan CallTimeout = TimeSpan.FromSeconds(15);
 
     private const string SessionExpired = "Your session expired. Sign in again.";
+    private const string Forbidden = "You do not have permission to do that.";
     private const string Unreachable = "Could not reach the server. Check the connection and try again.";
     private const string Unexpected = "Something went wrong. Try again.";
 
@@ -36,6 +37,8 @@ internal sealed class ApiCall(HttpClient http, AuthClient auth)
             using var response = await http.SendAsync(message, timeout.Token);
             if (response.StatusCode == HttpStatusCode.Unauthorized)
                 return ServiceResult<T>.Fail(SessionExpired);
+            if (response.StatusCode == HttpStatusCode.Forbidden)
+                return ServiceResult<T>.Fail(Forbidden);
             if (!response.IsSuccessStatusCode)
                 return ServiceResult<T>.Fail(Unexpected);
 

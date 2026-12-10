@@ -16,16 +16,16 @@ public interface IPipelineView
 
 public sealed class PipelinePresenter(
     IPipelineView view,
-    LeadService leads,
-    InteractionService interactions,
+    ILeadService leads,
+    IInteractionService interactions,
     ParcelService parcels,
     DealService deals,
     StaffService staff,
     IPipelineStageProvider stages,
-    PipelineConfigService pipelineConfig,
+    IPipelineConfigService pipelineConfig,
     ICurrentUser user,
     TenantAccessPolicy access,
-    ServiceCaseService? serviceCases = null)
+    IServiceCaseService? serviceCases = null)
 {
     private int _latest;
 

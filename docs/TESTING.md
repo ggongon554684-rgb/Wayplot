@@ -315,3 +315,10 @@ Shell at the minimum window
 - Verify **Team** -> **Reassign records** (**Record type** = **Contact**) loads contacts via `POST /api/v1/contacts/search`.
 - Proof step: stop `WayPlot.api`, search again in **Attach lead** and reload **Team**, and verify both fail with `Could not reach the server. Check the connection and try again.`
 - See [API_PASS_B_LIVE.md](./tests/API_PASS_B_LIVE.md) for the full live checklist.
+
+## Phase 2a — Leads, Pipeline, Interactions & ServiceCases API
+
+- Start `WayPlot.api` (`http://localhost:5039`), then launch `WayPlot` with `Api__UseLeadsApi=true`, `Api__UsePipelineApi=true`, `Api__UseInteractionsApi=true`, and `Api__UseServiceCasesApi=true`.
+- Verify **Pipeline summary** (board load, **Configure stages**, **Scoring rules**), **Parcel map** (lead list, lead file, log interaction), **Contacts** (lead history, **Feedback & cases**, **Record case**), and **Review** (open complaints, archived cases) all hit `WayPlot.api`.
+- Proof step: stop `WayPlot.api`, refresh **Pipeline summary** and open a contact in **Contacts**, and verify both report `Could not reach the server. Check the connection and try again.`
+- See [API_PASS_2A_LIVE.md](./tests/API_PASS_2A_LIVE.md) for the full live checklist.

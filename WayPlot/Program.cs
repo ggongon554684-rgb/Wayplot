@@ -8,6 +8,7 @@ using WayPlot.Presenters;
 using WayPlot.Views;
 using WayPlot.domain.Services.Actions;
 using WayPlot.domain.Services.DataCollection;
+using WayPlot.domain.Services.Intelligence;
 using WayPlot.domain.Services.MainTransaction;
 using WayPlot.domain.Services.Admin;
 using WayPlot.UI;
@@ -78,6 +79,39 @@ internal static class Program
         builder.Services.AddSingleton<IContactService>(sp => useContactsApi
             ? sp.GetRequiredService<ApiContactService>()
             : sp.GetRequiredService<ContactService>());
+
+        // Phase 2a switches: Leads, Pipeline config & scoring rules, Interactions, and ServiceCases.
+        var useLeadsApi = bool.TryParse(builder.Configuration["Api:UseLeadsApi"], out var leadsApi)
+            && leadsApi;
+        builder.Services.AddSingleton<ApiLeadService>();
+        builder.Services.AddSingleton<ILeadService>(sp => useLeadsApi
+            ? sp.GetRequiredService<ApiLeadService>()
+            : sp.GetRequiredService<LeadService>());
+
+        var usePipelineApi = bool.TryParse(builder.Configuration["Api:UsePipelineApi"], out var pipelineApi)
+            && pipelineApi;
+        builder.Services.AddSingleton<ApiPipelineConfigService>();
+        builder.Services.AddSingleton<IPipelineConfigService>(sp => usePipelineApi
+            ? sp.GetRequiredService<ApiPipelineConfigService>()
+            : sp.GetRequiredService<PipelineConfigService>());
+        builder.Services.AddSingleton<ApiLeadScoringRulesService>();
+        builder.Services.AddSingleton<ILeadScoringRulesService>(sp => usePipelineApi
+            ? sp.GetRequiredService<ApiLeadScoringRulesService>()
+            : sp.GetRequiredService<LeadScoringRulesService>());
+
+        var useInteractionsApi = bool.TryParse(builder.Configuration["Api:UseInteractionsApi"], out var interactionsApi)
+            && interactionsApi;
+        builder.Services.AddSingleton<ApiInteractionService>();
+        builder.Services.AddSingleton<IInteractionService>(sp => useInteractionsApi
+            ? sp.GetRequiredService<ApiInteractionService>()
+            : sp.GetRequiredService<InteractionService>());
+
+        var useServiceCasesApi = bool.TryParse(builder.Configuration["Api:UseServiceCasesApi"], out var serviceCasesApi)
+            && serviceCasesApi;
+        builder.Services.AddSingleton<ApiServiceCaseService>();
+        builder.Services.AddSingleton<IServiceCaseService>(sp => useServiceCasesApi
+            ? sp.GetRequiredService<ApiServiceCaseService>()
+            : sp.GetRequiredService<ServiceCaseService>());
 
         // The shell is built after login, from the signed-in user's LoginResult.
         builder.Services.AddSingleton<Func<LoginResult, MainShell>>(sp => login =>

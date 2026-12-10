@@ -1,4 +1,4 @@
-﻿using WayPlot.domain.Common;
+using WayPlot.domain.Common;
 using WayPlot.domain.Contracts;
 using WayPlot.domain.Entities;
 using WayPlot.domain.Events;
@@ -13,7 +13,7 @@ public sealed class InteractionService(
     IDomainEventDispatcher events,
     ICurrentUser user,
     IClock clock,
-    TenantAccessPolicy access)
+    TenantAccessPolicy access) : IInteractionService
 {
     private const int MaxNoteLength = 2000;
 

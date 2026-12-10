@@ -20,7 +20,7 @@ public sealed record TeamAdminData(
 
 public sealed class TeamAdminPresenter(
     StaffService staff,
-    LeadService leads,
+    ILeadService leads,
     IContactService contacts,
     ParcelService parcels,
     CompanyProfileService companyProfile,

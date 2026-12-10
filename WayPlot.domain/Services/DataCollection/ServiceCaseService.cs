@@ -13,7 +13,7 @@ public sealed class ServiceCaseService(
     ICurrentUser user,
     IClock clock,
     TenantAccessPolicy access,
-    LeadService leads)
+    LeadService leads) : IServiceCaseService
 {
     public async Task<ServiceResult<IReadOnlyList<ServiceCaseListItem>>> ListForPartyAsync(
         Guid? contactId, Guid? ownerId)

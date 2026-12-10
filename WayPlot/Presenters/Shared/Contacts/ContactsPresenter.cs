@@ -1,4 +1,4 @@
-﻿using WayPlot.domain.Common;
+using WayPlot.domain.Common;
 using WayPlot.domain.Contracts;
 using WayPlot.domain.Interfaces;
 using WayPlot.domain.Services.DataCollection;
@@ -21,7 +21,7 @@ public sealed class ContactsPresenter(
     IContactsView view,
     IContactService contacts,
     ContactImportService imports,
-    LeadService leads,
+    ILeadService leads,
     ParcelService parcels,
     StaffService staff,
     DealService deals,
@@ -31,7 +31,7 @@ public sealed class ContactsPresenter(
     TenantAccessPolicy access,
     IPipelineStageProvider pipelineStages,
     CampaignService? campaigns = null,
-    ServiceCaseService? serviceCases = null)
+    IServiceCaseService? serviceCases = null)
 {
     private int _latest;
 

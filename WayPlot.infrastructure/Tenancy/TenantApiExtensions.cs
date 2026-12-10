@@ -8,6 +8,7 @@ using WayPlot.domain.Interfaces;
 using WayPlot.domain.Repositories;
 using WayPlot.domain.Services.Admin;
 using WayPlot.domain.Services.DataCollection;
+using WayPlot.domain.Services.Intelligence;
 using WayPlot.infrastructure.Data;
 using WayPlot.infrastructure.Events;
 using WayPlot.infrastructure.Repositories;
@@ -59,6 +60,19 @@ public static class TenantApiExtensions
         // scope an Agent or Branch Manager gets is the one their own request identity produces.
         services.AddScoped<ContactService>();
         services.AddScoped<IContactService>(sp => sp.GetRequiredService<ContactService>());
+
+        // Phase 2a: Leads, pipeline configuration/scoring rules, interactions, and ServiceCases.
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddScoped<LeadService>();
+        services.AddScoped<ILeadService>(sp => sp.GetRequiredService<LeadService>());
+        services.AddScoped<PipelineConfigService>();
+        services.AddScoped<IPipelineConfigService>(sp => sp.GetRequiredService<PipelineConfigService>());
+        services.AddScoped<LeadScoringRulesService>();
+        services.AddScoped<ILeadScoringRulesService>(sp => sp.GetRequiredService<LeadScoringRulesService>());
+        services.AddScoped<InteractionService>();
+        services.AddScoped<IInteractionService>(sp => sp.GetRequiredService<InteractionService>());
+        services.AddScoped<ServiceCaseService>();
+        services.AddScoped<IServiceCaseService>(sp => sp.GetRequiredService<ServiceCaseService>());
 
         // TenantMigrator runs at startup, in its own scope, before any request exists. It keeps the
         // identity startup has always used: the (still empty) SessionContext singleton, not a

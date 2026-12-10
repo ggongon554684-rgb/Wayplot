@@ -52,10 +52,10 @@ public interface IParcelMapView
 public sealed class ParcelMapPresenter(
     IParcelMapView view,
     IParcelService parcels,
-    LeadService leads,
+    ILeadService leads,
     DealService deals,
     IContactService contacts,
-    InteractionService interactions,
+    IInteractionService interactions,
     ParcelPhotoService photos,
     DocumentService documents,
     TenantAccessPolicy access,

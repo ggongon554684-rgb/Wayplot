@@ -24,14 +24,14 @@ public interface IPipelineSummaryView
 /// </summary>
 public sealed class PipelineSummaryPresenter(
     IPipelineSummaryView view,
-    LeadService leads,
+    ILeadService leads,
     ParcelService parcels,
     StaffService staff,
-    PipelineConfigService pipelineConfig,
-    LeadScoringRulesService scoringRules,
+    IPipelineConfigService pipelineConfig,
+    ILeadScoringRulesService scoringRules,
     ICurrentUser user,
     ITenantFeatures? features = null,
-    ServiceCaseService? serviceCases = null)
+    IServiceCaseService? serviceCases = null)
 {
     private int _latest;
 
