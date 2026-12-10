@@ -398,6 +398,7 @@ public sealed class StructuralSmokeTests
             services[typeof(WayPlot.domain.Services.Campaigns.MessageService)];
         services[typeof(WayPlot.domain.Services.Campaigns.ICampaignService)] =
             services[typeof(WayPlot.domain.Services.Campaigns.CampaignService)];
+        services[typeof(IParcelPhotoService)] = services[typeof(ParcelPhotoService)];
         return new DictionaryServices(services);
     }
 

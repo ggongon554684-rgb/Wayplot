@@ -6,6 +6,7 @@ using WayPlot.domain.Repositories;
 namespace WayPlot.domain.Services.DataCollection;
 
 public sealed class ParcelPhotoService(ITenantUnitOfWorkFactory uowFactory, TenantAccessPolicy access)
+    : IParcelPhotoService
 {
     private const string JpegContentType = "image/jpeg";
 

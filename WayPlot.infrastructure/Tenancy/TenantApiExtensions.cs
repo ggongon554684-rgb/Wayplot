@@ -110,6 +110,10 @@ public static class TenantApiExtensions
         services.AddScoped<CampaignService>();
         services.AddScoped<ICampaignService>(sp => sp.GetRequiredService<CampaignService>());
 
+        // Phase 2e: Parcel photos.
+        services.AddScoped<ParcelPhotoService>();
+        services.AddScoped<IParcelPhotoService>(sp => sp.GetRequiredService<ParcelPhotoService>());
+
         // TenantMigrator runs at startup, in its own scope, before any request exists. It keeps the
         // identity startup has always used: the (still empty) SessionContext singleton, not a
         // per-request user. This is why the scoped graph above does not change startup behavior.

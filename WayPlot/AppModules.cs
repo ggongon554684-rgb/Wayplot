@@ -35,7 +35,7 @@ public static class AppModules
                         view, services.GetRequiredService<IParcelService>(), services.GetRequiredService<ILeadService>(),
                         services.GetRequiredService<IDealService>(),
                         services.GetRequiredService<IContactService>(), services.GetRequiredService<IInteractionService>(),
-                        services.GetRequiredService<ParcelPhotoService>(),
+                        services.GetRequiredService<IParcelPhotoService>(),
                         services.GetRequiredService<IDocumentService>(),
                         services.GetRequiredService<TenantAccessPolicy>(),
                         services.GetRequiredService<ICurrentUser>(),

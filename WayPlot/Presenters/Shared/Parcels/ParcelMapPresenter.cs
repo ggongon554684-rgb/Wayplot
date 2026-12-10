@@ -56,7 +56,7 @@ public sealed class ParcelMapPresenter(
     IDealService deals,
     IContactService contacts,
     IInteractionService interactions,
-    ParcelPhotoService photos,
+    IParcelPhotoService photos,
     IDocumentService documents,
     TenantAccessPolicy access,
     ICurrentUser currentUser,

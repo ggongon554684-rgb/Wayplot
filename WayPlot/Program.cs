@@ -190,6 +190,15 @@ internal static class Program
             ? sp.GetRequiredService<ApiCampaignService>()
             : sp.GetRequiredService<CampaignService>());
 
+        // Phase 2e switch: Parcel photos.
+        var useParcelPhotosApi = bool.TryParse(
+            builder.Configuration["Api:UseParcelPhotosApi"], out var parcelPhotosApi)
+            && parcelPhotosApi;
+        builder.Services.AddSingleton<ApiParcelPhotoService>();
+        builder.Services.AddSingleton<IParcelPhotoService>(sp => useParcelPhotosApi
+            ? sp.GetRequiredService<ApiParcelPhotoService>()
+            : sp.GetRequiredService<ParcelPhotoService>());
+
         // The shell is built after login, from the signed-in user's LoginResult.
         builder.Services.AddSingleton<Func<LoginResult, MainShell>>(sp => login =>
         {

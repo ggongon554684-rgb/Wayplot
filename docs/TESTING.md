@@ -343,3 +343,10 @@ Shell at the minimum window
 - Verify **Business intelligence** / **My performance**, **Actions** (top-bar bell, inbox, dismiss/undo, reminder rules, payment reminder text), **Campaigns** (list/archived, draft/preview, approval, export/send, parcel & contact message logs) all hit `WayPlot.api`.
 - Proof step: stop `WayPlot.api`, refresh **Business intelligence**, **Actions**, and **Campaigns**; verify all fail with `Could not reach the server. Check the connection and try again.`
 - See [API_PASS_2D_LIVE.md](./tests/API_PASS_2D_LIVE.md) for the full live checklist.
+
+## Phase 2e — Parcel Photos API
+
+- Start `WayPlot.api` (`http://localhost:5039`), then launch `WayPlot` with `Api__UseParcelPhotosApi=true`.
+- Verify **Parcel map** photo thumbnail load (`GET /api/v1/parcel-photos/parcels/{id}`), photo upload (`POST`), full-resolution viewer (`GET /api/v1/parcel-photos/{photoId}/image`), and photo removal (`DELETE`) all hit `WayPlot.api`, and Branch Manager sees read-only thumbnails.
+- Proof step: stop `WayPlot.api`, select another parcel, and verify photo loading fails with `Could not reach the server. Check the connection and try again.`
+- See [API_PASS_2E_LIVE.md](./tests/API_PASS_2E_LIVE.md) for the full live checklist.
