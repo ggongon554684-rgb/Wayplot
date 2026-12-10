@@ -108,6 +108,20 @@ namespace WayPlot.infrastructure.Migrations.Tenant
                     b.Property<Guid>("CreatedByStaffId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateTime?>("DeletedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("DeletedByStaffId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("DeletionNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("DeletionReason")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
 
@@ -127,13 +141,21 @@ namespace WayPlot.infrastructure.Migrations.Tenant
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<string>("OriginKpiKey")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<string>("OriginRowKey")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
                     b.Property<Guid?>("ParcelId")
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<string>("PromotionsJson")
+                    b.Property<string>("Reason")
                         .IsRequired()
-                        .HasMaxLength(1000)
-                        .HasColumnType("nvarchar(1000)");
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
 
                     b.Property<int>("RecipientCount")
                         .HasColumnType("int");
@@ -190,11 +212,133 @@ namespace WayPlot.infrastructure.Migrations.Tenant
 
                     b.HasIndex("CreatedByStaffId");
 
+                    b.HasIndex("DeletedByStaffId");
+
                     b.HasIndex("ParcelId");
+
+                    b.HasIndex("DeletionReason", "DeletedAtUtc");
 
                     b.HasIndex("Status", "UpdatedAtUtc");
 
                     b.ToTable("Campaigns");
+                });
+
+            modelBuilder.Entity("WayPlot.domain.Entities.CampaignAudienceMember", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("BranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CampaignId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<DateTime>("ConsentSnapshotAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("ContactId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("SyncStatus")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ContactId");
+
+                    b.HasIndex("CampaignId", "ContactId", "Channel")
+                        .IsUnique()
+                        .HasDatabaseName("UX_CampaignAudience_Campaign_Contact_Channel")
+                        .HasFilter("[IsDeleted] = 0");
+
+                    b.ToTable("CampaignAudience", (string)null);
+                });
+
+            modelBuilder.Entity("WayPlot.domain.Entities.CampaignPromotion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("BranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CampaignId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<string>("SyncStatus")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CampaignId", "Label")
+                        .IsUnique()
+                        .HasDatabaseName("UX_CampaignPromotions_Campaign_Label")
+                        .HasFilter("[IsDeleted] = 0");
+
+                    b.ToTable("CampaignPromotions", (string)null);
                 });
 
             modelBuilder.Entity("WayPlot.domain.Entities.Commission", b =>
@@ -1860,12 +2004,47 @@ namespace WayPlot.infrastructure.Migrations.Tenant
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("WayPlot.domain.Entities.Staff", null)
+                        .WithMany()
+                        .HasForeignKey("DeletedByStaffId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("WayPlot.domain.Entities.Parcel", "Parcel")
                         .WithMany()
                         .HasForeignKey("ParcelId")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Parcel");
+                });
+
+            modelBuilder.Entity("WayPlot.domain.Entities.CampaignAudienceMember", b =>
+                {
+                    b.HasOne("WayPlot.domain.Entities.Campaign", "Campaign")
+                        .WithMany()
+                        .HasForeignKey("CampaignId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("WayPlot.domain.Entities.Contact", "Contact")
+                        .WithMany()
+                        .HasForeignKey("ContactId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Campaign");
+
+                    b.Navigation("Contact");
+                });
+
+            modelBuilder.Entity("WayPlot.domain.Entities.CampaignPromotion", b =>
+                {
+                    b.HasOne("WayPlot.domain.Entities.Campaign", "Campaign")
+                        .WithMany("Promotions")
+                        .HasForeignKey("CampaignId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Campaign");
                 });
 
             modelBuilder.Entity("WayPlot.domain.Entities.Commission", b =>
@@ -2236,6 +2415,11 @@ namespace WayPlot.infrastructure.Migrations.Tenant
                         .IsRequired();
 
                     b.Navigation("Lead");
+                });
+
+            modelBuilder.Entity("WayPlot.domain.Entities.Campaign", b =>
+                {
+                    b.Navigation("Promotions");
                 });
 
             modelBuilder.Entity("WayPlot.domain.Entities.Deal", b =>

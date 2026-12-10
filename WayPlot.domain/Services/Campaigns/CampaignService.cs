@@ -101,15 +101,281 @@ public sealed class CampaignService(
     // ---- draft ---------------------------------------------------------------------------------
 
     /// <summary>
-    /// Saves the draft. An Agent may only change a campaign they created. Changing a campaign that was
-    /// approved, submitted or rejected puts it back in Draft, so an approved message can never be edited
-    /// into something else.
+    /// Starts a campaign as a draft. A reason is required and an audience is not: the person writes
+    /// why the campaign exists first, and chooses who it reaches afterwards.
     /// </summary>
-    public async Task<ServiceResult<CampaignDetail>> SaveDraftAsync(CampaignDraft draft)
+    public async Task<ServiceResult<CampaignDetail>> CreateDraftAsync(CampaignCreateRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var permission = WritePermission("start a campaign");
+        if (!permission.Ok)
+            return ServiceResult<CampaignDetail>.Fail(permission.Message);
+
+        if (string.IsNullOrWhiteSpace(request.Name))
+            return ServiceResult<CampaignDetail>.Fail("Give the campaign a name.");
+        if (request.Name.Trim().Length > 120)
+            return ServiceResult<CampaignDetail>.Fail("The campaign name must be 120 characters or fewer.");
+        if (string.IsNullOrWhiteSpace(request.Reason))
+            return ServiceResult<CampaignDetail>.Fail("Say why this campaign exists.");
+        if (request.Reason.Trim().Length > 500)
+            return ServiceResult<CampaignDetail>.Fail("The reason must be 500 characters or fewer.");
+
+        if (access.CurrentStaffId is not { } staffId)
+            return ServiceResult<CampaignDetail>.Fail(
+                "Cannot start a campaign: your staff account could not be identified. Sign in again.");
+
+        var today = clock.UtcNow.Date;
+        var from = request.ValidFromUtc ?? today;
+        var to = request.ValidToUtc ?? from.AddDays(30);
+        if (to <= from)
+            return ServiceResult<CampaignDetail>.Fail("The last valid day must be after the first valid day.");
+
+        try
+        {
+            await using var uow = uowFactory.Create();
+            var campaign = new Campaign
+            {
+                CreatedByStaffId = staffId,
+                Name = request.Name.Trim(),
+                Reason = request.Reason.Trim(),
+                Channel = request.Channel,
+                Offer = (request.Offer ?? string.Empty).Trim(),
+                ParcelId = request.ParcelId,
+                ValidFromUtc = from,
+                ValidToUtc = to,
+                Subject = null,
+                Body = string.Empty,
+                // An empty audience is not "everyone": the audience is chosen in a later step.
+                AudienceJson = string.Empty,
+                OriginKpiKey = Clean(request.OriginKpiKey, 60),
+                OriginRowKey = Clean(request.OriginRowKey, 200),
+                Status = CampaignStatus.Draft
+            };
+            uow.Campaigns.Add(campaign);
+            await uow.SaveAsync();
+
+            await events.DispatchAsync(new CampaignChanged(campaign.Id, campaign.Status, clock.UtcNow));
+            return ServiceResult<CampaignDetail>.Success(ToDetail(campaign),
+                "Campaign saved as a draft. Choose its audience next.");
+        }
+        catch (Exception)
+        {
+            return ServiceResult<CampaignDetail>.Fail(SaveFailed);
+        }
+    }
+
+    /// <summary>
+    /// Chooses the audience after the draft and stores one row per person with the consent that was
+    /// true at that moment. A later export still re-reads consent, so this snapshot is for reporting
+    /// and never a promise to send.
+    /// </summary>
+    public async Task<ServiceResult<CampaignDetail>> SelectAudienceAsync(
+        Guid id, CampaignAudienceSelection selection)
+    {
+        ArgumentNullException.ThrowIfNull(selection);
+
+        var permission = WritePermission("choose an audience");
+        if (!permission.Ok)
+            return ServiceResult<CampaignDetail>.Fail(permission.Message);
+
+        var scope = access.GetDataReadScope("campaigns");
+        if (!scope.Ok)
+            return ServiceResult<CampaignDetail>.Fail(scope.Message);
+
+        try
+        {
+            await using var uow = uowFactory.Create();
+            var campaign = await uow.Campaigns.GetAsync(id, scope.Value);
+            if (campaign is null)
+                return ServiceResult<CampaignDetail>.Fail(MissingMessage);
+            if (!CanEdit(campaign))
+                return ServiceResult<CampaignDetail>.Fail(EditRefusal(campaign));
+            if (campaign.Version != selection.Version)
+                return ServiceResult<CampaignDetail>.Fail(ConflictMessage);
+            if (campaign.Status is not (CampaignStatus.Draft or CampaignStatus.Rejected))
+                return ServiceResult<CampaignDetail>.Fail(
+                    "The audience can be chosen only while the campaign is a draft.");
+
+            var filter = selection.Filter ?? CampaignAudienceFilter.Everyone;
+            var candidates = await CandidatesAsync(uow, scope.Value);
+            var eligible = CampaignAudience.Eligible(candidates, filter, campaign.ParcelId, campaign.Channel);
+            campaign.AudienceJson = JsonSerializer.Serialize(filter);
+            campaign.RecipientCount = eligible.Count;
+            await ReplaceAudienceAsync(uow, campaign, eligible);
+
+            await uow.SaveAsync();
+
+            await events.DispatchAsync(new CampaignChanged(campaign.Id, campaign.Status, clock.UtcNow));
+            return ServiceResult<CampaignDetail>.Success(ToDetail(campaign),
+                $"{eligible.Count} recipient{(eligible.Count == 1 ? string.Empty : "s")} added to the audience.");
+        }
+        catch (Exception)
+        {
+            return ServiceResult<CampaignDetail>.Fail(SaveFailed);
+        }
+    }
+
+    /// <summary>
+    /// Deletes a campaign with a reason. A Tenant Admin may delete one in any state; an Agent only
+    /// their own draft. The row is kept (soft delete) with its reason, so the dashboard can report why
+    /// campaigns stop instead of silently losing them.
+    /// </summary>
+    public async Task<ServiceResult<bool>> DeleteAsync(Guid id, CampaignDeleteRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        if (request.Reason == CampaignDeletionReason.Other && string.IsNullOrWhiteSpace(request.Note))
+            return ServiceResult<bool>.Fail("Write a short note that explains the deletion.");
+
+        var permission = WritePermission("delete a campaign");
+        if (!permission.Ok)
+            return ServiceResult<bool>.Fail(permission.Message);
+
+        var scope = access.GetDataReadScope("campaigns");
+        if (!scope.Ok)
+            return ServiceResult<bool>.Fail(scope.Message);
+
+        if (access.CurrentStaffId is not { } staffId)
+            return ServiceResult<bool>.Fail(
+                "Cannot delete a campaign: your staff account could not be identified. Sign in again.");
+
+        ServiceResult<bool> result = ServiceResult<bool>.Fail(SaveFailed);
+        Campaign? deleted = null;
+        try
+        {
+            await using var uow = uowFactory.Create();
+            await uow.ExecuteInTransactionAsync(async () =>
+            {
+                var campaign = await uow.Campaigns.GetAsync(id, scope.Value);
+                if (campaign is null)
+                {
+                    result = ServiceResult<bool>.Fail(MissingMessage);
+                    return;
+                }
+                // An Agent may delete only a draft they created; a Tenant Admin may delete any state.
+                if (!access.IsTenantAdmin && !(access.IsAgent
+                        && campaign.CreatedByStaffId == access.CurrentStaffId
+                        && campaign.Status == CampaignStatus.Draft))
+                {
+                    result = ServiceResult<bool>.Fail(access.IsAgent
+                        ? "Agents may delete only their own draft campaigns."
+                        : WriteUnavailableReason ?? "You cannot delete this campaign.");
+                    return;
+                }
+                if (campaign.Version != request.Version)
+                {
+                    result = ServiceResult<bool>.Fail(ConflictMessage);
+                    return;
+                }
+
+                campaign.DeletionReason = request.Reason;
+                campaign.DeletionNote = Clean(request.Note, 500);
+                campaign.DeletedAtUtc = clock.UtcNow;
+                campaign.DeletedByStaffId = staffId;
+                campaign.IsDeleted = true;
+                await uow.SaveAsync();
+                deleted = campaign;
+                result = ServiceResult<bool>.Success(true, "Campaign deleted.");
+            });
+        }
+        catch (CampaignConcurrencyConflictException)
+        {
+            return ServiceResult<bool>.Fail(ConflictMessage);
+        }
+        catch (Exception)
+        {
+            return ServiceResult<bool>.Fail(SaveFailed);
+        }
+
+        if (!result.Ok || deleted is null)
+            return result;
+
+        await events.DispatchAsync(new CampaignChanged(deleted.Id, deleted.Status, clock.UtcNow));
+        return result;
+    }
+
+    /// <summary>Deleted campaigns counted by the reason a person gave. Counts only, no names.</summary>
+    public async Task<ServiceResult<IReadOnlyList<CampaignDeletionSummary>>> LoadDeletionReasonsAsync()
+    {
+        if (!features.Actions)
+            return ServiceResult<IReadOnlyList<CampaignDeletionSummary>>.Fail(NotInPlanMessage);
+
+        var scope = access.GetDataReadScope("campaigns");
+        if (!scope.Ok)
+            return ServiceResult<IReadOnlyList<CampaignDeletionSummary>>.Fail(scope.Message);
+
+        try
+        {
+            await using var uow = uowFactory.Create();
+            var rows = await uow.Campaigns.ListDeletedAsync(scope.Value);
+            var items = rows
+                .Where(campaign => campaign.DeletionReason is not null)
+                .GroupBy(campaign => campaign.DeletionReason!.Value)
+                .OrderByDescending(group => group.Count())
+                .ThenBy(group => group.Key)
+                .Select(group => new CampaignDeletionSummary(
+                    group.Key, DeletionReasonText(group.Key), group.Count()))
+                .ToList();
+            return ServiceResult<IReadOnlyList<CampaignDeletionSummary>>.Success(
+                items, $"{rows.Count} deleted campaign{(rows.Count == 1 ? string.Empty : "s")}.");
+        }
+        catch (Exception)
+        {
+            return ServiceResult<IReadOnlyList<CampaignDeletionSummary>>.Fail(LoadFailed);
+        }
+    }
+
+    /// <summary>The short sentence a reason is shown with, in one place for the screen and the report.</summary>
+    public static string DeletionReasonText(CampaignDeletionReason reason) => reason switch
+    {
+        CampaignDeletionReason.NoResponse => "No response",
+        CampaignDeletionReason.NoLeadsGenerated => "No leads generated",
+        CampaignDeletionReason.LotNoLongerAvailable => "Lot no longer available",
+        CampaignDeletionReason.PriceOrOfferChanged => "Price or offer changed",
+        CampaignDeletionReason.WrongAudience => "Wrong audience",
+        CampaignDeletionReason.SentInError => "Sent in error",
+        _ => "Other reason"
+    };
+
+    /// <summary>Trims an optional text and drops it when blank or over the column width.</summary>
+    private static string? Clean(string? text, int maxLength)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        var trimmed = text.Trim();
+        return trimmed.Length > maxLength ? trimmed[..maxLength] : trimmed;
+    }
+
+    /// <summary>Replaces the stored audience with the people who match now, with today's consent.</summary>
+    private async Task ReplaceAudienceAsync(
+        ITenantUnitOfWork uow, Campaign campaign, IReadOnlyList<AudienceCandidate> eligible)
+    {
+        foreach (var existing in await uow.Campaigns.ListAudienceAsync(campaign.Id))
+            uow.Campaigns.RemoveAudience(existing);
+
+        var now = clock.UtcNow;
+        foreach (var candidate in eligible)
+        {
+            uow.Campaigns.AddAudience(new CampaignAudienceMember
+            {
+                CampaignId = campaign.Id,
+                ContactId = candidate.ContactId,
+                Channel = campaign.Channel,
+                ConsentSnapshotAtUtc = now
+            });
+        }
+    }
+
+    /// <summary>
+    /// Saves the editor in one call and one transaction: the draft row, its promotions and its audience
+    /// are written together. A draft can therefore never be stored without the audience it was saved
+    /// with, and a failure at any step leaves none of the three changed.
+    /// </summary>
+    public async Task<ServiceResult<CampaignDetail>> SaveCampaignAsync(CampaignDraft draft)
     {
         ArgumentNullException.ThrowIfNull(draft);
 
-        var permission = WritePermission("change a campaign");
+        var permission = WritePermission("save a campaign");
         if (!permission.Ok)
             return ServiceResult<CampaignDetail>.Fail(permission.Message);
 
@@ -125,60 +391,95 @@ public sealed class CampaignService(
             return ServiceResult<CampaignDetail>.Fail(
                 "Cannot save a campaign: your staff account could not be identified. Sign in again.");
 
+        ServiceResult<CampaignDetail> result = ServiceResult<CampaignDetail>.Fail(SaveFailed);
+        Campaign? saved = null;
         try
         {
             await using var uow = uowFactory.Create();
-            Campaign campaign;
-            if (draft.Id is { } id)
+            await uow.ExecuteInTransactionAsync(async () =>
             {
-                var existing = await uow.Campaigns.GetAsync(id, scope.Value);
-                if (existing is null)
-                    return ServiceResult<CampaignDetail>.Fail(MissingMessage);
-                if (!CanEdit(existing))
-                    return ServiceResult<CampaignDetail>.Fail(EditRefusal(existing));
-                if (existing.Version != draft.Version)
-                    return ServiceResult<CampaignDetail>.Fail(ConflictMessage);
-                campaign = existing;
-                if (campaign.Status is CampaignStatus.Approved or CampaignStatus.PendingApproval
-                    or CampaignStatus.Rejected)
+                Campaign campaign;
+                if (draft.Id is { } id)
                 {
-                    campaign.Status = CampaignStatus.Draft;
-                    campaign.ReviewNote = null;
-                    campaign.SubmittedAtUtc = null;
-                    campaign.SubmittedByStaffId = null;
-                    campaign.ReviewedAtUtc = null;
-                    campaign.ReviewedByStaffId = null;
+                    var existing = await uow.Campaigns.GetAsync(id, scope.Value);
+                    if (existing is null)
+                    {
+                        result = ServiceResult<CampaignDetail>.Fail(MissingMessage);
+                        return;
+                    }
+                    if (!CanEdit(existing))
+                    {
+                        result = ServiceResult<CampaignDetail>.Fail(EditRefusal(existing));
+                        return;
+                    }
+                    if (existing.Version != draft.Version)
+                    {
+                        result = ServiceResult<CampaignDetail>.Fail(ConflictMessage);
+                        return;
+                    }
+                    campaign = existing;
+                    if (campaign.Status is CampaignStatus.Approved or CampaignStatus.PendingApproval
+                        or CampaignStatus.Rejected)
+                    {
+                        campaign.Status = CampaignStatus.Draft;
+                        campaign.ReviewNote = null;
+                        campaign.SubmittedAtUtc = null;
+                        campaign.SubmittedByStaffId = null;
+                        campaign.ReviewedAtUtc = null;
+                        campaign.ReviewedByStaffId = null;
+                    }
                 }
-            }
-            else
-            {
-                campaign = new Campaign
+                else
                 {
-                    CreatedByStaffId = staffId
-                };
-                uow.Campaigns.Add(campaign);
-            }
+                    campaign = new Campaign { CreatedByStaffId = staffId };
+                    uow.Campaigns.Add(campaign);
+                }
 
-            campaign.Name = draft.Name.Trim();
-            campaign.ParcelId = draft.ParcelId;
-            campaign.Offer = draft.Offer.Trim();
-            campaign.PromotionsJson = JsonSerializer.Serialize(NormalizePromotions(draft.Promotions));
-            campaign.ValidFromUtc = draft.ValidFromUtc;
-            campaign.ValidToUtc = draft.ValidToUtc;
-            campaign.Channel = draft.Channel;
-            campaign.Subject = string.IsNullOrWhiteSpace(draft.Subject) ? null : draft.Subject.Trim();
-            campaign.Body = draft.Body;
-            campaign.AudienceJson = JsonSerializer.Serialize(draft.Filter);
+                campaign.Name = draft.Name.Trim();
+                campaign.Reason = draft.Reason.Trim();
+                campaign.OriginKpiKey = Clean(draft.OriginKpiKey, 60);
+                campaign.OriginRowKey = Clean(draft.OriginRowKey, 200);
+                campaign.ParcelId = draft.ParcelId;
+                campaign.Offer = draft.Offer.Trim();
+                campaign.ValidFromUtc = draft.ValidFromUtc;
+                campaign.ValidToUtc = draft.ValidToUtc;
+                campaign.Channel = draft.Channel;
+                campaign.Subject = string.IsNullOrWhiteSpace(draft.Subject) ? null : draft.Subject.Trim();
+                campaign.Body = draft.Body;
 
-            await uow.SaveAsync();
+                var filter = draft.Filter ?? CampaignAudienceFilter.Everyone;
+                campaign.AudienceJson = JsonSerializer.Serialize(filter);
+                await ReplacePromotionsAsync(uow, campaign, draft.Promotions);
 
-            await events.DispatchAsync(new CampaignChanged(campaign.Id, campaign.Status, clock.UtcNow));
-            return ServiceResult<CampaignDetail>.Success(ToDetail(campaign), "Campaign saved as a draft.");
+                var candidates = await CandidatesAsync(uow, scope.Value);
+                var eligible = CampaignAudience.Eligible(
+                    candidates, filter, campaign.ParcelId, campaign.Channel);
+                await ReplaceAudienceAsync(uow, campaign, eligible);
+                campaign.RecipientCount = eligible.Count;
+
+                // One save for the campaign, its promotions and its audience: EF sends them in one
+                // transaction, so either all three are stored or none of them is.
+                await uow.SaveAsync();
+                saved = campaign;
+                result = ServiceResult<CampaignDetail>.Success(ToDetail(campaign),
+                    $"Campaign saved as a draft for {eligible.Count} "
+                    + $"recipient{(eligible.Count == 1 ? string.Empty : "s")}.");
+            });
+        }
+        catch (CampaignConcurrencyConflictException)
+        {
+            return ServiceResult<CampaignDetail>.Fail(ConflictMessage);
         }
         catch (Exception)
         {
             return ServiceResult<CampaignDetail>.Fail(SaveFailed);
         }
+
+        if (!result.Ok || saved is null)
+            return result;
+
+        await events.DispatchAsync(new CampaignChanged(saved.Id, saved.Status, clock.UtcNow));
+        return result;
     }
 
     /// <summary>The numbers the editor shows. Removed people are a count, never a name.</summary>
@@ -240,12 +541,16 @@ public sealed class CampaignService(
                 return ServiceResult<bool>.Fail(ConflictMessage);
             if (campaign.Status is not (CampaignStatus.Draft or CampaignStatus.Rejected))
                 return ServiceResult<bool>.Fail("Only a draft can be submitted for approval.");
+            // A draft started with no audience has never had one chosen, and an empty filter would
+            // otherwise mean "everyone". Refuse instead of guessing who the message is for.
+            if (string.IsNullOrWhiteSpace(campaign.AudienceJson))
+                return ServiceResult<bool>.Fail("Choose the audience before submitting the campaign.");
             if (campaign.ValidToUtc <= clock.UtcNow)
                 return ServiceResult<bool>.Fail("The offer's last valid day has already passed.");
+            var filter = Deserialize(campaign.AudienceJson);
             if (string.IsNullOrWhiteSpace(campaign.Body))
                 return ServiceResult<bool>.Fail("Write the message before submitting it.");
 
-            var filter = Deserialize(campaign.AudienceJson);
             var candidates = await CandidatesAsync(uow, scope.Value);
             var preview = CampaignAudience.Preview(candidates, filter, campaign.ParcelId, campaign.Channel);
             if (preview.Eligible == 0)
@@ -674,7 +979,7 @@ public sealed class CampaignService(
                 .Select(campaign => new ParcelCampaign(
                     campaign.Name,
                     StatusText(campaign.Status),
-                    Promotions(campaign.PromotionsJson),
+                    PromotionsOf(campaign),
                     campaign.ValidFromUtc,
                     campaign.ValidToUtc,
                     campaign.Channel,
@@ -722,8 +1027,12 @@ public sealed class CampaignService(
             return RuleResult.Fail("Give the campaign a name.");
         if (draft.Name.Trim().Length > 120)
             return RuleResult.Fail("The campaign name must be 120 characters or fewer.");
-        if (string.IsNullOrWhiteSpace(draft.Body))
-            return RuleResult.Fail("Write the message.");
+        if (string.IsNullOrWhiteSpace(draft.Reason))
+            return RuleResult.Fail("Say why this campaign exists.");
+        if (draft.Reason.Trim().Length > 500)
+            return RuleResult.Fail("The reason must be 500 characters or fewer.");
+        // A draft may be saved before the message is written: the message is required at submit time,
+        // where SubmitAsync refuses an empty body with its own sentence.
         if (draft.Body.Length > 2000)
             return RuleResult.Fail("The message must be 2000 characters or fewer.");
         if (draft.Channel == CampaignChannel.Email && string.IsNullOrWhiteSpace(draft.Subject))
@@ -821,7 +1130,9 @@ public sealed class CampaignService(
             CanWrite && editable && campaign.Status == CampaignStatus.Approved,
             CanWrite && editable && open,
             campaign.IsDeleted,
-            CanWrite && editable && campaign.Status is (CampaignStatus.Sent or CampaignStatus.Cancelled));
+            CanWrite && editable && campaign.Status is (CampaignStatus.Sent or CampaignStatus.Cancelled),
+            campaign.Reason,
+            campaign.DeletionReason is { } reason ? DeletionReasonText(reason) : null);
     }
 
     private static string StatusText(CampaignStatus status) => status switch
@@ -838,7 +1149,9 @@ public sealed class CampaignService(
         campaign.Id, campaign.Name, campaign.ParcelId, campaign.Offer,
         campaign.ValidFromUtc, campaign.ValidToUtc, campaign.Channel, campaign.Subject, campaign.Body,
         Deserialize(campaign.AudienceJson), campaign.Status, campaign.ReviewNote,
-        campaign.RecipientCount, campaign.Version, Promotions(campaign.PromotionsJson), campaign.IsDeleted);
+        campaign.RecipientCount, campaign.Version, PromotionsOf(campaign), campaign.IsDeleted,
+        campaign.Reason, campaign.OriginKpiKey, campaign.OriginRowKey,
+        campaign.DeletionReason, campaign.DeletionNote);
 
     /// <summary>
     /// The checklist is a short list of labels, so blanks, repeats and over-long entries are dropped
@@ -853,16 +1166,36 @@ public sealed class CampaignService(
             .Take(12)
             .ToList();
 
-    private static IReadOnlyList<string> Promotions(string? json)
+    /// <summary>
+    /// The promotion labels of one campaign, read from its junction rows. Promotions are a set, not a
+    /// sequence, so the order is whatever the rows were stored in rather than a rule.
+    /// </summary>
+    private static IReadOnlyList<string> PromotionsOf(Campaign campaign) =>
+        campaign.Promotions
+            .Where(promotion => !promotion.IsDeleted)
+            .Select(promotion => promotion.Label)
+            .ToList();
+
+    /// <summary>Replaces the stored promotions with the cleaned set, one row per label.</summary>
+    private async Task ReplacePromotionsAsync(
+        ITenantUnitOfWork uow, Campaign campaign, IReadOnlyList<string>? promotions)
     {
-        if (string.IsNullOrWhiteSpace(json)) return [];
-        try
+        foreach (var existing in await uow.Campaigns.ListPromotionsAsync(campaign.Id))
         {
-            return NormalizePromotions(JsonSerializer.Deserialize<List<string>>(json));
+            uow.Campaigns.RemovePromotion(existing);
+            campaign.Promotions.Remove(existing);
         }
-        catch (JsonException)
+
+        foreach (var label in NormalizePromotions(promotions))
         {
-            return [];
+            var row = new CampaignPromotion
+            {
+                CampaignId = campaign.Id,
+                Campaign = campaign,
+                Label = label
+            };
+            uow.Campaigns.AddPromotion(row);
+            campaign.Promotions.Add(row);
         }
     }
 }

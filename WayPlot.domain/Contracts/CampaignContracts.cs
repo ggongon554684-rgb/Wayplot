@@ -40,7 +40,47 @@ public sealed record CampaignDraft(
     string Body,
     CampaignAudienceFilter Filter,
     int Version = 0,
-    IReadOnlyList<string>? Promotions = null);
+    IReadOnlyList<string>? Promotions = null,
+    string Reason = "",
+    string? OriginKpiKey = null,
+    string? OriginRowKey = null);
+
+/// <summary>
+/// The first step of a campaign: a name, why it exists and how it would reach people. An audience is
+/// chosen later, so a draft can be written before anybody is selected.
+/// </summary>
+public sealed record CampaignCreateRequest(
+    string Name,
+    string Reason,
+    CampaignChannel Channel,
+    string? Offer = null,
+    Guid? ParcelId = null,
+    DateTime? ValidFromUtc = null,
+    DateTime? ValidToUtc = null,
+    string? OriginKpiKey = null,
+    string? OriginRowKey = null);
+
+/// <summary>A delete always says why. <see cref="CampaignDeletionReason.Other"/> needs a note.</summary>
+public sealed record CampaignDeleteRequest(
+    int Version,
+    CampaignDeletionReason Reason,
+    string? Note = null);
+
+/// <summary>The audience chosen after the draft: replaces the stored audience rows.</summary>
+public sealed record CampaignAudienceSelection(int Version, CampaignAudienceFilter Filter);
+
+/// <summary>
+/// One person the campaign was aimed at, with the consent that was true when the audience was chosen.
+/// Names and addresses are shown on the campaign screen only.
+/// </summary>
+public sealed record CampaignAudienceMemberRow(
+    Guid ContactId,
+    string Name,
+    string Address,
+    DateTime ConsentSnapshotAtUtc);
+
+/// <summary>Deleted campaigns counted by the reason a person gave, for the dashboard.</summary>
+public sealed record CampaignDeletionSummary(CampaignDeletionReason Reason, string Text, int Count);
 
 /// <summary>One row of the campaign list, with the buttons this session may use already decided.</summary>
 public sealed record CampaignListItem(
@@ -62,7 +102,9 @@ public sealed record CampaignListItem(
     bool CanMarkSent,
     bool CanCancel,
     bool IsArchived = false,
-    bool CanArchive = false);
+    bool CanArchive = false,
+    string Reason = "",
+    string? DeletionReasonText = null);
 
 /// <summary>A campaign loaded for editing, with its audience filter back in typed form.</summary>
 public sealed record CampaignDetail(
@@ -81,7 +123,13 @@ public sealed record CampaignDetail(
     int RecipientCount,
     int Version,
     IReadOnlyList<string> Promotions,
-    bool IsArchived = false);
+    bool IsArchived = false,
+    string Reason = "",
+    string? OriginKpiKey = null,
+    string? OriginRowKey = null,
+    CampaignDeletionReason? DeletionReason = null,
+    string? DeletionNote = null,
+    IReadOnlyList<CampaignAudienceMemberRow>? Audience = null);
 
 /// <summary>The text a person copies for a payment reminder. The app prepares it and never sends it.</summary>
 public sealed record PaymentReminderText(Guid DealId, Guid ContactId, string Address, string Text);

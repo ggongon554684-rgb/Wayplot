@@ -45,6 +45,8 @@ public class TenantDbContext : DbContext
     public DbSet<DocumentData> DocumentData => Set<DocumentData>();
     public DbSet<LandownerPayout> LandownerPayouts => Set<LandownerPayout>();
     public DbSet<Campaign> Campaigns => Set<Campaign>();
+    public DbSet<CampaignAudienceMember> CampaignAudienceMembers => Set<CampaignAudienceMember>();
+    public DbSet<CampaignPromotion> CampaignPromotions => Set<CampaignPromotion>();
     public DbSet<MessageLog> MessageLogs => Set<MessageLog>();
     public DbSet<ServiceCase> ServiceCases => Set<ServiceCase>();
 
@@ -73,6 +75,7 @@ public class TenantDbContext : DbContext
         c.Properties<MessageLogStatus>().HaveConversion<string>().HaveMaxLength(30);
         c.Properties<ServiceCaseKind>().HaveConversion<string>().HaveMaxLength(30);
         c.Properties<ServiceCaseStatus>().HaveConversion<string>().HaveMaxLength(30);
+        c.Properties<CampaignDeletionReason>().HaveConversion<string>().HaveMaxLength(30);
     }
 
     protected override void OnModelCreating(ModelBuilder b)
@@ -81,7 +84,8 @@ public class TenantDbContext : DbContext
         Base<Staff>(b); Base<Branch>(b); Base<Setting>(b); Base<Owner>(b); Base<Parcel>(b); Base<ParcelPhoto>(b); Base<ParcelPhotoData>(b);
         Base<Contact>(b); Base<DuplicateInquiry>(b); Base<Lead>(b); Base<Interaction>(b); Base<StageHistory>(b); Base<Deal>(b);
         Base<Payment>(b); Base<Commission>(b); Base<ReferralBonus>(b); Base<Document>(b); Base<DocumentData>(b);
-        Base<LandownerPayout>(b); Base<Campaign>(b); Base<MessageLog>(b); Base<ServiceCase>(b);
+        Base<LandownerPayout>(b); Base<Campaign>(b); Base<CampaignAudienceMember>(b);
+        Base<CampaignPromotion>(b); Base<MessageLog>(b); Base<ServiceCase>(b);
 
         b.Entity<Staff>(e =>
         {
@@ -226,14 +230,48 @@ public class TenantDbContext : DbContext
         {
             e.Property(campaign => campaign.Name).HasMaxLength(120).IsRequired();
             e.Property(campaign => campaign.Offer).HasMaxLength(200);
-            e.Property(campaign => campaign.PromotionsJson).HasMaxLength(1000).IsRequired();
+
             e.Property(campaign => campaign.Subject).HasMaxLength(200);
             e.Property(campaign => campaign.Body).HasMaxLength(2000).IsRequired();
             e.Property(campaign => campaign.AudienceJson).HasMaxLength(2000).IsRequired();
             e.Property(campaign => campaign.ReviewNote).HasMaxLength(500);
+            e.Property(campaign => campaign.Reason).HasMaxLength(500).IsRequired();
+            e.Property(campaign => campaign.OriginKpiKey).HasMaxLength(60);
+            e.Property(campaign => campaign.OriginRowKey).HasMaxLength(200);
+            e.Property(campaign => campaign.DeletionNote).HasMaxLength(500);
             e.HasIndex(campaign => new { campaign.Status, campaign.UpdatedAtUtc });
             e.HasIndex(campaign => campaign.CreatedByStaffId);
+            // The dashboard reads deleted campaigns by reason, so that column is indexed.
+            e.HasIndex(campaign => new { campaign.DeletionReason, campaign.DeletedAtUtc });
             e.HasOne<Staff>().WithMany().HasForeignKey(campaign => campaign.CreatedByStaffId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Staff>().WithMany().HasForeignKey(campaign => campaign.DeletedByStaffId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<CampaignPromotion>(e =>
+        {
+            e.ToTable("CampaignPromotions");
+            e.Property(promotion => promotion.Label).HasMaxLength(60).IsRequired();
+            e.HasOne(promotion => promotion.Campaign).WithMany(campaign => campaign.Promotions)
+                .HasForeignKey(promotion => promotion.CampaignId)
+                .OnDelete(DeleteBehavior.Restrict);
+            // One row per label per campaign: re-saving replaces the set, never duplicates it.
+            e.HasIndex(promotion => new { promotion.CampaignId, promotion.Label }).IsUnique()
+                .HasFilter("[IsDeleted] = 0")
+                .HasDatabaseName("UX_CampaignPromotions_Campaign_Label");
+        });
+
+        b.Entity<CampaignAudienceMember>(e =>
+        {
+            e.ToTable("CampaignAudience");
+            e.HasOne(member => member.Campaign).WithMany().HasForeignKey(member => member.CampaignId)
+                .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(member => member.Contact).WithMany().HasForeignKey(member => member.ContactId)
+                .OnDelete(DeleteBehavior.Restrict);
+            // One row per person per channel per campaign: re-choosing the audience replaces, never duplicates.
+            e.HasIndex(member => new { member.CampaignId, member.ContactId, member.Channel }).IsUnique()
+                .HasFilter("[IsDeleted] = 0")
+                .HasDatabaseName("UX_CampaignAudience_Campaign_Contact_Channel");
+            e.HasIndex(member => member.ContactId);
         });
 
         b.Entity<MessageLog>(e =>

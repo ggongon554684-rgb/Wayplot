@@ -38,6 +38,21 @@ public enum PayoutKind { Commission, ReferralBonus, LandownerPayout }
 public enum DocumentType { Contract, DeedOfSale, Title, TaxDeclaration, BuyerId, Receipt }
 public enum ServiceCaseKind { Inquiry, Complaint, Feedback }
 public enum ServiceCaseStatus { Open, InReview, Resolved }
+/// <summary>
+/// Why a campaign was deleted. A delete always carries one, so the business intelligence report can
+/// say why campaigns stop instead of only that they stopped. <see cref="Other"/> needs a note.
+/// Appended after the existing members so every stored text value keeps its meaning.
+/// </summary>
+public enum CampaignDeletionReason
+{
+    NoResponse,
+    NoLeadsGenerated,
+    LotNoLongerAvailable,
+    PriceOrOfferChanged,
+    WrongAudience,
+    SentInError,
+    Other
+}
 
 /// <summary>Tier B lead-scoring band. Computed on read and never stored, so it needs no column.</summary>
 public enum LeadTemperature { Cold, Warm, Hot }

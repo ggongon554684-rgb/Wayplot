@@ -16,7 +16,21 @@ public interface ICampaignService
 
     Task<ServiceResult<IReadOnlyList<CampaignListItem>>> LoadAsync(bool archivedOnly = false);
     Task<ServiceResult<CampaignDetail>> GetAsync(Guid id);
-    Task<ServiceResult<CampaignDetail>> SaveDraftAsync(CampaignDraft draft);
+    /// <summary>Starts a campaign as a draft: a name, a reason and a channel. No audience yet.</summary>
+    Task<ServiceResult<CampaignDetail>> CreateDraftAsync(CampaignCreateRequest request);
+    /// <summary>
+    /// The one save path: writes the campaign, its promotions and its audience in one transaction.
+    /// </summary>
+    Task<ServiceResult<CampaignDetail>> SaveCampaignAsync(CampaignDraft draft);
+
+    /// <summary>Chooses the audience after the draft and stores the consent snapshot it was chosen on.</summary>
+    Task<ServiceResult<CampaignDetail>> SelectAudienceAsync(Guid id, CampaignAudienceSelection selection);
+
+    /// <summary>Deletes a campaign with the reason a person gave. The row stays, so the dashboard can count it.</summary>
+    Task<ServiceResult<bool>> DeleteAsync(Guid id, CampaignDeleteRequest request);
+
+    /// <summary>Deleted campaigns counted by reason, for the dashboard.</summary>
+    Task<ServiceResult<IReadOnlyList<CampaignDeletionSummary>>> LoadDeletionReasonsAsync();
     Task<ServiceResult<CampaignAudiencePreview>> PreviewAudienceAsync(CampaignDraft draft);
     Task<ServiceResult<bool>> SubmitAsync(Guid id, int version);
     Task<ServiceResult<bool>> ApproveAsync(Guid id, int version);

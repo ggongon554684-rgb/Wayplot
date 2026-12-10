@@ -14,7 +14,8 @@ internal sealed class CampaignRepository(TenantDbContext db) : ICampaignReposito
         IQueryable<Campaign> query = includeArchived
             ? db.Campaigns.IgnoreQueryFilters()
             : db.Campaigns;
-        return ApplyScope(query.Include(campaign => campaign.Parcel), scope)
+        return ApplyScope(query.Include(campaign => campaign.Parcel)
+                    .Include(campaign => campaign.Promotions), scope)
             .FirstOrDefaultAsync(campaign => campaign.Id == id);
     }
 
@@ -24,17 +25,54 @@ internal sealed class CampaignRepository(TenantDbContext db) : ICampaignReposito
         IQueryable<Campaign> query = archivedOnly
             ? db.Campaigns.IgnoreQueryFilters().Where(campaign => campaign.IsDeleted)
             : db.Campaigns;
-        return await ApplyScope(query.AsNoTracking().Include(campaign => campaign.Parcel), scope)
+        return await ApplyScope(query.AsNoTracking()
+                    .Include(campaign => campaign.Parcel)
+                    .Include(campaign => campaign.Promotions),
+                scope)
             .OrderByDescending(campaign => campaign.UpdatedAtUtc)
             .Take(500)
             .ToListAsync();
     }
 
     public async Task<IReadOnlyList<Campaign>> ListByParcelAsync(Guid parcelId, TenantDataScope? scope = null) =>
-        await ApplyScope(db.Campaigns.AsNoTracking().Include(campaign => campaign.Parcel), scope)
+        await ApplyScope(db.Campaigns.AsNoTracking()
+                .Include(campaign => campaign.Parcel)
+                .Include(campaign => campaign.Promotions), scope)
             .Where(campaign => campaign.ParcelId == parcelId)
             .OrderByDescending(campaign => campaign.UpdatedAtUtc)
             .ToListAsync();
+
+    public async Task<IReadOnlyList<Campaign>> ListDeletedAsync(TenantDataScope? scope = null) =>
+        await ApplyScope(db.Campaigns.IgnoreQueryFilters()
+                    .Where(campaign => campaign.IsDeleted && campaign.DeletionReason != null)
+                    .AsNoTracking(),
+                scope)
+            .OrderByDescending(campaign => campaign.DeletedAtUtc)
+            .Take(500)
+            .ToListAsync();
+
+    /// <summary>Tracked rows, so a new audience can replace the old one in the same save.</summary>
+    public async Task<IReadOnlyList<CampaignAudienceMember>> ListAudienceAsync(Guid campaignId) =>
+        await db.CampaignAudienceMembers
+            .Include(member => member.Contact)
+            .Where(member => member.CampaignId == campaignId)
+            .OrderBy(member => member.ContactId)
+            .ToListAsync();
+
+    public void AddAudience(CampaignAudienceMember member) => db.CampaignAudienceMembers.Add(member);
+
+    public void RemoveAudience(CampaignAudienceMember member) => db.CampaignAudienceMembers.Remove(member);
+
+    /// <summary>Tracked rows, so a saved campaign can replace its set in the same transaction.</summary>
+    public async Task<IReadOnlyList<CampaignPromotion>> ListPromotionsAsync(Guid campaignId) =>
+        await db.CampaignPromotions
+            .Where(promotion => promotion.CampaignId == campaignId)
+            .OrderBy(promotion => promotion.Label)
+            .ToListAsync();
+
+    public void AddPromotion(CampaignPromotion promotion) => db.CampaignPromotions.Add(promotion);
+
+    public void RemovePromotion(CampaignPromotion promotion) => db.CampaignPromotions.Remove(promotion);
 
     public void Add(Campaign campaign) => db.Campaigns.Add(campaign);
 

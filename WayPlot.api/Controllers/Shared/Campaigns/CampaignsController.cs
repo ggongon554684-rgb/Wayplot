@@ -28,11 +28,35 @@ public sealed class CampaignsController(ICampaignService campaigns) : Controller
     public async Task<ServiceResultEnvelope<CampaignDetail>> GetAsync(Guid id) =>
         ServiceResultEnvelope<CampaignDetail>.From(await campaigns.GetAsync(id));
 
-    [HttpPost("draft")]
+    [HttpPost("create")]
     [Authorize(Roles = MutatorRoles)]
-    public async Task<ServiceResultEnvelope<CampaignDetail>> SaveDraftAsync(
+    public async Task<ServiceResultEnvelope<CampaignDetail>> CreateDraftAsync(
+        [FromBody] CampaignCreateRequest request) =>
+        ServiceResultEnvelope<CampaignDetail>.From(await campaigns.CreateDraftAsync(request));
+
+    /// <summary>The one save path for the editor: campaign, promotions and audience together.</summary>
+    [HttpPost("save")]
+    [Authorize(Roles = MutatorRoles)]
+    public async Task<ServiceResultEnvelope<CampaignDetail>> SaveCampaignAsync(
         [FromBody] CampaignDraft draft) =>
-        ServiceResultEnvelope<CampaignDetail>.From(await campaigns.SaveDraftAsync(draft));
+        ServiceResultEnvelope<CampaignDetail>.From(await campaigns.SaveCampaignAsync(draft));
+
+    [HttpPost("{id:guid}/audience")]
+    [Authorize(Roles = MutatorRoles)]
+    public async Task<ServiceResultEnvelope<CampaignDetail>> SelectAudienceAsync(
+        Guid id, [FromBody] CampaignAudienceSelection selection) =>
+        ServiceResultEnvelope<CampaignDetail>.From(await campaigns.SelectAudienceAsync(id, selection));
+
+    [HttpPost("{id:guid}/delete")]
+    [Authorize(Roles = MutatorRoles)]
+    public async Task<ServiceResultEnvelope<bool>> DeleteAsync(
+        Guid id, [FromBody] CampaignDeleteRequest request) =>
+        ServiceResultEnvelope<bool>.From(await campaigns.DeleteAsync(id, request));
+
+    [HttpGet("deletion-reasons")]
+    public async Task<ServiceResultEnvelope<IReadOnlyList<CampaignDeletionSummary>>> LoadDeletionReasonsAsync() =>
+        ServiceResultEnvelope<IReadOnlyList<CampaignDeletionSummary>>.From(
+            await campaigns.LoadDeletionReasonsAsync());
 
     [HttpPost("preview-audience")]
     [Authorize(Roles = MutatorRoles)]

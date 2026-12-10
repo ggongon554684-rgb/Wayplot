@@ -71,8 +71,8 @@ public sealed class BusinessIntelligenceActionsCampaignsApiTests
     [InlineData(typeof(CampaignsController), nameof(CampaignsController.LoadAsync), Roles.Agent, true)]
     [InlineData(typeof(CampaignsController), nameof(CampaignsController.GetAsync), Roles.SuperAdmin, false)]
     [InlineData(typeof(CampaignsController), nameof(CampaignsController.GetAsync), Roles.BranchManager, true)]
-    [InlineData(typeof(CampaignsController), nameof(CampaignsController.SaveDraftAsync), Roles.BranchManager, false)]
-    [InlineData(typeof(CampaignsController), nameof(CampaignsController.SaveDraftAsync), Roles.Agent, true)]
+    [InlineData(typeof(CampaignsController), nameof(CampaignsController.SaveCampaignAsync), Roles.BranchManager, false)]
+    [InlineData(typeof(CampaignsController), nameof(CampaignsController.SaveCampaignAsync), Roles.Agent, true)]
     [InlineData(typeof(CampaignsController), nameof(CampaignsController.PreviewAudienceAsync), Roles.BranchManager, false)]
     [InlineData(typeof(CampaignsController), nameof(CampaignsController.PreviewAudienceAsync), Roles.Agent, true)]
     [InlineData(typeof(CampaignsController), nameof(CampaignsController.SubmitAsync), Roles.BranchManager, false)]
@@ -238,12 +238,13 @@ public sealed class BusinessIntelligenceActionsCampaignsApiTests
             features);
         Assert.True(draftClient.CanWrite);
         Assert.True(draftClient.CanReview);
-        var saved = await draftClient.SaveDraftAsync(new CampaignDraft(
+        var saved = await draftClient.SaveCampaignAsync(new CampaignDraft(
             null, "Summer Promo", null, "5% off", DateTime.UtcNow, DateTime.UtcNow.AddDays(10),
             CampaignChannel.Sms, null, "Limited offer!", new CampaignAudienceFilter([LeadTemperature.Hot])));
         Assert.True(saved.Ok);
         Assert.Equal(HttpMethod.Post, draftSent.Method);
-        Assert.Equal("/api/v1/campaigns/draft", draftSent.Path);
+        // One save path: the editor's draft, promotions and audience travel in a single request.
+        Assert.Equal("/api/v1/campaigns/save", draftSent.Path);
         Assert.Contains("\"Sms\"", draftSent.Body);
         Assert.Contains("\"Hot\"", draftSent.Body);
 

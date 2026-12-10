@@ -41,8 +41,22 @@ public sealed class ApiCampaignService(
     public Task<ServiceResult<CampaignDetail>> GetAsync(Guid id) =>
         call.SendAsync<CampaignDetail>(HttpMethod.Get, $"{BaseRoute}/{id}");
 
-    public Task<ServiceResult<CampaignDetail>> SaveDraftAsync(CampaignDraft draft) =>
-        call.SendAsync<CampaignDetail>(HttpMethod.Post, $"{BaseRoute}/draft", draft);
+    public Task<ServiceResult<CampaignDetail>> CreateDraftAsync(CampaignCreateRequest request) =>
+        call.SendAsync<CampaignDetail>(HttpMethod.Post, $"{BaseRoute}/create", request);
+
+    public Task<ServiceResult<CampaignDetail>> SaveCampaignAsync(CampaignDraft draft) =>
+        call.SendAsync<CampaignDetail>(HttpMethod.Post, $"{BaseRoute}/save", draft);
+
+    public Task<ServiceResult<CampaignDetail>> SelectAudienceAsync(
+        Guid id, CampaignAudienceSelection selection) =>
+        call.SendAsync<CampaignDetail>(HttpMethod.Post, $"{BaseRoute}/{id}/audience", selection);
+
+    public Task<ServiceResult<bool>> DeleteAsync(Guid id, CampaignDeleteRequest request) =>
+        call.SendAsync<bool>(HttpMethod.Post, $"{BaseRoute}/{id}/delete", request);
+
+    public Task<ServiceResult<IReadOnlyList<CampaignDeletionSummary>>> LoadDeletionReasonsAsync() =>
+        call.SendAsync<IReadOnlyList<CampaignDeletionSummary>>(
+            HttpMethod.Get, $"{BaseRoute}/deletion-reasons");
 
     public Task<ServiceResult<CampaignAudiencePreview>> PreviewAudienceAsync(CampaignDraft draft) =>
         call.SendAsync<CampaignAudiencePreview>(HttpMethod.Post, $"{BaseRoute}/preview-audience", draft);

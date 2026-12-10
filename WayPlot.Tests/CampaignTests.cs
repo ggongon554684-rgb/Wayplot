@@ -160,7 +160,7 @@ public sealed class CampaignTests
         var approved = harness.Campaigns.Rows.Single();
         Assert.Equal(CampaignStatus.Approved, approved.Status);
 
-        var edited = await harness.Service.SaveDraftAsync(Draft(approved.Id, approved.Version) with
+        var edited = await harness.Service.SaveCampaignAsync(Draft(approved.Id, approved.Version) with
         {
             Body = "Changed after approval"
         });
@@ -319,7 +319,7 @@ public sealed class CampaignTests
         harness.AddCampaign(AgentId, CampaignStatus.Draft);
 
         var list = await harness.Service.LoadAsync();
-        var saved = await harness.Service.SaveDraftAsync(Draft());
+        var saved = await harness.Service.SaveCampaignAsync(Draft());
         var preview = await harness.Service.PreviewAudienceAsync(Draft());
 
         Assert.True(list.Ok, list.Message);
@@ -334,7 +334,7 @@ public sealed class CampaignTests
         var harness = new Harness("SuperAdmin", null);
 
         var list = await harness.Service.LoadAsync();
-        var saved = await harness.Service.SaveDraftAsync(Draft());
+        var saved = await harness.Service.SaveCampaignAsync(Draft());
 
         Assert.False(list.Ok);
         Assert.False(saved.Ok);
@@ -392,6 +392,214 @@ public sealed class CampaignTests
         Assert.False(refused.Ok);
         Assert.Contains("read-only", refused.Message, StringComparison.OrdinalIgnoreCase);
         Assert.False(branchCampaign.IsDeleted);
+    }
+
+    // ---- Phase 4: draft first, audience later, delete with a reason ---------------------------------
+
+    [Fact]
+    public async Task A_draft_can_be_started_with_a_reason_and_no_audience()
+    {
+        var harness = new Harness();
+
+        var created = await harness.Service.CreateDraftAsync(new CampaignCreateRequest(
+            "December offer", "Fill the December lots", CampaignChannel.Sms,
+            OriginKpiKey: "open-leads", OriginRowKey: "open-leads:0:Ana Cruz"));
+
+        Assert.True(created.Ok, created.Message);
+        var campaign = Assert.Single(harness.Campaigns.Rows);
+        Assert.Equal(CampaignStatus.Draft, campaign.Status);
+        Assert.Equal("Fill the December lots", campaign.Reason);
+        Assert.Equal("open-leads", campaign.OriginKpiKey);
+        Assert.Equal("open-leads:0:Ana Cruz", campaign.OriginRowKey);
+        // An empty audience is not "everyone": the audience is chosen in a later step.
+        Assert.Equal(string.Empty, campaign.AudienceJson);
+        Assert.Empty(harness.Campaigns.Audience);
+    }
+
+    [Fact]
+    public async Task Starting_a_draft_without_a_reason_is_refused()
+    {
+        var harness = new Harness();
+
+        var created = await harness.Service.CreateDraftAsync(new CampaignCreateRequest(
+            "December offer", "  ", CampaignChannel.Sms));
+
+        Assert.False(created.Ok);
+        Assert.Equal("Say why this campaign exists.", created.Message);
+        Assert.Empty(harness.Campaigns.Rows);
+    }
+
+    [Fact]
+    public async Task A_draft_may_be_saved_before_the_message_is_written()
+    {
+        var harness = new Harness();
+
+        var saved = await harness.Service.SaveCampaignAsync(Draft() with { Body = string.Empty });
+
+        Assert.True(saved.Ok, saved.Message);
+        Assert.Equal(string.Empty, saved.Value!.Body);
+
+        // The message is still required to move the campaign on.
+        harness.AddLead("Maria Santo", consentSms: true);
+        var submitted = await harness.Service.SubmitAsync(saved.Value.Id, saved.Value.Version);
+        Assert.False(submitted.Ok);
+        Assert.Equal("Write the message before submitting it.", submitted.Message);
+    }
+
+    [Fact]
+    public async Task Saving_a_campaign_stores_the_draft_its_promotions_and_its_audience_in_one_call()
+    {
+        var harness = new Harness();
+        harness.AddLead("Maria Santo", consentSms: true);
+
+        var saved = await harness.Service.SaveCampaignAsync(Draft() with
+        {
+            Promotions = ["Free cleaning", "Price discount"]
+        });
+
+        Assert.True(saved.Ok, saved.Message);
+        var campaign = Assert.Single(harness.Campaigns.Rows);
+        Assert.Equal(1, campaign.RecipientCount);
+        Assert.Single(harness.Campaigns.Audience);
+        Assert.Equal(["Free cleaning", "Price discount"],
+            harness.Campaigns.Promotions.Select(row => row.Label));
+        Assert.Equal(harness.Campaigns.Promotions.Count, campaign.Promotions.Count);
+    }
+
+    [Fact]
+    public async Task A_failed_save_stores_no_draft_its_promotions_or_its_audience()
+    {
+        var harness = new Harness();
+        harness.AddLead("Maria Santo", consentSms: true);
+        harness.FailOnSave = true;
+
+        var saved = await harness.Service.SaveCampaignAsync(Draft() with
+        {
+            Promotions = ["Free cleaning"]
+        });
+
+        Assert.False(saved.Ok);
+        Assert.Equal("The campaign could not be saved. Try again.", saved.Message);
+        // The transaction is all or nothing: no half-saved draft, no orphan audience, no promotions.
+        Assert.Empty(harness.Campaigns.Rows);
+        Assert.Empty(harness.Campaigns.Audience);
+        Assert.Empty(harness.Campaigns.Promotions);
+    }
+
+    [Fact]
+    public async Task Choosing_the_audience_stores_the_consent_snapshot()
+    {
+        var harness = new Harness();
+        harness.AddLead("Maria Santo", consentSms: true);
+        var created = await harness.Service.CreateDraftAsync(new CampaignCreateRequest(
+            "December offer", "Fill the December lots", CampaignChannel.Sms));
+        Assert.True(created.Ok, created.Message);
+
+        var chosen = await harness.Service.SelectAudienceAsync(created.Value!.Id,
+            new CampaignAudienceSelection(created.Value.Version, CampaignAudienceFilter.Everyone));
+
+        Assert.True(chosen.Ok, chosen.Message);
+        var member = Assert.Single(harness.Campaigns.Audience);
+        Assert.Equal(CampaignChannel.Sms, member.Channel);
+        Assert.Equal(harness.Clock.UtcNow, member.ConsentSnapshotAtUtc);
+        Assert.Equal(1, harness.Campaigns.Rows.Single().RecipientCount);
+    }
+
+    [Fact]
+    public async Task A_draft_with_no_audience_cannot_be_submitted()
+    {
+        var harness = new Harness();
+        harness.AddLead("Maria Santo", consentSms: true);
+        var created = await harness.Service.CreateDraftAsync(new CampaignCreateRequest(
+            "December offer", "Fill the December lots", CampaignChannel.Sms));
+
+        var submitted = await harness.Service.SubmitAsync(created.Value!.Id, created.Value.Version);
+
+        Assert.False(submitted.Ok);
+        Assert.Equal("Choose the audience before submitting the campaign.", submitted.Message);
+    }
+
+    [Fact]
+    public async Task A_tenant_admin_deletes_any_state_with_a_reason_and_the_row_is_kept()
+    {
+        var harness = new Harness();
+        var campaign = harness.AddCampaign(AgentId, CampaignStatus.Sent);
+
+        var deleted = await harness.Service.DeleteAsync(campaign.Id, new CampaignDeleteRequest(
+            campaign.Version, CampaignDeletionReason.NoLeadsGenerated, "Nobody replied"));
+
+        Assert.True(deleted.Ok, deleted.Message);
+        Assert.True(campaign.IsDeleted);
+        Assert.Equal(CampaignDeletionReason.NoLeadsGenerated, campaign.DeletionReason);
+        Assert.Equal("Nobody replied", campaign.DeletionNote);
+        Assert.Equal(AdminId, campaign.DeletedByStaffId);
+
+        var reasons = await harness.Service.LoadDeletionReasonsAsync();
+        Assert.True(reasons.Ok, reasons.Message);
+        var summary = Assert.Single(reasons.Value!);
+        Assert.Equal(CampaignDeletionReason.NoLeadsGenerated, summary.Reason);
+        Assert.Equal(1, summary.Count);
+    }
+
+    [Fact]
+    public async Task An_agent_deletes_only_their_own_draft()
+    {
+        var harness = new Harness(Roles.Agent, AgentId);
+        var draft = harness.AddCampaign(AgentId, CampaignStatus.Draft);
+        var approved = harness.AddCampaign(AgentId, CampaignStatus.Approved);
+        var somebodyElse = harness.AddCampaign(Guid.NewGuid(), CampaignStatus.Draft);
+
+        var own = await harness.Service.DeleteAsync(draft.Id, new CampaignDeleteRequest(
+            draft.Version, CampaignDeletionReason.WrongAudience));
+        Assert.True(own.Ok, own.Message);
+        Assert.True(draft.IsDeleted);
+
+        var notDraft = await harness.Service.DeleteAsync(approved.Id, new CampaignDeleteRequest(
+            approved.Version, CampaignDeletionReason.WrongAudience));
+        Assert.False(notDraft.Ok);
+        Assert.Equal("Agents may delete only their own draft campaigns.", notDraft.Message);
+        Assert.False(approved.IsDeleted);
+
+        // Another agent's campaign is outside this session's scope, so it reads as not found.
+        var foreign = await harness.Service.DeleteAsync(somebodyElse.Id, new CampaignDeleteRequest(
+            somebodyElse.Version, CampaignDeletionReason.WrongAudience));
+        Assert.False(foreign.Ok);
+        Assert.False(somebodyElse.IsDeleted);
+    }
+
+    [Fact]
+    public async Task The_other_reason_needs_a_note()
+    {
+        var harness = new Harness();
+        var campaign = harness.AddCampaign(AgentId, CampaignStatus.Cancelled);
+
+        var refused = await harness.Service.DeleteAsync(campaign.Id, new CampaignDeleteRequest(
+            campaign.Version, CampaignDeletionReason.Other));
+        Assert.False(refused.Ok);
+        Assert.Equal("Write a short note that explains the deletion.", refused.Message);
+
+        var accepted = await harness.Service.DeleteAsync(campaign.Id, new CampaignDeleteRequest(
+            campaign.Version, CampaignDeletionReason.Other, "Lot was withdrawn by the owner"));
+        Assert.True(accepted.Ok, accepted.Message);
+        Assert.Equal(CampaignDeletionReason.Other, campaign.DeletionReason);
+    }
+
+    [Fact]
+    public async Task A_branch_manager_cannot_delete_and_a_super_admin_is_refused()
+    {
+        var branch = new Harness(Roles.BranchManager, AdminId);
+        var campaign = branch.AddCampaign(AgentId, CampaignStatus.Draft);
+        var refused = await branch.Service.DeleteAsync(campaign.Id, new CampaignDeleteRequest(
+            campaign.Version, CampaignDeletionReason.WrongAudience));
+        Assert.False(refused.Ok);
+        Assert.False(campaign.IsDeleted);
+
+        var superAdmin = new Harness(Roles.SuperAdmin, AdminId);
+        var other = superAdmin.AddCampaign(AgentId, CampaignStatus.Draft);
+        var refusedSuperAdmin = await superAdmin.Service.DeleteAsync(other.Id,
+            new CampaignDeleteRequest(other.Version, CampaignDeletionReason.WrongAudience));
+        Assert.False(refusedSuperAdmin.Ok);
+        Assert.False(other.IsDeleted);
     }
 
     // ---- harness -----------------------------------------------------------------------------------
@@ -494,7 +702,7 @@ public sealed class CampaignTests
         public async Task<Campaign> DraftCampaignAsync(DateTime? validTo = null)
         {
             var draft = Draft() with { ValidToUtc = validTo ?? Now.AddDays(20) };
-            var saved = await Service.SaveDraftAsync(draft);
+            var saved = await Service.SaveCampaignAsync(draft);
             Assert.True(saved.Ok, saved.Message);
             return Campaigns.Rows.Single();
         }
@@ -515,7 +723,11 @@ public sealed class CampaignTests
             Assert.True(approved.Ok, approved.Message);
         }
 
-        private FakeUnitOfWork BuildUnitOfWork() => new(Leads, Contacts, Interactions, Campaigns, Logs);
+        /// <summary>When true, the next save fails, as a database failure would.</summary>
+        public bool FailOnSave { get; set; }
+
+        private FakeUnitOfWork BuildUnitOfWork() =>
+            new(Leads, Contacts, Interactions, Campaigns, Logs) { FailOnSave = FailOnSave };
     }
 
     private static CampaignDraft Draft(Guid? id = null, int version = 0) => new(
@@ -529,14 +741,15 @@ public sealed class CampaignTests
         null,
         "Hello from the team",
         CampaignAudienceFilter.Everyone with { Temperatures = null, ParcelIds = null },
-        version);
+        version,
+        Reason: "Fill the December lots");
 
     [Fact]
     public async Task Promotions_are_saved_as_a_clean_checklist_and_read_back()
     {
         var harness = new Harness();
 
-        var saved = await harness.Service.SaveDraftAsync(Draft() with
+        var saved = await harness.Service.SaveCampaignAsync(Draft() with
         {
             Promotions = ["Free cleaning", " Price discount ", "free cleaning", "", "Open house sale"]
         });
@@ -555,7 +768,7 @@ public sealed class CampaignTests
     {
         var harness = new Harness();
 
-        var saved = await harness.Service.SaveDraftAsync(Draft());
+        var saved = await harness.Service.SaveCampaignAsync(Draft());
 
         Assert.True(saved.Ok, saved.Message);
         Assert.Empty(saved.Value!.Promotions);
@@ -590,9 +803,48 @@ public sealed class CampaignTests
         public ILandownerPayoutRepository LandownerPayouts => null!;
         public ICommissionRepository Commissions => null!;
         public IReferralBonusRepository ReferralBonuses => null!;
-        public Task<int> SaveAsync() => Task.FromResult(1);
-        public Task ExecuteInTransactionAsync(Func<Task> operation) => operation();
-        public Task ExecuteInTransactionAsync(Func<Task> operation, IsolationLevel isolationLevel) => operation();
+        /// <summary>When true, the save fails the way a database failure would.</summary>
+        public bool FailOnSave { get; init; }
+
+        public Task<int> SaveAsync() => FailOnSave
+            ? Task.FromException<int>(new InvalidOperationException("the database refused the save"))
+            : Task.FromResult(1);
+
+        /// <summary>
+        /// Runs the operation and, when it throws, puts every fake table back the way it was. That is
+        /// what the real transaction does, so a test can prove that a failed save stores nothing.
+        /// </summary>
+        public async Task ExecuteInTransactionAsync(Func<Task> operation)
+        {
+            var campaigns = Campaigns as FakeCampaignRepository;
+            var rows = campaigns?.Rows.ToList();
+            var audience = campaigns?.Audience.ToList();
+            var promotions = campaigns?.Promotions.ToList();
+            var logs = (MessageLogs as FakeMessageLogRepository)?.Rows.ToList();
+            try
+            {
+                await operation();
+            }
+            catch
+            {
+                if (campaigns is not null)
+                {
+                    if (rows is not null) { campaigns.Rows.Clear(); campaigns.Rows.AddRange(rows); }
+                    if (audience is not null) { campaigns.Audience.Clear(); campaigns.Audience.AddRange(audience); }
+                    if (promotions is not null) { campaigns.Promotions.Clear(); campaigns.Promotions.AddRange(promotions); }
+                }
+                if (logs is not null)
+                {
+                    var logRows = (MessageLogs as FakeMessageLogRepository)!.Rows;
+                    logRows.Clear();
+                    logRows.AddRange(logs);
+                }
+                throw;
+            }
+        }
+
+        public Task ExecuteInTransactionAsync(Func<Task> operation, IsolationLevel isolationLevel) =>
+            ExecuteInTransactionAsync(operation);
         public Task<bool> AcquirePipelineStagesLockAsync() => Task.FromResult(true);
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
@@ -605,6 +857,30 @@ public sealed class CampaignTests
     private sealed class FakeCampaignRepository : ICampaignRepository
     {
         public List<Campaign> Rows { get; } = [];
+
+        public List<CampaignAudienceMember> Audience { get; } = [];
+
+        public List<CampaignPromotion> Promotions { get; } = [];
+
+        public Task<IReadOnlyList<CampaignPromotion>> ListPromotionsAsync(Guid campaignId) =>
+            Task.FromResult<IReadOnlyList<CampaignPromotion>>(
+                Promotions.Where(row => row.CampaignId == campaignId).ToList());
+
+        public void AddPromotion(CampaignPromotion promotion) => Promotions.Add(promotion);
+
+        public void RemovePromotion(CampaignPromotion promotion) => Promotions.Remove(promotion);
+
+        public Task<IReadOnlyList<Campaign>> ListDeletedAsync(TenantDataScope? scope = null) =>
+            Task.FromResult<IReadOnlyList<Campaign>>(Scope(scope)
+                .Where(row => row.IsDeleted && row.DeletionReason is not null).ToList());
+
+        public Task<IReadOnlyList<CampaignAudienceMember>> ListAudienceAsync(Guid campaignId) =>
+            Task.FromResult<IReadOnlyList<CampaignAudienceMember>>(
+                Audience.Where(row => row.CampaignId == campaignId).ToList());
+
+        public void AddAudience(CampaignAudienceMember member) => Audience.Add(member);
+
+        public void RemoveAudience(CampaignAudienceMember member) => Audience.Remove(member);
 
         public Task<Campaign?> GetAsync(
             Guid id, TenantDataScope? scope = null, bool includeArchived = false) =>

@@ -217,6 +217,23 @@ public interface ICampaignRepository
     Task<Campaign?> GetAsync(Guid id, TenantDataScope? scope = null, bool includeArchived = false);
     Task<IReadOnlyList<Campaign>> ListAsync(TenantDataScope? scope = null, bool archivedOnly = false);
     Task<IReadOnlyList<Campaign>> ListByParcelAsync(Guid parcelId, TenantDataScope? scope = null);
+
+    /// <summary>
+    /// Deleted campaigns with the reason a person gave. The working lists hide these rows, so the
+    /// dashboard reads them through this one method.
+    /// </summary>
+    Task<IReadOnlyList<Campaign>> ListDeletedAsync(TenantDataScope? scope = null);
+
+    /// <summary>The audience rows stored for one campaign, newest consent snapshot first.</summary>
+    Task<IReadOnlyList<CampaignAudienceMember>> ListAudienceAsync(Guid campaignId);
+    void AddAudience(CampaignAudienceMember member);
+    void RemoveAudience(CampaignAudienceMember member);
+
+    /// <summary>The promotions a campaign includes, one row per label.</summary>
+    Task<IReadOnlyList<CampaignPromotion>> ListPromotionsAsync(Guid campaignId);
+    void AddPromotion(CampaignPromotion promotion);
+    void RemovePromotion(CampaignPromotion promotion);
+
     void Add(Campaign campaign);
 }
 

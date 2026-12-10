@@ -13,10 +13,11 @@ public class Campaign : BaseEntity
     public Parcel? Parcel { get; set; }
     public string Offer { get; set; } = string.Empty;
     /// <summary>
-    /// The promotions the campaign includes ("Free cleaning", "Price discount"), as a JSON array of
-    /// short labels. The offer runs for ValidFromUtc..ValidToUtc; individual promos carry no date.
+    /// The promotions the campaign includes ("Free cleaning", "Price discount"), one row each in
+    /// <see cref="CampaignPromotion"/>. The offer runs for ValidFromUtc..ValidToUtc; individual promos
+    /// carry no date of their own.
     /// </summary>
-    public string PromotionsJson { get; set; } = "[]";
+    public ICollection<CampaignPromotion> Promotions { get; set; } = [];
     public DateTime ValidFromUtc { get; set; }
     public DateTime ValidToUtc { get; set; }
     public CampaignChannel Channel { get; set; } = CampaignChannel.Sms;
@@ -25,6 +26,20 @@ public class Campaign : BaseEntity
     public string Body { get; set; } = string.Empty;
     /// <summary>The audience filter, as JSON. Names and addresses are never stored here.</summary>
     public string AudienceJson { get; set; } = string.Empty;
+    /// <summary>Why this campaign exists. Required from the first draft, before any audience is chosen.</summary>
+    public string Reason { get; set; } = string.Empty;
+    /// <summary>The dashboard card a campaign was started from, when it was started from one.</summary>
+    public string? OriginKpiKey { get; set; }
+    /// <summary>The drilldown row a campaign was started from, when it was started from one.</summary>
+    public string? OriginRowKey { get; set; }
+    /// <summary>
+    /// Why the campaign was deleted. A deleted campaign keeps this, so the dashboard can report the
+    /// reasons and never has to guess. Null while the campaign is not deleted.
+    /// </summary>
+    public CampaignDeletionReason? DeletionReason { get; set; }
+    public string? DeletionNote { get; set; }
+    public DateTime? DeletedAtUtc { get; set; }
+    public Guid? DeletedByStaffId { get; set; }
     public CampaignStatus Status { get; set; } = CampaignStatus.Draft;
     public string? ReviewNote { get; set; }
     public DateTime? SubmittedAtUtc { get; set; }
@@ -36,6 +51,32 @@ public class Campaign : BaseEntity
     public DateTime? MarkedSentAtUtc { get; set; }
     public Guid? MarkedSentByStaffId { get; set; }
     public Guid CreatedByStaffId { get; set; }
+}
+
+/// <summary>
+/// One promotion a campaign includes. A row per label is the normalized form of the old JSON array:
+/// the label is stored once, and a campaign can be read, counted and filtered by promotion in SQL.
+/// </summary>
+public class CampaignPromotion : BaseEntity
+{
+    public Guid CampaignId { get; set; }
+    public Campaign? Campaign { get; set; }
+    public string Label { get; set; } = string.Empty;
+}
+
+/// <summary>
+/// One person the campaign was aimed at, with the consent that was true when the audience was
+/// chosen. The row is a snapshot for reporting; every export still re-reads consent, so a person who
+/// withdraws it is never messaged because an old row says yes. Table name: CampaignAudience.
+/// </summary>
+public class CampaignAudienceMember : BaseEntity
+{
+    public Guid CampaignId { get; set; }
+    public Campaign? Campaign { get; set; }
+    public Guid ContactId { get; set; }
+    public Contact? Contact { get; set; }
+    public CampaignChannel Channel { get; set; }
+    public DateTime ConsentSnapshotAtUtc { get; set; }
 }
 
 /// <summary>
