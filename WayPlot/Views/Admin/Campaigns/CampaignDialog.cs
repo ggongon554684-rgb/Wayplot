@@ -12,6 +12,8 @@ public partial class CampaignDialog : Form
 {
     private Guid? _id;
     private int _version;
+    private string? _originKpiKey;
+    private string? _originRowKey;
     private readonly List<CheckBox> _promoChecks = [];
 
     /// <summary>The promotions a campaign usually offers. The admin can tick these or add their own.</summary>
@@ -62,6 +64,7 @@ public partial class CampaignDialog : Form
     {
         _id = null;
         _version = 0;
+        _reasonBox.Clear();
         Text = "New campaign";
         _fromPicker.Value = DateTime.Today;
         _toPicker.Value = DateTime.Today.AddDays(30);
@@ -77,6 +80,9 @@ public partial class CampaignDialog : Form
         Text = $"Campaign — {detail.Name}";
         _nameBox.Text = detail.Name;
         _offerBox.Text = detail.Offer;
+        _reasonBox.Text = detail.Reason;
+        _originKpiKey = detail.OriginKpiKey;
+        _originRowKey = detail.OriginRowKey;
         _fromPicker.Value = detail.ValidFromUtc.ToLocalTime();
         _toPicker.Value = detail.ValidToUtc.ToLocalTime();
         _channelCombo.SelectedItem = detail.Channel;
@@ -151,7 +157,10 @@ public partial class CampaignDialog : Form
         _bodyBox.Text,
         BuildFilter(),
         _version,
-        BuildPromotionsList());
+        BuildPromotionsList(),
+        _reasonBox.Text.Trim(),
+        _originKpiKey,
+        _originRowKey);
 
     // ---------------------------------------------------------------- promotion checklist
 
@@ -264,11 +273,13 @@ public partial class CampaignDialog : Form
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(_bodyBox.Text))
+        // The message is not required to keep a draft: a campaign starts with its name and reason,
+        // and the service refuses to submit it until the message is written.
+        if (string.IsNullOrWhiteSpace(_reasonBox.Text))
         {
-            MessageBox.Show(this, "Write the message.", "Campaign",
+            MessageBox.Show(this, "Say why this campaign exists.", "Campaign",
                 MessageBoxButtons.OK, MessageBoxIcon.Information);
-            _bodyBox.Focus();
+            _reasonBox.Focus();
             return;
         }
 

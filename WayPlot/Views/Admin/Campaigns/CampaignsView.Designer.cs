@@ -28,6 +28,7 @@ partial class CampaignsView
         _exportButton = new StyledButton();
         _markSentButton = new StyledButton();
         _cancelButton = new StyledButton();
+        _deleteButton = new StyledButton();
         _archiveButton = new StyledButton();
         _refreshButton = new StyledButton();
         _filterLabel = new Label();
@@ -94,7 +95,8 @@ partial class CampaignsView
         foreach (var button in new[]
                  {
                      _newButton, _editButton, _submitButton, _approveButton, _rejectButton,
-                     _exportButton, _markSentButton, _cancelButton, _archiveButton, _refreshButton
+                     _exportButton, _markSentButton, _cancelButton, _deleteButton, _archiveButton,
+                     _refreshButton
                  })
         {
             button.AutoSize = true;
@@ -112,6 +114,8 @@ partial class CampaignsView
         _exportButton.Text = "Export audience (CSV)";
         _markSentButton.Text = "Mark as sent";
         _cancelButton.Text = "Cancel campaign";
+        _deleteButton.Text = "Delete";
+        _deleteButton.Kind = ButtonKind.Danger;
         _archiveButton.Text = "Archive";
         _refreshButton.Text = "Refresh";
 
@@ -244,6 +248,7 @@ partial class CampaignsView
     private StyledButton _exportButton = null!;
     private StyledButton _markSentButton = null!;
     private StyledButton _cancelButton = null!;
+    private StyledButton _deleteButton = null!;
     private StyledButton _archiveButton = null!;
     private StyledButton _refreshButton = null!;
     private Label _filterLabel = null!;

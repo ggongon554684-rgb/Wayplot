@@ -50,6 +50,8 @@ partial class CampaignDialog
         _parcelList = new CheckedListBox();
         _previewRow = new FlowLayoutPanel();
         _previewButton = new StyledButton();
+        _reasonLabel = new Label();
+        _reasonBox = new TextBox();
         _previewLabel = new Label();
         _buttons = new FlowLayoutPanel();
         _cancelButton = new StyledButton();
@@ -76,7 +78,7 @@ partial class CampaignDialog
         _layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
 
         // labels
-        foreach (var label in new[] { _nameLabel, _parcelLabel, _offerLabel, _datesLabel, _channelLabel, _subjectLabel, _bodyLabel, _audienceLabel })
+        foreach (var label in new[] { _nameLabel, _parcelLabel, _offerLabel, _datesLabel, _channelLabel, _subjectLabel, _bodyLabel, _audienceLabel, _reasonLabel })
         {
             label.AutoSize = true;
             label.ForeColor = Theme.TextMuted;
@@ -91,6 +93,12 @@ partial class CampaignDialog
         _subjectLabel.Text = "Email subject";
         _bodyLabel.Text = "Message";
         _audienceLabel.Text = "Audience";
+        _reasonLabel.Text = "Why this campaign";
+        _reasonBox.Multiline = true;
+        _reasonBox.ScrollBars = ScrollBars.Vertical;
+        _reasonBox.Height = 64;
+        _reasonBox.Dock = DockStyle.Top;
+        _reasonBox.PlaceholderText = "Required: what this campaign should achieve.";
 
         _nameBox.Dock = DockStyle.Top;
         _offerBox.Dock = DockStyle.Fill;
@@ -224,6 +232,8 @@ partial class CampaignDialog
         _layout.Controls.Add(_audienceRow, 1, 8);
         _layout.Controls.Add(_previewRow, 1, 9);
         _layout.SetColumnSpan(_previewRow, 2);
+        _layout.Controls.Add(_reasonLabel, 0, 10);
+        _layout.Controls.Add(_reasonBox, 1, 10);
 
         Controls.Add(_layout);
         Controls.Add(_buttons);
@@ -276,6 +286,8 @@ partial class CampaignDialog
     private FlowLayoutPanel _previewRow = null!;
     private StyledButton _previewButton = null!;
     private Label _previewLabel = null!;
+    private Label _reasonLabel = null!;
+    private TextBox _reasonBox = null!;
     private FlowLayoutPanel _buttons = null!;
     private StyledButton _cancelButton = null!;
     private StyledButton _okButton = null!;

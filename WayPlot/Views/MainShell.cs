@@ -1,3 +1,4 @@
+using WayPlot.domain.Contracts;
 using WayPlot.domain.Services.Actions;
 using WayPlot.Presenters;
 using WayPlot.UI;
@@ -95,6 +96,7 @@ public partial class MainShell : Form
     private Guid? _pendingContactId;
     private Guid? _pendingDealId;
     private Guid? _pendingLeadId;
+    private BiCampaignSeed? _pendingCampaignSeed;
     private IReadOnlySet<string> _visibleKeys = new HashSet<string>();
 
     public MainShell(
@@ -386,6 +388,13 @@ public partial class MainShell : Form
         _sidebar.SelectKey("parcel-map");
     }
 
+    /// <summary>Opens the Campaigns screen with a draft started from a dashboard row.</summary>
+    public void StartCampaignFromDashboard(BiCampaignSeed seed)
+    {
+        _pendingCampaignSeed = seed;
+        _sidebar.SelectKey("campaigns");
+    }
+
     private void BuildLayout()
     {
         var pad = LogicalToDeviceUnits(Theme.SpaceMd);
@@ -532,12 +541,21 @@ public partial class MainShell : Form
             leadMap.PendingLeadId = leadId;
             _pendingLeadId = null;
         }
+        if (key == "campaigns" && _pendingCampaignSeed is { } campaignSeed
+            && view is CampaignsView campaignsView)
+        {
+            campaignsView.PendingCampaignSeed = campaignSeed;
+            _pendingCampaignSeed = null;
+        }
         if (view is BusinessIntelligenceView intelligenceView)
         {
             // A row click opens the record on the screen that already owns it. An Agent has no
             // deals module, so those rows simply stay closed instead of offering a dead hand-off.
             intelligenceView.OpenLeadRequested = _visibleKeys.Contains("parcel-map") ? ShowLead : null;
             intelligenceView.OpenDealRequested = _visibleKeys.Contains("deals") ? ShowDeal : null;
+            // The campaign hand-off exists only where the screen that continues it does.
+            intelligenceView.CreateCampaignRequested =
+                _visibleKeys.Contains("campaigns") ? StartCampaignFromDashboard : null;
         }
 
         if (view is ActionsView actionsView)

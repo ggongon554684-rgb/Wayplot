@@ -30,6 +30,8 @@ public partial class CampaignsView : UserControl, ICampaignsView
         _exportButton.Click += async (_, _) => await ExportAsync();
         _markSentButton.Click += async (_, _) => await MarkSentAsync();
         _cancelButton.Click += async (_, _) => await CancelAsync();
+        _deleteButton.Click += (_, _) => AsyncUiEvent.Run(
+            this, DeleteAsync, "Could not delete the campaign. Try again.");
         _archiveButton.Click += (_, _) => AsyncUiEvent.Run(
             this, ArchiveAsync, "Could not archive the campaign. Try again.");
         _refreshButton.Click += async (_, _) => await RefreshAsync();
@@ -56,7 +58,30 @@ public partial class CampaignsView : UserControl, ICampaignsView
         // The toolbar wraps as the window narrows, so its card is measured rather than fixed.
         _toolbar.ClientSizeChanged += (_, _) => FitToolbar();
         SizeChanged += (_, _) => FitToolbar();
-        Load += async (_, _) => await RefreshAsync();
+        Load += async (_, _) =>
+        {
+            await RefreshAsync();
+            // A campaign started from the dashboard continues here, after the list is loaded.
+            if (_pendingSeed is { } seed)
+            {
+                _pendingSeed = null;
+                await StartFromDashboardAsync(seed);
+            }
+        };
+    }
+
+    private BiCampaignSeed? _pendingSeed;
+
+    /// <summary>
+    /// A draft the dashboard asked for. It is applied once, when this screen loads, so the list is
+    /// already on screen before the editor opens.
+    /// </summary>
+    [System.ComponentModel.Browsable(false)]
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public BiCampaignSeed? PendingCampaignSeed
+    {
+        get => _pendingSeed;
+        set => _pendingSeed = value;
     }
 
     [System.ComponentModel.Browsable(false)]
@@ -276,19 +301,8 @@ public partial class CampaignsView : UserControl, ICampaignsView
         ApplyAvailability();
     }
 
-    private bool MatchesSelectedFilter(CampaignListItem campaign)
-    {
-        if (campaign.IsArchived)
-            return SelectedFilter == CampaignFilter.Archived;
-
-        return SelectedFilter switch
-        {
-            CampaignFilter.Finished => campaign.Status is CampaignStatus.Sent or CampaignStatus.Expired,
-            CampaignFilter.Cancelled => campaign.Status == CampaignStatus.Cancelled,
-            CampaignFilter.Archived => false,
-            _ => campaign.Status is not (CampaignStatus.Sent or CampaignStatus.Cancelled or CampaignStatus.Expired)
-        };
-    }
+    private bool MatchesSelectedFilter(CampaignListItem campaign) =>
+        CampaignsScreenState.Matches(campaign, SelectedFilter);
 
     private CampaignFilter SelectedFilter =>
         _filterCombo.SelectedItem is CampaignFilterChoice choice ? choice.Filter : CampaignFilter.Active;
@@ -298,42 +312,38 @@ public partial class CampaignsView : UserControl, ICampaignsView
         if (Presenter is null || IsDisposed) return;
 
         var selected = SelectedCampaignId is { } id && _rows.TryGetValue(id, out var row) ? row : null;
+        // Who may press what is decided in the presenter's screen state, not here; the view only
+        // applies the answer and keeps the button styling.
+        var state = CampaignsScreenState.For(
+            selected, Presenter.CanWrite, Presenter.CanReview, Presenter.CanDeleteAny);
 
-        // A control the role can never use is not drawn at all: a muted button invites a click that
-        // can only fail. Only a control that is momentarily inapplicable stays visible and muted.
-        var canWrite = Presenter.CanWrite;
-        var canReview = Presenter.CanReview;
-        var isArchived = selected?.IsArchived == true;
-        _noteLabel.Visible = canReview;
-        _noteBox.Visible = canReview;
-        var noSelection = "Select a campaign first.";
-        var reviewReason = selected is null
-            ? noSelection
-            : "Nothing is waiting for approval. Submit the draft first.";
+        _noteLabel.Visible = Presenter.CanReview;
+        _noteBox.Visible = Presenter.CanReview;
 
         ButtonStyle.ApplyAvailability(
             [
-                new ButtonAvailability(_newButton, canWrite, canWrite, null, false),
-                new ButtonAvailability(_editButton, canWrite && !isArchived, canWrite && selected?.CanEdit == true,
-                    canWrite ? noSelection : null, false),
-                new ButtonAvailability(_submitButton, canWrite && !isArchived, canWrite && selected?.CanEdit == true,
-                    canWrite ? noSelection : null, false),
-                new ButtonAvailability(_approveButton, canReview && !isArchived, canReview && selected?.CanReview == true,
-                    reviewReason, ButtonKind.Secondary),
-                new ButtonAvailability(_rejectButton, canReview && !isArchived, canReview && selected?.CanReview == true,
-                    reviewReason, ButtonKind.Secondary),
-                new ButtonAvailability(_exportButton, canWrite && !isArchived, canWrite && selected?.CanExport == true,
-                    "An approved campaign can be exported.", false),
-                new ButtonAvailability(_markSentButton, canWrite && !isArchived, canWrite && selected?.CanMarkSent == true,
-                    "Export an approved campaign first.", false),
-                new ButtonAvailability(_cancelButton, canWrite && !isArchived, canWrite && selected?.CanCancel == true,
-                    canWrite ? noSelection : null, false),
-                new ButtonAvailability(_archiveButton, canWrite && selected?.CanArchive == true,
-                    canWrite && selected?.CanArchive == true, null, ButtonKind.Navy),
-                new ButtonAvailability(_refreshButton, true, true, null, false)
+                Availability(_newButton, state.New, false),
+                Availability(_editButton, state.Edit, false),
+                Availability(_submitButton, state.Submit, false),
+                Availability(_approveButton, state.Approve, ButtonKind.Secondary),
+                Availability(_rejectButton, state.Reject, ButtonKind.Secondary),
+                Availability(_exportButton, state.Export, false),
+                Availability(_markSentButton, state.MarkSent, false),
+                Availability(_cancelButton, state.Cancel, false),
+                Availability(_deleteButton, state.Delete, ButtonKind.Danger),
+                Availability(_archiveButton, state.Archive, ButtonKind.Navy),
+                Availability(_refreshButton, state.Refresh, false)
             ],
             _toolTip);
     }
+
+    private static ButtonAvailability Availability(
+        Button button, CampaignButtonState state, ButtonKind kind) =>
+        new(button, state.Visible, state.Enabled, state.Reason, kind);
+
+    private static ButtonAvailability Availability(
+        Button button, CampaignButtonState state, bool primary) =>
+        new(button, state.Visible, state.Enabled, state.Reason, primary);
 
     private async Task NewAsync()
     {
@@ -364,6 +374,54 @@ public partial class CampaignsView : UserControl, ICampaignsView
         var parcels = await Presenter.ParcelsAsync();
         using var dialog = new CampaignDialog();
         dialog.LoadDetail(loaded.Value, parcels.Ok ? parcels.Value ?? [] : []);
+        dialog.PreviewRequested = Presenter.PreviewAsync;
+        if (dialog.ShowDialog(this) != DialogResult.OK || dialog.Draft is null)
+            return;
+
+        var saved = await Presenter.SaveAsync(dialog.Draft);
+        ShowStatus(saved.Message, !saved.Ok);
+    }
+
+    /// <summary>
+    /// Deletes the selected campaign with the reason the person gives. The service decides who may
+    /// delete what; the dialog only collects the reason it requires.
+    /// </summary>
+    private async Task DeleteAsync()
+    {
+        if (Presenter is null || SelectedCampaignId is not { } id
+            || !_rows.TryGetValue(id, out var row))
+            return;
+
+        using var dialog = new CampaignDeletionDialog(row.Name);
+        if (dialog.ShowDialog(this) != DialogResult.OK)
+            return;
+
+        await Presenter.DeleteAsync(id, new CampaignDeleteRequest(row.Version, dialog.Reason, dialog.Note));
+    }
+
+    /// <summary>
+    /// Starts a draft from a dashboard card: the draft is written with the reason and the card it
+    /// came from, then the editor opens so the message and the audience are chosen there.
+    /// </summary>
+    public async Task StartFromDashboardAsync(BiCampaignSeed seed)
+    {
+        if (Presenter is null || IsDisposed) return;
+
+        var created = await Presenter.CreateDraftAsync(new CampaignCreateRequest(
+            seed.SuggestedName, seed.Note, CampaignChannel.Sms,
+            OriginKpiKey: seed.KpiKey, OriginRowKey: seed.RowKey));
+        if (!created.Ok || created.Value is null)
+        {
+            ShowStatus(created.Message, true);
+            return;
+        }
+
+        ShowStatus(created.Message, false);
+        await RefreshAsync();
+
+        var parcels = await Presenter.ParcelsAsync();
+        using var dialog = new CampaignDialog();
+        dialog.LoadDetail(created.Value, parcels.Ok ? parcels.Value ?? [] : []);
         dialog.PreviewRequested = Presenter.PreviewAsync;
         if (dialog.ShowDialog(this) != DialogResult.OK || dialog.Draft is null)
             return;
@@ -473,8 +531,6 @@ public partial class CampaignsView : UserControl, ICampaignsView
 
         await Presenter.ArchiveAsync(id, row.Version);
     }
-
-    private enum CampaignFilter { Active, Finished, Cancelled, Archived }
 
     private sealed record CampaignFilterChoice(CampaignFilter Filter, string Label)
     {

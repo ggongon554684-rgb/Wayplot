@@ -350,3 +350,22 @@ Shell at the minimum window
 - Verify **Parcel map** photo thumbnail load (`GET /api/v1/parcel-photos/parcels/{id}`), photo upload (`POST`), full-resolution viewer (`GET /api/v1/parcel-photos/{photoId}/image`), and photo removal (`DELETE`) all hit `WayPlot.api`, and Branch Manager sees read-only thumbnails.
 - Proof step: stop `WayPlot.api`, select another parcel, and verify photo loading fails with `Could not reach the server. Check the connection and try again.`
 - See [API_PASS_2E_LIVE.md](./tests/API_PASS_2E_LIVE.md) for the full live checklist.
+
+## Phase 3 — Business Intelligence UI corrections
+
+- Open **Business intelligence** as Tenant Admin.
+- Verify clicking a chart opens the enlarged view (big chart, every row, three-line row explanation), and that a bar still opens just its month.
+- Verify a KPI card opens its table and that selecting a row shows `What this is`, `How it is worked out` and `What a Tenant Admin can do`, built only from numbers already on the row.
+- Verify **Custom range** with **From** / **To** filters every card, chart and table, that the caption names both dates, that a backwards range is corrected, and that choosing a preset turns the range off.
+- Verify **Customer satisfaction** shows `Logged by` and `Who`, `What`, `Kind`, `When`, `Where`, `Why`, and that a Branch Manager reads `Hidden for your role.` in **Why**.
+- Verify text columns are left aligned and amount columns are right aligned on the cards and in every table.
+- See [PHASE_3_BI_UI.md](./tests/PHASE_3_BI_UI.md) for the full manual checklist.
+
+## Phase 4 — Draft-first campaigns, delete with a reason, dashboard hand-off
+
+- Open **Business intelligence** as Tenant Admin at the minimum window; verify the filter card shows every filter and both buttons with nothing clipped, and that it grows when the filters wrap.
+- Open a KPI table, select a row, press **Create campaign from this**; verify the Campaigns screen opens with a draft that already carries the campaign name, the reason and the card it came from.
+- Verify **Submit** before an audience is chosen is refused with `Choose the audience before submitting the campaign.`
+- Verify **Delete** asks for one of the seven reasons, that `Other reason` needs a note, and that a deleted campaign disappears from the list but still appears on the dashboard under `Deleted campaigns by reason`.
+- Verify an Agent can delete only their own draft, a Branch Manager cannot delete, and a Super Admin reaches no campaign data.
+- See [PHASE_4_CAMPAIGNS.md](./tests/PHASE_4_CAMPAIGNS.md) for the full manual checklist.

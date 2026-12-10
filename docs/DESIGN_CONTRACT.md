@@ -303,7 +303,7 @@ Status flow: `Draft → PendingApproval → Approved | Draft (rejected, with a n
 | --- | --- | --- |
 | `LoadAsync` | Campaigns screen | Agent: own campaigns; Tenant Admin: workspace; Branch Manager: branch, read-only |
 | `GetAsync` | Campaigns screen | Same scope; a campaign outside it is "not found" |
-| `SaveDraftAsync` | Campaign editor | Agent edits own drafts only; the Tenant Admin any. Editing an approved, submitted or rejected campaign resets it to Draft and clears the review. Sent/cancelled/expired campaigns are refused |
+| `SaveCampaignAsync` | Campaign editor | The one save path, in one transaction: the campaign, its promotions and its audience. Agent edits own drafts only; the Tenant Admin any. Editing an approved, submitted or rejected campaign resets it to Draft and clears the review. Sent/cancelled/expired campaigns are refused |
 | `PreviewAudienceAsync` | Campaign editor | Tier B write permission; returns counts only (eligible, removed for no consent, matched), never a name or address |
 | `SubmitAsync` | Campaign editor | Tier B write; refuses an empty audience, a past `ValidTo`, an empty body and a channel where nobody has consented; stores `RecipientCount` |
 | `ApproveAsync` / `RejectAsync` | Campaigns screen | Tenant Admin only, `PendingApproval` only, stale version refused, rejection needs a note |
@@ -335,3 +335,43 @@ promo.
 | `MarkPaymentReminderTextedAsync(signature)` | Actions detail card | Same checks; writes one `MessageLog` (`Kind = PaymentReminder`, `Sent`, `SentVia = "manual"`); the reminder is not dismissed |
 
 The Actions card says the app prepares the text and records it; it does not send anything.
+
+## Draft-first campaigns, delete with a reason (Phase 4)
+
+- `ICampaignService.CreateDraftAsync(CampaignCreateRequest)` starts a campaign as `Draft`: a name, a
+  required `Reason` (500 characters) and a channel, plus the optional offer, parcel and dates. No
+  audience is stored, and `AudienceJson` stays empty, which is deliberately not `{}` ("everyone").
+- `CampaignDraft` carries `Reason`, `OriginKpiKey` and `OriginRowKey`. `Validate` refuses a blank
+  reason. A draft may be saved with an empty body: the body is required only at submit, where
+  `SubmitAsync` refuses an empty `AudienceJson` with `Choose the audience before submitting the
+  campaign.` and an empty body with `Write the message before submitting it.`
+- `SaveCampaignAsync(CampaignDraft)` writes the campaign, its promotions and its audience in one
+  transaction with one save, so a draft can never be stored without the audience it saved with. A
+  failure at any step stores nothing.
+- Promotions are their own table, `CampaignPromotions` (`CampaignId` FK, `Label`, one row per label,
+  unique filtered to `[IsDeleted] = 0`). `Campaigns.PromotionsJson` was dropped after the migration
+  backfilled every existing array into rows. `CampaignDetail.Promotions` keeps its shape.
+- New tenant table `CampaignAudience` (`CampaignAudienceMember`): `CampaignId`, `ContactId`,
+  `Channel`, `ConsentSnapshotAtUtc`, plus audit columns, soft-delete filter and `Version`. Unique
+  index `UX_CampaignAudience_Campaign_Contact_Channel` filtered to `[IsDeleted] = 0`.
+  `SelectAudienceAsync(Guid, CampaignAudienceSelection)` re-runs `CampaignAudience.Eligible`,
+  replaces the rows and sets `RecipientCount`.
+- The snapshot records consent at the moment the audience was chosen. Export, submit and
+  mark-as-sent still re-read consent, so a withdrawn consent is never overridden by a stored row.
+- `CampaignDeletionReason` (text column, appended last): `NoResponse`, `NoLeadsGenerated`,
+  `LotNoLongerAvailable`, `PriceOrOfferChanged`, `WrongAudience`, `SentInError`, `Other`.
+  `DeleteAsync(Guid, CampaignDeleteRequest)` lets a Tenant Admin delete a campaign in any state and
+  an Agent only their own draft; a Branch Manager is refused as read-only and a Super Admin by
+  `TenantAccessPolicy`. `Other` requires a note. It runs in `ExecuteInTransactionAsync` with the
+  `Version` token and records `IsDeleted`, `DeletionReason`, `DeletionNote`, `DeletedAtUtc` and
+  `DeletedByStaffId`, so the reason survives the global soft-delete filter.
+- `LoadDeletionReasonsAsync()` returns counts per reason only, never a name.
+- The dashboard loads deleted campaigns through `IgnoreQueryFilters()` inside the caller's scope and
+  adds the `campaigns-deleted` donut chart and table (`Deleted`, `Campaign`, `Channel`, `Reason`,
+  `Note`). `BiRowAnalysis` explains that row. The dashboard has eight chart cards.
+- The BI drilldown offers `Create campaign from this` only when the Campaigns screen is in the
+  workspace. It returns a `BiCampaignSeed`; `MainShell.StartCampaignFromDashboard` switches to
+  Campaigns, and `CampaignsView.PendingCampaignSeed` writes the draft with its origin, then opens the
+  editor.
+- One additive migration `20261210144257_Phase4CampaignDeletion`, the
+  `TenantMigrator.ExpectedLastMigration` bump, and the idempotent `docs/sql/phase4.sql`.

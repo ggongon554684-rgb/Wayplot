@@ -36,6 +36,9 @@ public sealed class CampaignsPresenter(
 
     public bool CanReview => campaigns.CanReview;
 
+    /// <summary>True when this session may delete any campaign, which is a Tenant Admin's rule.</summary>
+    public bool CanDeleteAny => campaigns.CanReview;
+
     public string? WriteUnavailableReason => campaigns.WriteUnavailableReason;
 
     public Task<ServiceResult<IReadOnlyList<ParcelDto>>> ParcelsAsync() => parcels.ListAsync();
@@ -62,9 +65,27 @@ public sealed class CampaignsPresenter(
 
     public Task<ServiceResult<CampaignDetail>> GetAsync(Guid id) => campaigns.GetAsync(id);
 
+    /// <summary>Starts a campaign as a draft, with the reason and the dashboard card it came from.</summary>
+    public async Task<ServiceResult<CampaignDetail>> CreateDraftAsync(CampaignCreateRequest request)
+    {
+        var created = await campaigns.CreateDraftAsync(request);
+        await AfterWriteAsync(created.Ok, created.Message);
+        return created;
+    }
+
+    public async Task DeleteAsync(Guid id, CampaignDeleteRequest request) =>
+        await AfterWriteAsync(await campaigns.DeleteAsync(id, request));
+
+    public Task<ServiceResult<IReadOnlyList<CampaignDeletionSummary>>> DeletionReasonsAsync() =>
+        campaigns.LoadDeletionReasonsAsync();
+
+    /// <summary>
+    /// Saves the editor in one service call. The service writes the campaign, its promotions and its
+    /// audience in one transaction, so a draft can never be stored without the audience it saved with.
+    /// </summary>
     public async Task<ServiceResult<CampaignDetail>> SaveAsync(CampaignDraft draft)
     {
-        var saved = await campaigns.SaveDraftAsync(draft);
+        var saved = await campaigns.SaveCampaignAsync(draft);
         await AfterWriteAsync(saved.Ok, saved.Message);
         return saved;
     }
