@@ -14,8 +14,8 @@ public sealed record AdminReviewData(
     IReadOnlyList<ServiceCaseListItem> ArchivedCases);
 
 public sealed class AdminReviewPresenter(
-    DealService deals,
-    CommissionService commissions,
+    IDealService deals,
+    ICommissionService commissions,
     IPipelineStageProvider pipelineStages,
     IServiceCaseService? serviceCases = null,
     StaffService? staff = null)

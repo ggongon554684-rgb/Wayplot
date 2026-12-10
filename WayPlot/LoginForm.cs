@@ -1,4 +1,4 @@
-﻿using WayPlot.domain.Contracts;
+using WayPlot.domain.Contracts;
 using WayPlot.infrastructure.Data.Seed;
 using WayPlot.infrastructure.Tenancy;
 using WayPlot.UI;
@@ -18,11 +18,11 @@ public partial class LoginForm : DialogBase
     private readonly SessionStarter _sessionStarter;
     private readonly TenantSeeder _seeder;
     private readonly Func<LoginResult, MainShell> _shellFactory;
-    private readonly DealService _dealService;
+    private readonly IDealService _dealService;
     private readonly ILogger<LoginForm> _logger;
 
     public LoginForm(AuthClient auth, SessionStarter sessionStarter, TenantSeeder seeder,
-        Func<LoginResult, MainShell> shellFactory, DealService dealService, ILogger<LoginForm> logger)
+        Func<LoginResult, MainShell> shellFactory, IDealService dealService, ILogger<LoginForm> logger)
     {
         _auth = auth;
         _sessionStarter = sessionStarter;

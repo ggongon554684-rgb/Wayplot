@@ -33,10 +33,10 @@ public static class AppModules
                     view.ConfigureMapTiles(mapTileOptions);
                     view.Presenter = new ParcelMapPresenter(
                         view, services.GetRequiredService<IParcelService>(), services.GetRequiredService<ILeadService>(),
-                        services.GetRequiredService<DealService>(),
+                        services.GetRequiredService<IDealService>(),
                         services.GetRequiredService<IContactService>(), services.GetRequiredService<IInteractionService>(),
                         services.GetRequiredService<ParcelPhotoService>(),
-                        services.GetRequiredService<DocumentService>(),
+                        services.GetRequiredService<IDocumentService>(),
                         services.GetRequiredService<TenantAccessPolicy>(),
                         services.GetRequiredService<ICurrentUser>(),
                         services.GetRequiredService<ITenantFeatures>(),
@@ -59,8 +59,8 @@ public static class AppModules
                         services.GetRequiredService<ILeadService>(),
                         services.GetRequiredService<ParcelService>(),
                         services.GetRequiredService<StaffService>(),
-                        services.GetRequiredService<DealService>(),
-                        services.GetRequiredService<DocumentService>(),
+                        services.GetRequiredService<IDealService>(),
+                        services.GetRequiredService<IDocumentService>(),
                         services.GetRequiredService<ICurrentUser>(),
                         services.GetRequiredService<ITenantFeatures>(),
                         services.GetRequiredService<TenantAccessPolicy>(),
@@ -100,9 +100,9 @@ public static class AppModules
                     var view = new DealsView();
                     view.Presenter = new DealsPresenter(
                         view,
-                        services.GetRequiredService<DealService>(),
-                        services.GetRequiredService<LandownerPayoutService>(),
-                        services.GetRequiredService<DocumentService>(),
+                        services.GetRequiredService<IDealService>(),
+                        services.GetRequiredService<ILandownerPayoutService>(),
+                        services.GetRequiredService<IDocumentService>(),
                         services.GetRequiredService<ICurrentUser>(),
                         services.GetRequiredService<IPipelineStageProvider>(),
                         services.GetRequiredService<ITenantFeatures>());
@@ -119,7 +119,7 @@ public static class AppModules
                     var view = new CommissionsView();
                     view.Presenter = new CommissionsPresenter(
                         view,
-                        services.GetRequiredService<CommissionService>(),
+                        services.GetRequiredService<ICommissionService>(),
                         services.GetRequiredService<ICurrentUser>(),
                         services.GetRequiredService<ITenantFeatures>(),
                         services.GetRequiredService<CompanyProfileService>(),
@@ -216,8 +216,8 @@ public static class AppModules
                 {
                     var view = new AdminReviewView();
                     view.Presenter = new AdminReviewPresenter(
-                        services.GetRequiredService<DealService>(),
-                        services.GetRequiredService<CommissionService>(),
+                        services.GetRequiredService<IDealService>(),
+                        services.GetRequiredService<ICommissionService>(),
                         services.GetRequiredService<IPipelineStageProvider>(),
                         services.GetRequiredService<IServiceCaseService>(),
                         services.GetRequiredService<StaffService>());

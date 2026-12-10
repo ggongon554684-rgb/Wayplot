@@ -9,6 +9,7 @@ using WayPlot.domain.Repositories;
 using WayPlot.domain.Services.Admin;
 using WayPlot.domain.Services.DataCollection;
 using WayPlot.domain.Services.Intelligence;
+using WayPlot.domain.Services.MainTransaction;
 using WayPlot.infrastructure.Data;
 using WayPlot.infrastructure.Events;
 using WayPlot.infrastructure.Repositories;
@@ -73,6 +74,16 @@ public static class TenantApiExtensions
         services.AddScoped<IInteractionService>(sp => sp.GetRequiredService<InteractionService>());
         services.AddScoped<ServiceCaseService>();
         services.AddScoped<IServiceCaseService>(sp => sp.GetRequiredService<ServiceCaseService>());
+
+        // Phase 2b: Deals, payments, commissions, landowner payouts, and documents.
+        services.AddScoped<CommissionService>();
+        services.AddScoped<ICommissionService>(sp => sp.GetRequiredService<CommissionService>());
+        services.AddScoped<DealService>();
+        services.AddScoped<IDealService>(sp => sp.GetRequiredService<DealService>());
+        services.AddScoped<LandownerPayoutService>();
+        services.AddScoped<ILandownerPayoutService>(sp => sp.GetRequiredService<LandownerPayoutService>());
+        services.AddScoped<DocumentService>();
+        services.AddScoped<IDocumentService>(sp => sp.GetRequiredService<DocumentService>());
 
         // TenantMigrator runs at startup, in its own scope, before any request exists. It keeps the
         // identity startup has always used: the (still empty) SessionContext singleton, not a

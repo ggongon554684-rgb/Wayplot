@@ -383,6 +383,10 @@ public sealed class StructuralSmokeTests
             services[typeof(WayPlot.domain.Services.Intelligence.LeadScoringRulesService)];
         services[typeof(IInteractionService)] = services[typeof(InteractionService)];
         services[typeof(IServiceCaseService)] = services[typeof(ServiceCaseService)];
+        services[typeof(IDealService)] = services[typeof(DealService)];
+        services[typeof(ICommissionService)] = services[typeof(CommissionService)];
+        services[typeof(ILandownerPayoutService)] = services[typeof(LandownerPayoutService)];
+        services[typeof(IDocumentService)] = services[typeof(DocumentService)];
         return new DictionaryServices(services);
     }
 

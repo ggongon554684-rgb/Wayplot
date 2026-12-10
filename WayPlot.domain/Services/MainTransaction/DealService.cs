@@ -17,7 +17,7 @@ public sealed class DealService(
     CommissionService commissions,
     TenantAccessPolicy access,
     TimeProvider timeProvider,
-    IPipelineStageProvider pipelineStages)
+    IPipelineStageProvider pipelineStages) : IDealService
 {
     private const decimal MaximumPrice = 9999999999999999.99m;
 

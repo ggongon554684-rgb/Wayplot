@@ -9,7 +9,7 @@ namespace WayPlot.domain.Services.DataCollection;
 public sealed class DocumentService(
     ITenantUnitOfWorkFactory uowFactory,
     TenantAccessPolicy access,
-    ITenantFeatures features)
+    ITenantFeatures features) : IDocumentService
 {
     private const string DealNotFoundMessage = "Cannot view deal documents: the deal was not found.";
     private const string ParcelNotFoundMessage =

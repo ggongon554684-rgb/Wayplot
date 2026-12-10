@@ -32,9 +32,9 @@ public sealed record DealActionStates(
 
 public sealed class DealsPresenter(
     IDealsView view,
-    DealService deals,
-    LandownerPayoutService landownerPayouts,
-    DocumentService documents,
+    IDealService deals,
+    ILandownerPayoutService landownerPayouts,
+    IDocumentService documents,
     ICurrentUser user,
     IPipelineStageProvider pipelineStages,
     ITenantFeatures? features = null)

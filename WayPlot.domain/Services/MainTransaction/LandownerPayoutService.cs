@@ -12,7 +12,7 @@ public sealed class LandownerPayoutService(
     ITenantUnitOfWorkFactory uowFactory,
     TenantAccessPolicy access,
     IClock clock,
-    IDomainEventDispatcher events)
+    IDomainEventDispatcher events) : ILandownerPayoutService
 {
     public async Task<ServiceResult<LandownerPayoutsSummary>> ListPayoutsForDealAsync(Guid dealId)
     {

@@ -16,7 +16,7 @@ public sealed class CommissionService(
     IClock clock,
     ITenantFeatures features,
     TenantAccessPolicy access,
-    IDomainEventDispatcher events)
+    IDomainEventDispatcher events) : ICommissionService
 {
     private const string RulesSettingKey = "deals.commission-rules";
     private const string CompanyRecipientRole = "Company";

@@ -322,3 +322,10 @@ Shell at the minimum window
 - Verify **Pipeline summary** (board load, **Configure stages**, **Scoring rules**), **Parcel map** (lead list, lead file, log interaction), **Contacts** (lead history, **Feedback & cases**, **Record case**), and **Review** (open complaints, archived cases) all hit `WayPlot.api`.
 - Proof step: stop `WayPlot.api`, refresh **Pipeline summary** and open a contact in **Contacts**, and verify both report `Could not reach the server. Check the connection and try again.`
 - See [API_PASS_2A_LIVE.md](./tests/API_PASS_2A_LIVE.md) for the full live checklist.
+
+## Phase 2b — Deals, Payments, Commissions, Landowner Payouts & Documents API
+
+- Start `WayPlot.api` (`http://localhost:5039`), then launch `WayPlot` with `Api__UseDealsApi=true`, `Api__UseCommissionsApi=true`, `Api__UsePayoutsApi=true`, and `Api__UseDocumentsApi=true`.
+- Verify sign-in status refresh (`POST /api/v1/deals/refresh-statuses`), **Deals & payments** (deal list, payment list, **Landowner payouts**, **Documents**), **Parcel map** (parcel documents), **Commissions** (payout list, **Commission rules**), **Contacts** (deal summaries and deal documents), and **Review** (admin review queue and unpaid payouts) all hit `WayPlot.api`.
+- Proof step: stop `WayPlot.api`, refresh **Deals & payments** and **Commissions**, and open **Landowner payouts** / **Documents**; verify all report `Could not reach the server. Check the connection and try again.`
+- See [API_PASS_2B_LIVE.md](./tests/API_PASS_2B_LIVE.md) for the full live checklist.

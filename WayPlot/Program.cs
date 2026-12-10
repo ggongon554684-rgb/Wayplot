@@ -113,6 +113,35 @@ internal static class Program
             ? sp.GetRequiredService<ApiServiceCaseService>()
             : sp.GetRequiredService<ServiceCaseService>());
 
+        // Phase 2b switches: Deals/payments, Commissions, Landowner payouts, and Documents.
+        var useDealsApi = bool.TryParse(builder.Configuration["Api:UseDealsApi"], out var dealsApi)
+            && dealsApi;
+        builder.Services.AddSingleton<ApiDealService>();
+        builder.Services.AddSingleton<IDealService>(sp => useDealsApi
+            ? sp.GetRequiredService<ApiDealService>()
+            : sp.GetRequiredService<DealService>());
+
+        var useCommissionsApi = bool.TryParse(builder.Configuration["Api:UseCommissionsApi"], out var commissionsApi)
+            && commissionsApi;
+        builder.Services.AddSingleton<ApiCommissionService>();
+        builder.Services.AddSingleton<ICommissionService>(sp => useCommissionsApi
+            ? sp.GetRequiredService<ApiCommissionService>()
+            : sp.GetRequiredService<CommissionService>());
+
+        var usePayoutsApi = bool.TryParse(builder.Configuration["Api:UsePayoutsApi"], out var payoutsApi)
+            && payoutsApi;
+        builder.Services.AddSingleton<ApiLandownerPayoutService>();
+        builder.Services.AddSingleton<ILandownerPayoutService>(sp => usePayoutsApi
+            ? sp.GetRequiredService<ApiLandownerPayoutService>()
+            : sp.GetRequiredService<LandownerPayoutService>());
+
+        var useDocumentsApi = bool.TryParse(builder.Configuration["Api:UseDocumentsApi"], out var documentsApi)
+            && documentsApi;
+        builder.Services.AddSingleton<ApiDocumentService>();
+        builder.Services.AddSingleton<IDocumentService>(sp => useDocumentsApi
+            ? sp.GetRequiredService<ApiDocumentService>()
+            : sp.GetRequiredService<DocumentService>());
+
         // The shell is built after login, from the signed-in user's LoginResult.
         builder.Services.AddSingleton<Func<LoginResult, MainShell>>(sp => login =>
         {

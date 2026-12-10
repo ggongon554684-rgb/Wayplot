@@ -23,7 +23,7 @@ public sealed record CommissionActionStates(
 
 public sealed class CommissionsPresenter(
     ICommissionsView view,
-    CommissionService commissions,
+    ICommissionService commissions,
     ICurrentUser user,
     ITenantFeatures features,
     CompanyProfileService companyProfile,

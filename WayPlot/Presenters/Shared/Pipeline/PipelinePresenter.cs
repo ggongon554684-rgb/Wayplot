@@ -19,7 +19,7 @@ public sealed class PipelinePresenter(
     ILeadService leads,
     IInteractionService interactions,
     ParcelService parcels,
-    DealService deals,
+    IDealService deals,
     StaffService staff,
     IPipelineStageProvider stages,
     IPipelineConfigService pipelineConfig,
