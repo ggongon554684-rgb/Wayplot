@@ -40,7 +40,7 @@ public static class AppModules
                         services.GetRequiredService<TenantAccessPolicy>(),
                         services.GetRequiredService<ICurrentUser>(),
                         services.GetRequiredService<ITenantFeatures>(),
-                        services.GetRequiredService<CampaignService>());
+                        services.GetRequiredService<ICampaignService>());
                     view.DocumentsDialogFactory = () => services.GetRequiredService<DocumentsDialog>();
                     return view;
                 },
@@ -65,7 +65,7 @@ public static class AppModules
                         services.GetRequiredService<ITenantFeatures>(),
                         services.GetRequiredService<TenantAccessPolicy>(),
                         services.GetRequiredService<IPipelineStageProvider>(),
-                        services.GetRequiredService<CampaignService>(),
+                        services.GetRequiredService<ICampaignService>(),
                         services.GetRequiredService<IServiceCaseService>());
                     view.DocumentsDialogFactory = () => services.GetRequiredService<DocumentsDialog>();
                     return view;
@@ -138,7 +138,7 @@ public static class AppModules
                     view.ConfigureMapTiles(mapTileOptions);
                     view.Presenter = new BusinessIntelligencePresenter(
                         view,
-                        services.GetRequiredService<BusinessIntelligenceService>());
+                        services.GetRequiredService<IBusinessIntelligenceService>());
                     return view;
                 },
                 Roles.TenantAdmin, Roles.BranchManager)
@@ -154,7 +154,7 @@ public static class AppModules
                     view.ConfigureMapTiles(mapTileOptions);
                     view.Presenter = new BusinessIntelligencePresenter(
                         view,
-                        services.GetRequiredService<BusinessIntelligenceService>());
+                        services.GetRequiredService<IBusinessIntelligenceService>());
                     return view;
                 },
                 Roles.Agent)
@@ -167,9 +167,9 @@ public static class AppModules
                     var view = new ActionsView();
                     view.Presenter = new ActionInboxPresenter(
                         view,
-                        services.GetRequiredService<ActionInboxService>(),
-                        services.GetRequiredService<ActionRulesService>(),
-                        services.GetRequiredService<MessageService>());
+                        services.GetRequiredService<IActionInboxService>(),
+                        services.GetRequiredService<IActionRulesService>(),
+                        services.GetRequiredService<IMessageService>());
                     return view;
                 },
                 Roles.TenantAdmin, Roles.BranchManager, Roles.Agent)
@@ -182,8 +182,8 @@ public static class AppModules
                     var view = new CampaignsView();
                     view.Presenter = new CampaignsPresenter(
                         view,
-                        services.GetRequiredService<CampaignService>(),
-                        services.GetRequiredService<ParcelService>());
+                        services.GetRequiredService<ICampaignService>(),
+                        services.GetRequiredService<IParcelService>());
                     return view;
                 },
                 Roles.TenantAdmin, Roles.BranchManager, Roles.Agent)

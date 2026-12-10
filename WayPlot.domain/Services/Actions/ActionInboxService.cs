@@ -15,7 +15,7 @@ namespace WayPlot.domain.Services.Actions;
 public sealed class ActionInboxService(
     ITenantUnitOfWorkFactory uowFactory,
     TenantAccessPolicy access,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider) : IActionInboxService
 {
     private const string LoadFailed =
         "The reminders could not be loaded. Check the database connection and try again.";

@@ -23,7 +23,7 @@ public sealed class CampaignService(
     IClock clock,
     ITenantFeatures features,
     ICampaignScoringRules scoringRules,
-    IDomainEventDispatcher events)
+    IDomainEventDispatcher events) : ICampaignService
 {
     public const string NotInPlanMessage = "Promo campaigns are not included in your plan.";
     public const string ConflictMessage = "The campaign changed at the same time. Refresh and try again.";

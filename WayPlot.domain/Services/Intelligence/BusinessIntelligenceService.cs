@@ -18,7 +18,7 @@ public sealed class BusinessIntelligenceService(
     TenantAccessPolicy access,
     IClock clock,
     IPipelineStageProvider pipelineStages,
-    ICurrentUser user)
+    ICurrentUser user) : IBusinessIntelligenceService
 {
     public const string OwnPerformanceOnlyMessage = "Agents can only view their own performance.";
 

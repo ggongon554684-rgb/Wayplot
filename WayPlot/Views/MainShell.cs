@@ -11,7 +11,7 @@ public partial class MainShell : Form
     private readonly IReadOnlyDictionary<string, Func<Control>> _views;
     private static readonly TimeSpan ReminderRefreshInterval = TimeSpan.FromSeconds(30);
 
-    private readonly ActionInboxService? _reminders;
+    private readonly IActionInboxService? _reminders;
     private readonly ToolTip _reminderTip = new();
     private ReminderBell? _reminderBell;
     private ReminderPopup? _reminderPopup;
@@ -100,7 +100,7 @@ public partial class MainShell : Form
     public MainShell(
         MainShellPresenter presenter,
         IReadOnlyDictionary<string, Func<Control>>? views = null,
-        ActionInboxService? reminders = null)
+        IActionInboxService? reminders = null)
     {
         _presenter = presenter;
         _views = views ?? new Dictionary<string, Func<Control>>();

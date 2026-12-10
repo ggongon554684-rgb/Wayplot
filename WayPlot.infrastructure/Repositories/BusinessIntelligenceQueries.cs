@@ -16,10 +16,18 @@ namespace WayPlot.infrastructure.Repositories;
 internal sealed class BusinessIntelligenceQueries(ITenantDbContextFactory factory, TenantSession session)
     : IBusinessIntelligenceQueries
 {
-    public async Task<BiRecords> LoadAsync(
-        TenantDataScope scope, Guid? caseAgentFilter = null, Guid? excludedCaseSubjectStaffId = null)
+    public Task<BiRecords> LoadAsync(
+        TenantDataScope scope, Guid? caseAgentFilter = null, Guid? excludedCaseSubjectStaffId = null) =>
+        LoadCoreAsync(factory, session.ConnectionString, scope, caseAgentFilter, excludedCaseSubjectStaffId);
+
+    internal static async Task<BiRecords> LoadCoreAsync(
+        ITenantDbContextFactory factory,
+        string connectionString,
+        TenantDataScope scope,
+        Guid? caseAgentFilter = null,
+        Guid? excludedCaseSubjectStaffId = null)
     {
-        await using var db = factory.Create(session.ConnectionString);
+        await using var db = factory.Create(connectionString);
 
         IQueryable<Deal> deals = db.Deals.AsNoTracking()
             .Include(deal => deal.Lead).ThenInclude(lead => lead.Contact)

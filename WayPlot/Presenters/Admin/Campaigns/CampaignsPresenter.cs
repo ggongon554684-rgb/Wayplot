@@ -26,8 +26,8 @@ public interface ICampaignsView
 /// </summary>
 public sealed class CampaignsPresenter(
     ICampaignsView view,
-    CampaignService campaigns,
-    ParcelService parcels)
+    ICampaignService campaigns,
+    IParcelService parcels)
 {
     private int _latest;
     private IReadOnlyList<CampaignListItem> _rows = [];

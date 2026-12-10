@@ -1,0 +1,99 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using WayPlot.domain.Common;
+using WayPlot.domain.Contracts;
+using WayPlot.domain.Services.Campaigns;
+
+namespace WayPlot.api.Controllers.Shared.Campaigns;
+
+/// <summary>
+/// Tier B promo campaign lifecycle and message-log endpoints. Deliberately thin: bind the request,
+/// call ICampaignService, return the envelope. Role gating refuses wrong JWT roles; tier, consent,
+/// ownership, approval, expiry, and version checks stay in CampaignService.
+/// </summary>
+[ApiController]
+[Route("api/v1/campaigns")]
+[Authorize(Roles = TenantRoles)]
+public sealed class CampaignsController(ICampaignService campaigns) : ControllerBase
+{
+    private const string TenantRoles = $"{Roles.TenantAdmin},{Roles.BranchManager},{Roles.Agent}";
+    private const string MutatorRoles = $"{Roles.TenantAdmin},{Roles.Agent}";
+
+    [HttpGet]
+    public async Task<ServiceResultEnvelope<IReadOnlyList<CampaignListItem>>> LoadAsync(
+        [FromQuery] bool archivedOnly = false) =>
+        ServiceResultEnvelope<IReadOnlyList<CampaignListItem>>.From(await campaigns.LoadAsync(archivedOnly));
+
+    [HttpGet("{id:guid}")]
+    public async Task<ServiceResultEnvelope<CampaignDetail>> GetAsync(Guid id) =>
+        ServiceResultEnvelope<CampaignDetail>.From(await campaigns.GetAsync(id));
+
+    [HttpPost("draft")]
+    [Authorize(Roles = MutatorRoles)]
+    public async Task<ServiceResultEnvelope<CampaignDetail>> SaveDraftAsync(
+        [FromBody] CampaignDraft draft) =>
+        ServiceResultEnvelope<CampaignDetail>.From(await campaigns.SaveDraftAsync(draft));
+
+    [HttpPost("preview-audience")]
+    [Authorize(Roles = MutatorRoles)]
+    public async Task<ServiceResultEnvelope<CampaignAudiencePreview>> PreviewAudienceAsync(
+        [FromBody] CampaignDraft draft) =>
+        ServiceResultEnvelope<CampaignAudiencePreview>.From(await campaigns.PreviewAudienceAsync(draft));
+
+    [HttpPost("{id:guid}/submit")]
+    [Authorize(Roles = MutatorRoles)]
+    public async Task<ServiceResultEnvelope<bool>> SubmitAsync(
+        Guid id, [FromBody] CampaignVersionRequest request) =>
+        ServiceResultEnvelope<bool>.From(await campaigns.SubmitAsync(id, request.Version));
+
+    [HttpPost("{id:guid}/approve")]
+    [Authorize(Roles = Roles.TenantAdmin)]
+    public async Task<ServiceResultEnvelope<bool>> ApproveAsync(
+        Guid id, [FromBody] CampaignVersionRequest request) =>
+        ServiceResultEnvelope<bool>.From(await campaigns.ApproveAsync(id, request.Version));
+
+    [HttpPost("{id:guid}/reject")]
+    [Authorize(Roles = Roles.TenantAdmin)]
+    public async Task<ServiceResultEnvelope<bool>> RejectAsync(
+        Guid id, [FromBody] RejectCampaignRequest request) =>
+        ServiceResultEnvelope<bool>.From(await campaigns.RejectAsync(id, request.Version, request.Note));
+
+    [HttpPost("{id:guid}/export")]
+    [Authorize(Roles = MutatorRoles)]
+    public async Task<ServiceResultEnvelope<CampaignExport>> ExportAsync(Guid id) =>
+        ServiceResultEnvelope<CampaignExport>.From(await campaigns.ExportAsync(id));
+
+    [HttpPost("{id:guid}/mark-sent")]
+    [Authorize(Roles = MutatorRoles)]
+    public async Task<ServiceResultEnvelope<bool>> MarkSentAsync(
+        Guid id, [FromBody] CampaignVersionRequest request) =>
+        ServiceResultEnvelope<bool>.From(await campaigns.MarkSentAsync(id, request.Version));
+
+    [HttpPost("{id:guid}/cancel")]
+    [Authorize(Roles = MutatorRoles)]
+    public async Task<ServiceResultEnvelope<bool>> CancelAsync(
+        Guid id, [FromBody] CampaignVersionRequest request) =>
+        ServiceResultEnvelope<bool>.From(await campaigns.CancelAsync(id, request.Version));
+
+    [HttpPost("{id:guid}/archive")]
+    [Authorize(Roles = MutatorRoles)]
+    public async Task<ServiceResultEnvelope<bool>> ArchiveAsync(
+        Guid id, [FromBody] CampaignVersionRequest request) =>
+        ServiceResultEnvelope<bool>.From(await campaigns.ArchiveAsync(id, request.Version));
+
+    [HttpGet("{id:guid}/messages")]
+    public async Task<ServiceResultEnvelope<IReadOnlyList<CampaignMessage>>> LoadMessagesAsync(Guid id) =>
+        ServiceResultEnvelope<IReadOnlyList<CampaignMessage>>.From(await campaigns.LoadMessagesAsync(id));
+
+    [HttpGet("contacts/{contactId:guid}/messages")]
+    public async Task<ServiceResultEnvelope<IReadOnlyList<ContactMessage>>> LoadContactMessagesAsync(
+        Guid contactId) =>
+        ServiceResultEnvelope<IReadOnlyList<ContactMessage>>.From(
+            await campaigns.LoadContactMessagesAsync(contactId));
+
+    [HttpGet("parcels/{parcelId:guid}")]
+    public async Task<ServiceResultEnvelope<IReadOnlyList<ParcelCampaign>>> LoadParcelCampaignsAsync(
+        Guid parcelId) =>
+        ServiceResultEnvelope<IReadOnlyList<ParcelCampaign>>.From(
+            await campaigns.LoadParcelCampaignsAsync(parcelId));
+}

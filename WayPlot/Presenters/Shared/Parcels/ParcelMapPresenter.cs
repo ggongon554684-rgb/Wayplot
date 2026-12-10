@@ -61,7 +61,7 @@ public sealed class ParcelMapPresenter(
     TenantAccessPolicy access,
     ICurrentUser currentUser,
     ITenantFeatures? features = null,
-    CampaignService? campaigns = null)
+    ICampaignService? campaigns = null)
 {
     private readonly Dictionary<Guid, ParcelDto> _byId = [];
     private int _selectionToken;

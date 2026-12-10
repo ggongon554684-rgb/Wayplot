@@ -1,0 +1,79 @@
+using WayPlot.domain.Common;
+using WayPlot.domain.Contracts;
+using WayPlot.domain.Interfaces;
+using WayPlot.domain.Services.Campaigns;
+using WayPlot.domain.Services.DataCollection;
+
+namespace WayPlot;
+
+/// <summary>
+/// ICampaignService over WayPlot.api. Sends the same draft/version payloads the in-process service
+/// takes and returns the same ServiceResult through <see cref="ApiCall"/>.
+/// </summary>
+public sealed class ApiCampaignService(
+    HttpClient http,
+    AuthClient auth,
+    TenantAccessPolicy access,
+    ITenantFeatures features) : ICampaignService
+{
+    private const string BaseRoute = "api/v1/campaigns";
+
+    private readonly ApiCall call = new(http, auth);
+
+    public bool CanWrite => features.Actions && (access.IsTenantAdmin || access.IsAgent);
+
+    public bool CanReview => features.Actions && access.IsTenantAdmin;
+
+    public string? WriteUnavailableReason =>
+        !features.Actions ? CampaignService.NotInPlanMessage
+        : access.MutationUnavailableReason;
+
+    public string? ReviewUnavailableReason =>
+        !features.Actions ? CampaignService.NotInPlanMessage
+        : access.IsTenantAdmin ? null
+        : "Only a Tenant Admin can approve or reject a campaign.";
+
+    public Task<ServiceResult<IReadOnlyList<CampaignListItem>>> LoadAsync(bool archivedOnly = false) =>
+        call.SendAsync<IReadOnlyList<CampaignListItem>>(
+            HttpMethod.Get,
+            archivedOnly ? $"{BaseRoute}?archivedOnly=true" : BaseRoute);
+
+    public Task<ServiceResult<CampaignDetail>> GetAsync(Guid id) =>
+        call.SendAsync<CampaignDetail>(HttpMethod.Get, $"{BaseRoute}/{id}");
+
+    public Task<ServiceResult<CampaignDetail>> SaveDraftAsync(CampaignDraft draft) =>
+        call.SendAsync<CampaignDetail>(HttpMethod.Post, $"{BaseRoute}/draft", draft);
+
+    public Task<ServiceResult<CampaignAudiencePreview>> PreviewAudienceAsync(CampaignDraft draft) =>
+        call.SendAsync<CampaignAudiencePreview>(HttpMethod.Post, $"{BaseRoute}/preview-audience", draft);
+
+    public Task<ServiceResult<bool>> SubmitAsync(Guid id, int version) =>
+        call.SendAsync<bool>(HttpMethod.Post, $"{BaseRoute}/{id}/submit", new CampaignVersionRequest(version));
+
+    public Task<ServiceResult<bool>> ApproveAsync(Guid id, int version) =>
+        call.SendAsync<bool>(HttpMethod.Post, $"{BaseRoute}/{id}/approve", new CampaignVersionRequest(version));
+
+    public Task<ServiceResult<bool>> RejectAsync(Guid id, int version, string? note) =>
+        call.SendAsync<bool>(HttpMethod.Post, $"{BaseRoute}/{id}/reject", new RejectCampaignRequest(version, note));
+
+    public Task<ServiceResult<CampaignExport>> ExportAsync(Guid id) =>
+        call.SendAsync<CampaignExport>(HttpMethod.Post, $"{BaseRoute}/{id}/export");
+
+    public Task<ServiceResult<bool>> MarkSentAsync(Guid id, int version) =>
+        call.SendAsync<bool>(HttpMethod.Post, $"{BaseRoute}/{id}/mark-sent", new CampaignVersionRequest(version));
+
+    public Task<ServiceResult<bool>> CancelAsync(Guid id, int version) =>
+        call.SendAsync<bool>(HttpMethod.Post, $"{BaseRoute}/{id}/cancel", new CampaignVersionRequest(version));
+
+    public Task<ServiceResult<bool>> ArchiveAsync(Guid id, int version) =>
+        call.SendAsync<bool>(HttpMethod.Post, $"{BaseRoute}/{id}/archive", new CampaignVersionRequest(version));
+
+    public Task<ServiceResult<IReadOnlyList<CampaignMessage>>> LoadMessagesAsync(Guid campaignId) =>
+        call.SendAsync<IReadOnlyList<CampaignMessage>>(HttpMethod.Get, $"{BaseRoute}/{campaignId}/messages");
+
+    public Task<ServiceResult<IReadOnlyList<ContactMessage>>> LoadContactMessagesAsync(Guid contactId) =>
+        call.SendAsync<IReadOnlyList<ContactMessage>>(HttpMethod.Get, $"{BaseRoute}/contacts/{contactId}/messages");
+
+    public Task<ServiceResult<IReadOnlyList<ParcelCampaign>>> LoadParcelCampaignsAsync(Guid parcelId) =>
+        call.SendAsync<IReadOnlyList<ParcelCampaign>>(HttpMethod.Get, $"{BaseRoute}/parcels/{parcelId}");
+}

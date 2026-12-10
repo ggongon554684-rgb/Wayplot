@@ -18,7 +18,7 @@ public sealed class MessageService(
     ActionInboxService inbox,
     TenantAccessPolicy access,
     IClock clock,
-    ITenantFeatures features)
+    ITenantFeatures features) : IMessageService
 {
     public const string NotInPlanMessage = "Actions are not included in your plan.";
     public const string NoConsentMessage =

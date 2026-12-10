@@ -336,3 +336,10 @@ Shell at the minimum window
 - Verify **Team** (staff list, Tier C branches, lead/contact/parcel reassignment), **Company profile** (from **Team** and top-bar **Account** dialog, plus read-only letterhead for Agents), and **Review** (review queue + complaint staff assignment picker) all hit `WayPlot.api`.
 - Proof step: stop `WayPlot.api`, refresh **Team**, open **Company profile**, and refresh **Review**; verify all fail with `Could not reach the server. Check the connection and try again.`
 - See [API_PASS_2C_LIVE.md](./tests/API_PASS_2C_LIVE.md) for the full live checklist.
+
+## Phase 2d — Business Intelligence, Actions & Campaigns API
+
+- Start `WayPlot.api` (`http://localhost:5039`), then launch `WayPlot` with `Api__UseBusinessIntelligenceApi=true`, `Api__UseActionsApi=true`, and `Api__UseCampaignsApi=true`.
+- Verify **Business intelligence** / **My performance**, **Actions** (top-bar bell, inbox, dismiss/undo, reminder rules, payment reminder text), **Campaigns** (list/archived, draft/preview, approval, export/send, parcel & contact message logs) all hit `WayPlot.api`.
+- Proof step: stop `WayPlot.api`, refresh **Business intelligence**, **Actions**, and **Campaigns**; verify all fail with `Could not reach the server. Check the connection and try again.`
+- See [API_PASS_2D_LIVE.md](./tests/API_PASS_2D_LIVE.md) for the full live checklist.

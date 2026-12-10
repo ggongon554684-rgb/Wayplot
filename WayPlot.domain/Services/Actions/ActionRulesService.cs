@@ -33,7 +33,7 @@ public sealed class ActionRulesService(
     TenantAccessPolicy access,
     IClock clock,
     ITenantFeatures features,
-    IDomainEventDispatcher events)
+    IDomainEventDispatcher events) : IActionRulesService
 {
     public const string NotInPlanMessage = "The reminder rules are not included in your plan.";
     public const string NotTenantAdminMessage = "Only a Tenant Admin can change the reminder rules.";

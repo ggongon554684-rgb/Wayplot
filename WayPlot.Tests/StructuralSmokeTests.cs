@@ -389,6 +389,15 @@ public sealed class StructuralSmokeTests
         services[typeof(IDocumentService)] = services[typeof(DocumentService)];
         services[typeof(IStaffService)] = services[typeof(StaffService)];
         services[typeof(ICompanyProfileService)] = services[typeof(CompanyProfileService)];
+        services[typeof(IBusinessIntelligenceService)] = services[typeof(BusinessIntelligenceService)];
+        services[typeof(WayPlot.domain.Services.Actions.IActionInboxService)] =
+            services[typeof(WayPlot.domain.Services.Actions.ActionInboxService)];
+        services[typeof(WayPlot.domain.Services.Actions.IActionRulesService)] =
+            services[typeof(WayPlot.domain.Services.Actions.ActionRulesService)];
+        services[typeof(WayPlot.domain.Services.Campaigns.IMessageService)] =
+            services[typeof(WayPlot.domain.Services.Campaigns.MessageService)];
+        services[typeof(WayPlot.domain.Services.Campaigns.ICampaignService)] =
+            services[typeof(WayPlot.domain.Services.Campaigns.CampaignService)];
         return new DictionaryServices(services);
     }
 

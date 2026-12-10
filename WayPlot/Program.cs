@@ -7,6 +7,7 @@ using WayPlot.infrastructure;
 using WayPlot.Presenters;
 using WayPlot.Views;
 using WayPlot.domain.Services.Actions;
+using WayPlot.domain.Services.Campaigns;
 using WayPlot.domain.Services.DataCollection;
 using WayPlot.domain.Services.Intelligence;
 using WayPlot.domain.Services.MainTransaction;
@@ -158,6 +159,37 @@ internal static class Program
             ? sp.GetRequiredService<ApiCompanyProfileService>()
             : sp.GetRequiredService<CompanyProfileService>());
 
+        // Phase 2d switches: Business Intelligence, Actions (inbox/rules/reminders), and Campaigns.
+        var useBusinessIntelligenceApi = bool.TryParse(
+            builder.Configuration["Api:UseBusinessIntelligenceApi"], out var biApi)
+            && biApi;
+        builder.Services.AddSingleton<ApiBusinessIntelligenceService>();
+        builder.Services.AddSingleton<IBusinessIntelligenceService>(sp => useBusinessIntelligenceApi
+            ? sp.GetRequiredService<ApiBusinessIntelligenceService>()
+            : sp.GetRequiredService<BusinessIntelligenceService>());
+
+        var useActionsApi = bool.TryParse(builder.Configuration["Api:UseActionsApi"], out var actionsApi)
+            && actionsApi;
+        builder.Services.AddSingleton<ApiActionInboxService>();
+        builder.Services.AddSingleton<IActionInboxService>(sp => useActionsApi
+            ? sp.GetRequiredService<ApiActionInboxService>()
+            : sp.GetRequiredService<ActionInboxService>());
+        builder.Services.AddSingleton<ApiActionRulesService>();
+        builder.Services.AddSingleton<IActionRulesService>(sp => useActionsApi
+            ? sp.GetRequiredService<ApiActionRulesService>()
+            : sp.GetRequiredService<ActionRulesService>());
+        builder.Services.AddSingleton<ApiMessageService>();
+        builder.Services.AddSingleton<IMessageService>(sp => useActionsApi
+            ? sp.GetRequiredService<ApiMessageService>()
+            : sp.GetRequiredService<MessageService>());
+
+        var useCampaignsApi = bool.TryParse(builder.Configuration["Api:UseCampaignsApi"], out var campaignsApi)
+            && campaignsApi;
+        builder.Services.AddSingleton<ApiCampaignService>();
+        builder.Services.AddSingleton<ICampaignService>(sp => useCampaignsApi
+            ? sp.GetRequiredService<ApiCampaignService>()
+            : sp.GetRequiredService<CampaignService>());
+
         // The shell is built after login, from the signed-in user's LoginResult.
         builder.Services.AddSingleton<Func<LoginResult, MainShell>>(sp => login =>
         {
@@ -168,7 +200,7 @@ internal static class Program
                 modules,
                 sp.GetRequiredService<ITenantFeatures>());
             var views = modules.ToDictionary(module => module.Key, module => module.Factory);
-            var shell = new MainShell(presenter, views, sp.GetRequiredService<ActionInboxService>());
+            var shell = new MainShell(presenter, views, sp.GetRequiredService<IActionInboxService>());
 
             // The name in the top bar opens the account; the company profile it links to is the
             // workspace's letterhead, editable by a Tenant Admin and readable by everyone else.

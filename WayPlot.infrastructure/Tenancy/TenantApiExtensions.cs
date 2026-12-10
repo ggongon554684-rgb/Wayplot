@@ -6,12 +6,15 @@ using WayPlot.domain.Contracts;
 using WayPlot.domain.Events;
 using WayPlot.domain.Interfaces;
 using WayPlot.domain.Repositories;
+using WayPlot.domain.Services.Actions;
 using WayPlot.domain.Services.Admin;
+using WayPlot.domain.Services.Campaigns;
 using WayPlot.domain.Services.DataCollection;
 using WayPlot.domain.Services.Intelligence;
 using WayPlot.domain.Services.MainTransaction;
 using WayPlot.infrastructure.Data;
 using WayPlot.infrastructure.Events;
+using WayPlot.infrastructure.Messaging;
 using WayPlot.infrastructure.Repositories;
 
 namespace WayPlot.infrastructure.Tenancy;
@@ -92,6 +95,21 @@ public static class TenantApiExtensions
         services.AddScoped<CompanyProfileService>();
         services.AddScoped<ICompanyProfileService>(sp => sp.GetRequiredService<CompanyProfileService>());
 
+        // Phase 2d: Business Intelligence, Actions (inbox, rules, manual reminder hand-off), and Campaigns.
+        services.AddScoped<IBusinessIntelligenceQueries, ApiBusinessIntelligenceQueries>();
+        services.AddScoped<BusinessIntelligenceService>();
+        services.AddScoped<IBusinessIntelligenceService>(sp => sp.GetRequiredService<BusinessIntelligenceService>());
+        services.AddScoped<ActionInboxService>();
+        services.AddScoped<IActionInboxService>(sp => sp.GetRequiredService<ActionInboxService>());
+        services.AddScoped<ActionRulesService>();
+        services.AddScoped<IActionRulesService>(sp => sp.GetRequiredService<ActionRulesService>());
+        services.AddScoped<MessageService>();
+        services.AddScoped<IMessageService>(sp => sp.GetRequiredService<MessageService>());
+        services.AddScoped<IMessageSender, ManualHandoffSender>();
+        services.AddScoped<ICampaignScoringRules, CampaignScoringRules>();
+        services.AddScoped<CampaignService>();
+        services.AddScoped<ICampaignService>(sp => sp.GetRequiredService<CampaignService>());
+
         // TenantMigrator runs at startup, in its own scope, before any request exists. It keeps the
         // identity startup has always used: the (still empty) SessionContext singleton, not a
         // per-request user. This is why the scoped graph above does not change startup behavior.
@@ -144,4 +162,16 @@ internal sealed class ApiTenantUnitOfWorkFactory(
 {
     public ITenantUnitOfWork Create() =>
         new TenantUnitOfWork(dbFactory.Create(state.RequireConnectionString()));
+}
+
+/// <summary>Request-scoped BI query runner bound to this request's tenant connection.</summary>
+internal sealed class ApiBusinessIntelligenceQueries(
+    ITenantDbContextFactory dbFactory,
+    TenantRequestState state)
+    : IBusinessIntelligenceQueries
+{
+    public Task<BiRecords> LoadAsync(
+        TenantDataScope scope, Guid? caseAgentFilter = null, Guid? excludedCaseSubjectStaffId = null) =>
+        BusinessIntelligenceQueries.LoadCoreAsync(
+            dbFactory, state.RequireConnectionString(), scope, caseAgentFilter, excludedCaseSubjectStaffId);
 }

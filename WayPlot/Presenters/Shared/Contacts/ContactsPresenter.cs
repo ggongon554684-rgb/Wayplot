@@ -30,7 +30,7 @@ public sealed class ContactsPresenter(
     ITenantFeatures features,
     TenantAccessPolicy access,
     IPipelineStageProvider pipelineStages,
-    CampaignService? campaigns = null,
+    ICampaignService? campaigns = null,
     IServiceCaseService? serviceCases = null)
 {
     private int _latest;

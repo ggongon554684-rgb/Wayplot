@@ -29,9 +29,9 @@ public interface IActionInboxView
 /// </summary>
 public sealed class ActionInboxPresenter(
     IActionInboxView view,
-    ActionInboxService service,
-    ActionRulesService rules,
-    MessageService messages)
+    IActionInboxService service,
+    IActionRulesService rules,
+    IMessageService messages)
 {
     private int _latest;
 

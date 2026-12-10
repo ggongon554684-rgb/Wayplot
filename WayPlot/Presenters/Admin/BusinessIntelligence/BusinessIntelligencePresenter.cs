@@ -17,7 +17,7 @@ public interface IBusinessIntelligenceView
 /// </summary>
 public sealed class BusinessIntelligencePresenter(
     IBusinessIntelligenceView view,
-    BusinessIntelligenceService service)
+    IBusinessIntelligenceService service)
 {
     private int _latest;
     private BiSnapshot? _snapshot;
