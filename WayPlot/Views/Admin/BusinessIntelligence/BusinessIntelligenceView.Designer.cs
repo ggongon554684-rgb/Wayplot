@@ -22,11 +22,18 @@ partial class BusinessIntelligenceView
         _page = new Panel();
         _content = new TableLayoutPanel();
         _filterCard = new Card();
+        _filterBody = new TableLayoutPanel();
         _filterRow = new FlowLayoutPanel();
         _periodLabel = new Label();
         _periodCombo = new ComboBox();
+        _customCheck = new CheckBox();
+        _fromLabel = new Label();
+        _fromPicker = new DateTimePicker();
+        _toLabel = new Label();
+        _toPicker = new DateTimePicker();
         _agentLabel = new Label();
         _agentCombo = new ComboBox();
+        _actionRow = new FlowLayoutPanel();
         _refreshButton = new StyledButton();
         _exportButton = new StyledButton();
         _kpiRow = new TableLayoutPanel();
@@ -35,7 +42,9 @@ partial class BusinessIntelligenceView
         _page.SuspendLayout();
         _content.SuspendLayout();
         _filterCard.SuspendLayout();
+        _filterBody.SuspendLayout();
         _filterRow.SuspendLayout();
+        _actionRow.SuspendLayout();
         SuspendLayout();
 
         // _page
@@ -70,14 +79,42 @@ partial class BusinessIntelligenceView
         _filterCard.Name = "_filterCard";
         _filterCard.Title = string.Empty;
 
+        // _filterCard grows with the filter row: the row wraps inside the card, so the card is
+        // measured on every layout pass instead of being capped at one line.
+        _filterCard.AutoSize = true;
+        _filterCard.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+
+        // _filterBody: the filters on row one; the two buttons sit at the right of the same row
+        // and move to a second row when the window cannot hold both.
+        _filterBody.Dock = DockStyle.Top;
+        _filterBody.ColumnCount = 2;
+        _filterBody.RowCount = 1;
+        _filterBody.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        _filterBody.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        _filterBody.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _filterBody.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        _filterBody.BackColor = Theme.Surface;
+        _filterBody.Margin = Padding.Empty;
+        _filterBody.Name = "_filterBody";
+
         // _filterRow
-        _filterRow.Dock = DockStyle.Fill;
+        _filterRow.Anchor = AnchorStyles.Top | AnchorStyles.Left;
         _filterRow.FlowDirection = FlowDirection.LeftToRight;
-        _filterRow.WrapContents = false;
+        // The 1100 px minimum window leaves this row about 770 px, so the filters wrap.
+        _filterRow.WrapContents = true;
         _filterRow.AutoSize = false;
         _filterRow.BackColor = Theme.Surface;
         _filterRow.Margin = Padding.Empty;
         _filterRow.Name = "_filterRow";
+
+        // _actionRow
+        _actionRow.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        _actionRow.FlowDirection = FlowDirection.LeftToRight;
+        _actionRow.WrapContents = true;
+        _actionRow.AutoSize = false;
+        _actionRow.BackColor = Theme.Surface;
+        _actionRow.Margin = Padding.Empty;
+        _actionRow.Name = "_actionRow";
 
         // _periodLabel
         _periodLabel.AutoSize = true;
@@ -95,6 +132,46 @@ partial class BusinessIntelligenceView
         _periodCombo.Margin = new Padding(0, 4, Theme.SpaceXl, 0);
         _periodCombo.Name = "_periodCombo";
         _periodCombo.AccessibleName = "Period filter";
+
+        // _customCheck, _fromLabel, _fromPicker, _toLabel, _toPicker: the reader's own window.
+        _customCheck.AutoSize = true;
+        _customCheck.Font = Theme.SmallBold;
+        _customCheck.ForeColor = Theme.TextMuted;
+        _customCheck.Margin = new Padding(0, 8, Theme.SpaceSm, 0);
+        _customCheck.Text = "Custom range";
+        _customCheck.UseMnemonic = false;
+        _customCheck.Name = "_customCheck";
+        _customCheck.AccessibleName = "Use a custom date range";
+
+        _fromLabel.AutoSize = true;
+        _fromLabel.Font = Theme.SmallBold;
+        _fromLabel.ForeColor = Theme.TextMuted;
+        _fromLabel.Margin = new Padding(0, 9, Theme.SpaceSm, 0);
+        _fromLabel.Text = "From";
+        _fromLabel.UseMnemonic = false;
+
+        _fromPicker.Format = DateTimePickerFormat.Short;
+        _fromPicker.Font = Theme.Body;
+        _fromPicker.Width = 110;
+        _fromPicker.Enabled = false;
+        _fromPicker.Margin = new Padding(0, 4, Theme.SpaceSm, 0);
+        _fromPicker.Name = "_fromPicker";
+        _fromPicker.AccessibleName = "From date";
+
+        _toLabel.AutoSize = true;
+        _toLabel.Font = Theme.SmallBold;
+        _toLabel.ForeColor = Theme.TextMuted;
+        _toLabel.Margin = new Padding(0, 9, Theme.SpaceSm, 0);
+        _toLabel.Text = "To";
+        _toLabel.UseMnemonic = false;
+
+        _toPicker.Format = DateTimePickerFormat.Short;
+        _toPicker.Font = Theme.Body;
+        _toPicker.Width = 110;
+        _toPicker.Enabled = false;
+        _toPicker.Margin = new Padding(0, 4, Theme.SpaceXl, 0);
+        _toPicker.Name = "_toPicker";
+        _toPicker.AccessibleName = "To date";
 
         // _agentLabel
         _agentLabel.AutoSize = true;
@@ -129,11 +206,18 @@ partial class BusinessIntelligenceView
 
         _filterRow.Controls.Add(_periodLabel);
         _filterRow.Controls.Add(_periodCombo);
+        _filterRow.Controls.Add(_customCheck);
+        _filterRow.Controls.Add(_fromLabel);
+        _filterRow.Controls.Add(_fromPicker);
+        _filterRow.Controls.Add(_toLabel);
+        _filterRow.Controls.Add(_toPicker);
         _filterRow.Controls.Add(_agentLabel);
         _filterRow.Controls.Add(_agentCombo);
-        _filterRow.Controls.Add(_refreshButton);
-        _filterRow.Controls.Add(_exportButton);
-        _filterCard.Content.Controls.Add(_filterRow);
+        _actionRow.Controls.Add(_refreshButton);
+        _actionRow.Controls.Add(_exportButton);
+        _filterBody.Controls.Add(_filterRow, 0, 0);
+        _filterBody.Controls.Add(_actionRow, 1, 0);
+        _filterCard.Content.Controls.Add(_filterBody);
 
         // _kpiRow
         _kpiRow.Dock = DockStyle.Fill;
@@ -188,17 +272,27 @@ partial class BusinessIntelligenceView
         _content.ResumeLayout(false);
         _content.PerformLayout();
         _filterCard.ResumeLayout(false);
+        _filterBody.ResumeLayout(false);
         _filterRow.ResumeLayout(false);
         _filterRow.PerformLayout();
+        _actionRow.ResumeLayout(false);
+        _actionRow.PerformLayout();
         ResumeLayout(false);
     }
 
     private Panel _page = null!;
     private TableLayoutPanel _content = null!;
     private Card _filterCard = null!;
+    private TableLayoutPanel _filterBody = null!;
     private FlowLayoutPanel _filterRow = null!;
+    private FlowLayoutPanel _actionRow = null!;
     private Label _periodLabel = null!;
     private ComboBox _periodCombo = null!;
+    private CheckBox _customCheck = null!;
+    private Label _fromLabel = null!;
+    private DateTimePicker _fromPicker = null!;
+    private Label _toLabel = null!;
+    private DateTimePicker _toPicker = null!;
     private Label _agentLabel = null!;
     private ComboBox _agentCombo = null!;
     private StyledButton _refreshButton = null!;

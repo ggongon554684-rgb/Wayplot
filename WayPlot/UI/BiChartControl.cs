@@ -34,7 +34,8 @@ public sealed class BiChartControl : Control
                  ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
         BackColor = Theme.Surface;
         Cursor = Cursors.Hand;
-        TabStop = false;
+        // Focusable so the whole table can be opened from the keyboard, like every other action.
+        TabStop = true;
     }
 
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -55,6 +56,26 @@ public sealed class BiChartControl : Control
     }
 
     public event EventHandler<int>? CategoryClicked;
+
+    /// <summary>
+    /// Raised for a click that lands on no category, and for Enter or Space: the reader wants the
+    /// whole chart enlarged with every row behind it.
+    /// </summary>
+    public event EventHandler? Activated;
+
+    protected override bool IsInputKey(Keys keyData) =>
+        keyData is Keys.Enter or Keys.Space || base.IsInputKey(keyData);
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (e.KeyCode is Keys.Enter or Keys.Space)
+        {
+            e.Handled = true;
+            Activated?.Invoke(this, EventArgs.Empty);
+            return;
+        }
+        base.OnKeyDown(e);
+    }
 
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -491,6 +512,12 @@ public sealed class BiChartControl : Control
     protected override void OnMouseClick(MouseEventArgs e)
     {
         base.OnMouseClick(e);
+        if (e.Button == MouseButtons.Left && Chart is { } && HitTest(e.Location) < 0)
+        {
+            // A click that names no category asks for the whole picture, not one bar.
+            Activated?.Invoke(this, EventArgs.Empty);
+            return;
+        }
         if (e.Button != MouseButtons.Left) return;
         var index = HitTest(e.Location);
         if (index >= 0) CategoryClicked?.Invoke(this, index);

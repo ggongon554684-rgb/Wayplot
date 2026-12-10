@@ -2,13 +2,25 @@ using WayPlot.domain.Common;
 
 namespace WayPlot.domain.Contracts;
 
-/// <summary>The date window the dashboard is filtered to.</summary>
-public enum BiPeriod { Last30Days, Last90Days, Last12Months, AllTime }
+/// <summary>
+/// The date window the dashboard is filtered to. <see cref="Custom"/> was appended last so every
+/// stored or serialized value keeps its text; a custom window carries its own dates in
+/// <see cref="BiFilter.FromUtc"/> and <see cref="BiFilter.ToUtc"/>.
+/// </summary>
+public enum BiPeriod { Last30Days, Last90Days, Last12Months, AllTime, Custom }
 
 /// <summary>One dashboard filter selection. No tenant, branch or role is supplied by the screen.</summary>
-public sealed record BiFilter(BiPeriod Period, Guid? AgentStaffId)
+public sealed record BiFilter(
+    BiPeriod Period,
+    Guid? AgentStaffId,
+    DateTime? FromUtc = null,
+    DateTime? ToUtc = null)
 {
     public static readonly BiFilter Default = new(BiPeriod.Last90Days, null);
+
+    /// <summary>True when the filter asks for a window and carries both ends of it.</summary>
+    public bool HasCustomRange =>
+        Period == BiPeriod.Custom && FromUtc is not null && ToUtc is not null;
 }
 
 /// <summary>An agent the dashboard can be filtered to. Agents come from the tenant's own Staff table.</summary>
@@ -34,6 +46,16 @@ public sealed record BiChart(
 {
     public bool IsEmpty => Categories.Count == 0 || Series.Count == 0
         || Series.All(series => series.Values.All(value => value == 0));
+}
+
+/// <summary>
+/// The dashboard card and row a campaign was started from. The campaign stores both, so a later
+/// reader can tell which number prompted the offer.
+/// </summary>
+public sealed record BiCampaignSeed(string KpiKey, string RowKey, string Title, string Note)
+{
+    /// <summary>The name a new campaign starts with, from the card that started it.</summary>
+    public string SuggestedName => $"{Title} — {Note}";
 }
 
 /// <summary>A drilldown table column. Numeric columns are right-aligned by the dialog.</summary>

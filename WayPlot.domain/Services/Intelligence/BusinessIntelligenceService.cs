@@ -33,6 +33,11 @@ public sealed class BusinessIntelligenceService(
         var dataScope = scope.Value;
 
         var target = filter ?? BiFilter.Default;
+        // A custom window must be whole: the dashboard never guesses an open end, and a backwards
+        // window would compute nothing while looking like a filter that found no records.
+        if (BiRangeRules.InvalidReason(target) is { } rangeError)
+            return ServiceResult<BiSnapshot>.Fail(rangeError);
+
         if (IsPersonalScope)
         {
             if (user.UserId is not { } staffId)
@@ -65,6 +70,7 @@ public sealed class BusinessIntelligenceService(
                     records.Staff, stages)
                 {
                     ServiceCases = records.ServiceCases,
+                    DeletedCampaigns = records.DeletedCampaigns,
                     PersonalScope = IsPersonalScope,
                     RedactCaseDetails = access.IsBranchManager
                 },

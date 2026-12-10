@@ -2,6 +2,7 @@ using System.Globalization;
 using WayPlot.domain.Common;
 using WayPlot.domain.Contracts;
 using WayPlot.domain.Entities;
+using WayPlot.domain.Services.Campaigns;
 
 namespace WayPlot.domain.Services.Intelligence;
 
@@ -14,6 +15,8 @@ public sealed record BiRecords(
     IReadOnlyList<Staff> Staff)
 {
     public IReadOnlyList<BiServiceCase> ServiceCases { get; init; } = [];
+    /// <summary>Deleted campaigns, with the reason each was deleted with.</summary>
+    public IReadOnlyList<Campaign> DeletedCampaigns { get; init; } = [];
 }
 
 public sealed record BiServiceCase(ServiceCase Case, IReadOnlySet<Guid> AssignedStaffIds);
@@ -31,6 +34,7 @@ public sealed record BiSource(
     IReadOnlyList<BiStage> Stages)
 {
     public IReadOnlyList<BiServiceCase> ServiceCases { get; init; } = [];
+    public IReadOnlyList<Campaign> DeletedCampaigns { get; init; } = [];
     public bool PersonalScope { get; init; }
     public bool RedactCaseDetails { get; init; }
 }
@@ -49,6 +53,7 @@ public static class BiCalculator
         DealStatus.Current, DealStatus.Overdue, DealStatus.FullyPaid, DealStatus.Cancelled, DealStatus.Defaulted
     ];
     private static readonly LeadSource[] LeadSourceOrder = Enum.GetValues<LeadSource>();
+    private static readonly CampaignDeletionReason[] DeletionReasons = Enum.GetValues<CampaignDeletionReason>();
     private static readonly PaymentMethod[] MethodOrder =
     [
         PaymentMethod.Cash, PaymentMethod.BankTransfer, PaymentMethod.GCash
@@ -60,7 +65,9 @@ public static class BiCalculator
         ArgumentNullException.ThrowIfNull(filter);
 
         var now = DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc);
-        var start = Start(filter.Period, now);
+        // A custom window uses its own dates; every other period is measured back from now.
+        var start = filter.Period == BiPeriod.Custom ? filter.FromUtc : Start(filter.Period, now);
+        var end = filter.Period == BiPeriod.Custom ? filter.ToUtc ?? now : now;
         var agentId = filter.AgentStaffId;
 
         var deals = source.Deals
@@ -80,6 +87,14 @@ public static class BiCalculator
         var bonuses = source.ReferralBonuses
             .Where(bonus => agentId is null || bonus.Deal is null || bonus.Deal.AgentStaffId == agentId)
             .ToList();
+        // Deleted campaigns keep the reason a person gave, so the dashboard can report why a campaign
+        // stopped instead of silently losing the row.
+        var deletedCampaigns = source.DeletedCampaigns
+            .Where(campaign => campaign.DeletionReason is not null)
+            .Where(campaign => agentId is null || campaign.CreatedByStaffId == agentId)
+            .OrderByDescending(campaign => campaign.DeletedAtUtc)
+            .ThenBy(campaign => campaign.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
         var serviceCases = source.ServiceCases
             .Where(item => agentId is null || item.AssignedStaffIds.Contains(agentId.Value))
             .Select(item => item.Case)
@@ -87,7 +102,8 @@ public static class BiCalculator
             .OrderByDescending(serviceCase => serviceCase.OccurredAtUtc)
             .ToList();
 
-        bool InPeriod(DateTime value) => start is null || (value >= start.Value && value < now);
+        bool InPeriod(DateTime value) =>
+            (start is null || value >= start.Value) && value < end && value <= now;
         bool InBucket(DateTime value, DateTime bucketStart, DateTime bucketEnd) =>
             value >= bucketStart && value < bucketEnd;
 
@@ -146,7 +162,7 @@ public static class BiCalculator
             .Select(value => value!.Value)
             .DefaultIfEmpty(now)
             .Min();
-        var buckets = Buckets(filter.Period, now, earliest);
+        var buckets = Buckets(filter, now, earliest);
 
         var kpis = new List<BiKpi>
         {
@@ -180,7 +196,7 @@ public static class BiCalculator
         var charts = new List<BiChart>
         {
             new("trend", "Collections and commissions",
-                $"{PeriodText(filter.Period)} · confirmed collections vs commissions paid",
+                $"{PeriodText(filter)} · confirmed collections vs commissions paid",
                 BiChartKind.Line,
                 buckets.Select(bucket => bucket.Label).ToList(),
                 [
@@ -231,7 +247,7 @@ public static class BiCalculator
                 IsMoney: false),
 
             new("agents", "Top agents by closed value",
-                $"{PeriodText(filter.Period)} · closed value per agent",
+                $"{PeriodText(filter)} · closed value per agent",
                 BiChartKind.HorizontalBar,
                 agentTotals.Select(item => item.Name).ToList(),
                 [
@@ -240,7 +256,7 @@ public static class BiCalculator
                 IsMoney: true),
 
             new("methods", "Collections by payment method",
-                $"{PeriodText(filter.Period)} · confirmed collections split by method",
+                $"{PeriodText(filter)} · confirmed collections split by method",
                 BiChartKind.StackedColumn,
                 buckets.Select(bucket => bucket.Label).ToList(),
                 methodSeries,
@@ -263,6 +279,20 @@ public static class BiCalculator
                     new BiSeries("Resolved", CaseKinds
                         .Select(kind => (decimal)serviceCases.Count(serviceCase =>
                             serviceCase.Kind == kind && serviceCase.Status == ServiceCaseStatus.Resolved))
+                        .ToList())
+                ],
+                IsMoney: false),
+
+            new("campaigns-deleted", "Deleted campaigns by reason",
+                deletedCampaigns.Count == 0
+                    ? "No campaign has been deleted"
+                    : $"{deletedCampaigns.Count} deleted campaign{(deletedCampaigns.Count == 1 ? string.Empty : "s")} · the reason given when each was removed",
+                BiChartKind.Donut,
+                DeletionReasons.Select(CampaignService.DeletionReasonText).ToList(),
+                [
+                    new BiSeries("Campaigns", DeletionReasons
+                        .Select(reason => (decimal)deletedCampaigns.Count(campaign =>
+                            campaign.DeletionReason == reason))
                         .ToList())
                 ],
                 IsMoney: false)
@@ -415,18 +445,38 @@ public static class BiCalculator
                         ], BucketIndex(buckets, item.Payment.PaidAtUtc), BiRecordKind.Deal, item.Deal.Id))
                     .ToList()),
 
+            new("campaigns-deleted",
+                "Deleted campaigns",
+                "Campaigns removed from the workspace with the reason a person gave. The rows are kept, so the board still shows why a campaign stopped.",
+                Columns("Deleted", "Campaign", "Channel", "Reason", "Note"),
+                deletedCampaigns
+                    .Select(campaign => new BiDrillRow([
+                        campaign.DeletedAtUtc is { } deleted ? Date(deleted) : "—",
+                        campaign.Name,
+                        Pretty(campaign.Channel),
+                        CampaignService.DeletionReasonText(campaign.DeletionReason ?? CampaignDeletionReason.Other),
+                        string.IsNullOrWhiteSpace(campaign.DeletionNote) ? "—" : campaign.DeletionNote
+                    ]))
+                    .ToList(),
+                "Deleted campaigns", deletedCampaigns.Count.ToString("N0", Peso)),
+
             new("service-cases",
                 source.PersonalScope ? "Your feedback & cases" : "Customer satisfaction",
-                "Cases recorded in the selected period. Select a row to read the case summary and resolution.",
-                Columns("Contact or landowner", "Occurred", "Kind", "Status", "Summary"),
+                "Cases recorded in the selected period. Who reported it, what it is, when and where it "
+                + "happened, why it happened, and who logged it. Select a row to read the case summary "
+                + "and resolution.",
+                Columns("Logged by", "Who", "What", "Kind", "When", "Where", "Why", "Status"),
                 serviceCases
                     .Select(serviceCase => new BiDrillRow(
                         [
+                            LoggedBy(serviceCase.RecordedByStaffId, staffNames),
                             serviceCase.Contact?.FullName ?? serviceCase.Owner?.Name ?? "Unknown party",
-                            Date(serviceCase.OccurredAtUtc),
+                            serviceCase.Summary,
                             Pretty(serviceCase.Kind),
-                            Pretty(serviceCase.Status),
-                            serviceCase.Summary
+                            Date(serviceCase.OccurredAtUtc),
+                            CaseWhere(serviceCase),
+                            CaseWhy(serviceCase, source.RedactCaseDetails),
+                            Pretty(serviceCase.Status)
                         ],
                         Array.IndexOf(CaseKinds, serviceCase.Kind),
                         DetailText: CaseDetails(serviceCase, source.RedactCaseDetails)))
@@ -465,7 +515,7 @@ public static class BiCalculator
 
         return new BiSnapshot(
             filter,
-            $"{PeriodText(filter.Period)} · {agentCaption}",
+            $"{PeriodText(filter)} · {agentCaption}",
             staff.Where(member => member.Role is Roles.Agent or Roles.BranchManager)
                 .Select(member => new BiAgent(member.Id, member.FullName))
                 .ToList(),
@@ -477,6 +527,25 @@ public static class BiCalculator
 
     private static readonly ServiceCaseKind[] CaseKinds =
         [ServiceCaseKind.Inquiry, ServiceCaseKind.Complaint, ServiceCaseKind.Feedback];
+
+    /// <summary>The staff member who recorded the case, by name; a former account keeps a neutral label.</summary>
+    private static string LoggedBy(Guid staffId, IReadOnlyDictionary<Guid, string> staffNames) =>
+        staffNames.TryGetValue(staffId, out var name) ? name : "Former staff member";
+
+    /// <summary>Where the case happened: the channel, plus the parcel when the case names one.</summary>
+    private static string CaseWhere(ServiceCase serviceCase) => serviceCase.Parcel is null
+        ? Pretty(serviceCase.Channel)
+        : $"{Pretty(serviceCase.Channel)} · {serviceCase.Parcel.Label}";
+
+    /// <summary>
+    /// Why it happened, from the case's own details. A Branch Manager already reads redacted case
+    /// text everywhere else, so the reason is hidden here in the same way.
+    /// </summary>
+    private static string CaseWhy(ServiceCase serviceCase, bool redact)
+    {
+        if (redact) return "Hidden for your role.";
+        return string.IsNullOrWhiteSpace(serviceCase.Details) ? serviceCase.Summary : serviceCase.Details!;
+    }
 
     private static string CaseSummary(IReadOnlyList<ServiceCase> serviceCases, BiPeriod period)
     {
@@ -529,8 +598,27 @@ public static class BiCalculator
     /// then yearly, so the trend never hides history and never draws an unreadable axis.
     /// </summary>
     private static IReadOnlyList<(string Label, DateTime Start, DateTime End)> Buckets(
-        BiPeriod period, DateTime now, DateTime earliest)
+        BiFilter filter, DateTime now, DateTime earliest)
     {
+        var period = filter.Period;
+
+        // A custom window is bucketed by calendar month, because its length is the reader's choice.
+        // Longer windows fall back to the same quarter and year steps the built-in periods use, so
+        // the trend axis stays readable.
+        if (period == BiPeriod.Custom && filter.FromUtc is { } from)
+        {
+            var last = filter.ToUtc ?? now;
+            var firstMonth = new DateTime(from.Year, from.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+            var lastMonth = new DateTime(last.Year, last.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+            var monthCount = Math.Max(1, MonthsBetween(firstMonth, lastMonth) + 1);
+            if (monthCount <= 24)
+                return Monthly(firstMonth, monthCount);
+            if (monthCount <= 96)
+                return Quarterly(firstMonth, monthCount);
+            var firstYear = new DateTime(firstMonth.Year, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            return Yearly(firstYear, MonthsBetween(firstYear, lastMonth) + 1);
+        }
+
         if (period is BiPeriod.Last30Days or BiPeriod.Last90Days)
         {
             var days = period == BiPeriod.Last30Days ? 5 : 15;
@@ -608,8 +696,21 @@ public static class BiCalculator
         BiPeriod.Last30Days => "Last 30 days",
         BiPeriod.Last90Days => "Last 90 days",
         BiPeriod.Last12Months => "Last 12 months",
+        BiPeriod.Custom => "Custom range",
         _ => "All time"
     };
+
+    /// <summary>The caption for a filter, naming the actual dates when the window is custom.</summary>
+    private static string PeriodText(BiFilter filter) => filter.Period == BiPeriod.Custom
+        ? RangeText(filter.FromUtc, filter.ToUtc)
+        : PeriodText(filter.Period);
+
+    /// <summary>Both ends of a custom window. A half-filled window is never drawn as a range.</summary>
+    private static string RangeText(DateTime? from, DateTime? to) =>
+        from is null || to is null
+            ? "Custom range"
+            : $"{from.Value.ToString("MMM d, yyyy", CultureInfo.InvariantCulture)} – "
+              + $"{to.Value.ToString("MMM d, yyyy", CultureInfo.InvariantCulture)}";
 
     private static bool IsOpen(LeadStage stage) => stage != LeadStage.Closed && stage != LeadStage.Lost;
 

@@ -32,6 +32,8 @@ public partial class BusinessIntelligenceView : UserControl, IBusinessIntelligen
     private BusinessIntelligencePresenter? _presenter;
     private BiSnapshot? _snapshot;
     private bool _suppressFilterEvents;
+    private bool _filterActionsWrapped;
+    private bool _refreshingFilterCard;
     private int _kpiColumns;
     private int _chartColumns;
 
@@ -51,6 +53,12 @@ public partial class BusinessIntelligenceView : UserControl, IBusinessIntelligen
     public BusinessIntelligencePresenter? Presenter
     {
         set => _presenter = value;
+    }
+
+    protected override void OnLayout(LayoutEventArgs e)
+    {
+        base.OnLayout(e);
+        RefreshFilterCard();
     }
 
     protected override async void OnLoad(EventArgs e)
@@ -81,10 +89,23 @@ public partial class BusinessIntelligenceView : UserControl, IBusinessIntelligen
         _periodCombo.SelectedIndexChanged += (_, _) =>
         {
             if (_suppressFilterEvents || _presenter is null || _periodCombo.SelectedIndex < 0) return;
+            // A preset and a custom window are exclusive: choosing a preset turns the window off.
+            if (_customCheck.Checked) SetCustomChecked(false);
             var period = Periods[_periodCombo.SelectedIndex].Period;
             AsyncUiEvent.Run(this, () => _presenter.SetPeriodAsync(period),
                 "Could not reload the dashboard for that period.");
         };
+
+        _customCheck.CheckedChanged += (_, _) =>
+        {
+            _fromPicker.Enabled = _customCheck.Checked;
+            _toPicker.Enabled = _customCheck.Checked;
+            if (_suppressFilterEvents || _presenter is null) return;
+            AsyncUiEvent.Run(this, ApplyDateFilterAsync,
+                "Could not reload the dashboard for that date range.");
+        };
+        _fromPicker.ValueChanged += (_, _) => DatePicked();
+        _toPicker.ValueChanged += (_, _) => DatePicked();
 
         _agentCombo.SelectedIndexChanged += (_, _) =>
         {
@@ -118,6 +139,7 @@ public partial class BusinessIntelligenceView : UserControl, IBusinessIntelligen
         RenderKpis(snapshot);
         RenderCharts(snapshot);
         ReflowDashboard(force: true);
+        RefreshFilterCard();
         _statusLabel.ForeColor = Theme.TextMuted;
         _statusLabel.Text = snapshot.Caption;
     }
@@ -134,6 +156,7 @@ public partial class BusinessIntelligenceView : UserControl, IBusinessIntelligen
         _suppressFilterEvents = true;
         try
         {
+            var custom = snapshot.Filter.Period == BiPeriod.Custom;
             var periodIndex = Array.FindIndex(Periods, item => item.Period == snapshot.Filter.Period);
             if (periodIndex < 0) periodIndex = 1;
             if (_periodCombo.Items.Count != Periods.Length)
@@ -141,7 +164,15 @@ public partial class BusinessIntelligenceView : UserControl, IBusinessIntelligen
                 _periodCombo.Items.Clear();
                 foreach (var item in Periods) _periodCombo.Items.Add(item.Text);
             }
-            _periodCombo.SelectedIndex = periodIndex;
+            // A custom window has no preset selected, so the combo shows no choice rather than a
+            // preset the numbers below do not follow.
+            _periodCombo.SelectedIndex = custom ? -1 : periodIndex;
+            _customCheck.Checked = custom;
+            if (custom)
+            {
+                _fromPicker.Value = snapshot.Filter.FromUtc?.ToLocalTime().Date ?? DateTime.Today.AddDays(-30);
+                _toPicker.Value = snapshot.Filter.ToUtc?.ToLocalTime().Date ?? DateTime.Today;
+            }
 
             _agentCombo.Items.Clear();
             _agentCombo.Items.Add(new AgentChoice(null, "All agents"));
@@ -232,6 +263,10 @@ public partial class BusinessIntelligenceView : UserControl, IBusinessIntelligen
             };
             var key = chart.Key;
             control.CategoryClicked += (_, categoryIndex) => OpenDrilldown(key, categoryIndex);
+            // A click on the chart itself, or Enter on it, opens the enlarged view with every row.
+            control.Activated += (_, _) => OpenChartDetail(key);
+            _toolTip.SetToolTip(control,
+                "Click a bar or slice for its records. Click the background, or press Enter, for the enlarged table.");
             card.Content.Controls.Add(control);
             _chartsHost.Controls.Add(card);
             _chartCards.Add(card);
@@ -305,6 +340,14 @@ public partial class BusinessIntelligenceView : UserControl, IBusinessIntelligen
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Action<Guid>? OpenDealRequested { get; set; }
 
+    /// <summary>
+    /// Starts a campaign from the selected row. Null when the workspace has no Campaigns screen, so
+    /// the button is not offered at all.
+    /// </summary>
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Action<BiCampaignSeed>? CreateCampaignRequested { get; set; }
+
     /// <summary>The same tile provider the parcel map uses, so the two maps agree.</summary>
     public void ConfigureMapTiles(MapTileOptions options)
     {
@@ -314,6 +357,67 @@ public partial class BusinessIntelligenceView : UserControl, IBusinessIntelligen
     }
 
     // ---------------------------------------------------------------- layout
+
+    /// <summary>
+    /// Keeps the filter card as tall as its contents. The filters wrap inside the row, and the two
+    /// buttons move to a second row when the window is too narrow to hold them beside the filters,
+    /// so nothing is cut off at the 1100 px minimum window. The height is measured from the
+    /// controls on every pass, never copied from an earlier one.
+    /// </summary>
+    public void RefreshFilterCard()
+    {
+        if (_refreshingFilterCard || IsDisposed || _filterCard is null || _content is null) return;
+        _refreshingFilterCard = true;
+        try
+        {
+            var dpi = DeviceDpi > 0 ? DeviceDpi : 96;
+            var available = _filterCard.Content.ClientSize.Width - _filterCard.Content.Padding.Horizontal;
+            if (available <= 0) return;
+
+            var filtersWidth = FilterCardLayout.Width(_filterRow);
+            var actionsWidth = FilterCardLayout.Width(_actionRow);
+            var wrapped = filtersWidth + actionsWidth > available;
+            if (wrapped != _filterActionsWrapped)
+            {
+                _filterActionsWrapped = wrapped;
+                FilterCardLayout.PlaceActions(_filterBody, _actionRow, wrapped, 2);
+            }
+
+            _filterRow.Width = wrapped
+                ? Math.Max(FilterCardLayout.Scale(160, dpi), available)
+                : filtersWidth;
+            _actionRow.Width = wrapped ? available : actionsWidth;
+
+            foreach (Control child in _filterRow.Controls)
+                FilterCardLayout.ApplyLogicalHeight(child, dpi);
+            foreach (Control child in _actionRow.Controls)
+                FilterCardLayout.ApplyLogicalHeight(child, dpi);
+            _filterRow.PerformLayout();
+            _actionRow.PerformLayout();
+            FilterCardLayout.ApplyFlowHeight(_filterRow);
+            FilterCardLayout.ApplyFlowHeight(_actionRow);
+
+            var filtersHeight = FilterCardLayout.FlowHeight(_filterRow);
+            var actionsHeight = FilterCardLayout.FlowHeight(_actionRow);
+            var contentDevice = wrapped
+                ? filtersHeight + actionsHeight
+                : Math.Max(filtersHeight, actionsHeight);
+            var paddingLogical = FilterCardLayout.ToLogical(_filterCard.Padding.Top, dpi);
+            var margin = _filterCard.Margin.Vertical;
+            var measured = FilterCardLayout.Measure(
+                FilterCardLayout.ToLogical(contentDevice, dpi), paddingLogical, dpi, margin);
+
+            if (Math.Abs(_filterBody.Height - measured.ContentHeight) > 0.5f)
+                _filterBody.Height = measured.ContentHeight;
+            _content.RowStyles[0].SizeType = SizeType.Absolute;
+            if (Math.Abs(_content.RowStyles[0].Height - measured.CardHeight) > 0.5f)
+                _content.RowStyles[0].Height = measured.CardHeight;
+        }
+        finally
+        {
+            _refreshingFilterCard = false;
+        }
+    }
 
     /// <summary>
     /// Reflows the dashboard for the current width: six KPI cards in one row on a wide window and
@@ -424,17 +528,86 @@ public partial class BusinessIntelligenceView : UserControl, IBusinessIntelligen
         }
     }
 
+    /// <summary>
+    /// The enlarged view: the same chart drawn large, every row behind it, and the plain-English
+    /// explanation of the row the reader selects.
+    /// </summary>
+    private void OpenChartDetail(string key)
+    {
+        if (_snapshot is not { } snapshot) return;
+        var drilldown = _presenter?.Drilldown(key, -1);
+        var source = snapshot.Charts.FirstOrDefault(chart => chart.Key == key);
+        if (drilldown is null || source is null) return;
+
+        using var dialog = new BiChartDetailDialog();
+        dialog.ShowChart(ChartForDisplay(source), drilldown,
+            row => BusinessIntelligencePresenter.DescribeRow(drilldown, row),
+            canOpen: null, canCreateCampaign: CreateCampaignRequested is not null);
+        dialog.ShowDialog(FindForm());
+        // The enlarged view offers the same two hand-offs as the table: open the record, or start a
+        // campaign from the row the reader is looking at.
+        if (dialog.RequestedCampaign is { } seed)
+            CreateCampaignRequested?.Invoke(seed);
+        else if (dialog.RequestedRecord is { } record)
+            OpenRecord(record);
+    }
+
+    /// <summary>Applies whichever date filter is on: the custom window, or the chosen preset.</summary>
+    private Task ApplyDateFilterAsync()
+    {
+        if (_presenter is null) return Task.CompletedTask;
+        if (!_customCheck.Checked)
+        {
+            var period = Periods[Math.Max(0, _periodCombo.SelectedIndex)].Period;
+            return _presenter.SetPeriodAsync(period);
+        }
+
+        var from = _fromPicker.Value.Date;
+        var to = _toPicker.Value.Date;
+        if (to < from)
+        {
+            // Never send a backwards window: the end follows the start instead.
+            _suppressFilterEvents = true;
+            try { _toPicker.Value = from; }
+            finally { _suppressFilterEvents = false; }
+            to = from;
+        }
+        return _presenter.SetCustomRangeAsync(from, to);
+    }
+
+    private void DatePicked()
+    {
+        if (_suppressFilterEvents || !_customCheck.Checked || _presenter is null) return;
+        AsyncUiEvent.Run(this, ApplyDateFilterAsync,
+            "Could not reload the dashboard for that date range.");
+    }
+
+    /// <summary>Changes the custom checkbox without starting a second load.</summary>
+    private void SetCustomChecked(bool value)
+    {
+        _suppressFilterEvents = true;
+        try { _customCheck.Checked = value; }
+        finally { _suppressFilterEvents = false; }
+        _fromPicker.Enabled = value;
+        _toPicker.Enabled = value;
+    }
+
     private void OpenDrilldown(string key, int categoryIndex)
     {
         var drilldown = _presenter?.Drilldown(key, categoryIndex);
         if (drilldown is null) return;
 
         using var dialog = new BiDrilldownDialog();
-        dialog.LoadDrilldown(drilldown, CanOpenRecord);
+        dialog.LoadDrilldown(drilldown, CanOpenRecord,
+            row => BusinessIntelligencePresenter.DescribeRow(drilldown, row),
+            CreateCampaignRequested is not null);
         dialog.ShowDialog(FindForm());
 
-        // The table closes on a row click, then the record opens on its own screen.
-        if (dialog.RequestedRecord is { } record)
+        // A row click closes the table and opens the record; the campaign button hands the card and
+        // the row to the Campaigns screen instead.
+        if (dialog.RequestedCampaign is { } seed)
+            CreateCampaignRequested?.Invoke(seed);
+        else if (dialog.RequestedRecord is { } record)
             OpenRecord(record);
     }
 
@@ -478,6 +651,7 @@ public partial class BusinessIntelligenceView : UserControl, IBusinessIntelligen
             _personal = value;
             _agentLabel.Visible = !value;
             _agentCombo.Visible = !value;
+            RefreshFilterCard();
         }
     }
 

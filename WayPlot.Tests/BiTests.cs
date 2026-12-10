@@ -212,7 +212,8 @@ public sealed class BiTests
         Assert.Contains("average feedback rating 4/5", chart.Subtitle);
 
         var table = Assert.IsType<BiDrilldown>(snapshot.Find("service-cases"));
-        var complaint = table.Rows.Single(row => row.Cells[2] == "Complaint");
+        // The case table leads with Logged by and the five W columns; Kind sits at index 3.
+        var complaint = table.Rows.Single(row => row.Cells[3] == "Complaint");
         Assert.Contains("The parcel update was late.", complaint.DetailText);
         Assert.Contains("The owner was called.", complaint.DetailText);
 
@@ -471,7 +472,9 @@ public sealed class BiTests
         // Every card sits in a distinct cell and none is squeezed out of the grid.
         Assert.Equal(6, kpiGrid.Controls.Count);
         Assert.All(kpiGrid.Controls.Cast<Control>(), card => Assert.True(card.Width > 0 && card.Height > 0));
-        Assert.Equal(7, chartGrid.Controls.Count);
+        // Eight chart cards: the seven the calculator has always produced plus "Deleted campaigns by
+        // reason", which the campaign delete flow fills.
+        Assert.Equal(8, chartGrid.Controls.Count);
         var cells = chartGrid.Controls.Cast<Control>()
             .Select(card => chartGrid.GetCellPosition(card))
             .ToList();
@@ -493,6 +496,66 @@ public sealed class BiTests
             $"the map row was {heatCard.Width} px inside a {content.ClientSize.Width} px page");
         Assert.True(heatCard.Height >= heatCard.Width / 5,
             $"the map card was {heatCard.Width}x{heatCard.Height}, too short to show a city");
+    }
+
+    [Fact]
+    public void Deleted_campaigns_stay_on_the_dashboard_with_their_reason()
+    {
+        var source = Source() with
+        {
+            DeletedCampaigns =
+            [
+                new Campaign
+                {
+                    Name = "December offer", DeletionReason = CampaignDeletionReason.NoResponse,
+                    DeletedAtUtc = Now.AddDays(-3), Channel = CampaignChannel.Sms
+                },
+                new Campaign
+                {
+                    Name = "January offer", DeletionReason = CampaignDeletionReason.WrongAudience,
+                    DeletedAtUtc = Now.AddDays(-2), Channel = CampaignChannel.Email
+                }
+            ]
+        };
+
+        var snapshot = BiCalculator.Build(source, BiFilter.Default, Now);
+
+        var chart = Assert.IsType<BiChart>(
+            snapshot.Charts.Single(item => item.Key == "campaigns-deleted"));
+        var noResponse = chart.Categories.ToList().IndexOf("No response");
+        Assert.True(noResponse >= 0);
+        Assert.Equal(1m, chart.Series[0].Values[noResponse]);
+
+        var table = Assert.IsType<BiDrilldown>(snapshot.Find("campaigns-deleted"));
+        Assert.Equal(2, table.Rows.Count);
+        // Newest deletion first, with the reason in the fourth column.
+        Assert.Equal("January offer", table.Rows[0].Cells[1]);
+        Assert.Equal("Wrong audience", table.Rows[0].Cells[3]);
+    }
+
+    [Fact]
+    public void Filter_card_grows_to_hold_every_filter_at_the_minimum_window()
+    {
+        using var view = new BusinessIntelligenceView();
+        // The shell leaves this view 765 px in the 1100 px minimum window.
+        view.Size = new Size(765, 700);
+        view.ShowDashboard(BiCalculator.Build(Source(), BiFilter.Default, Now));
+        view.PerformLayout();
+
+        var card = Descendants(view).OfType<Card>().Single(item => item.Name == "_filterCard");
+        var filters = Descendants(view).OfType<FlowLayoutPanel>()
+            .Single(item => item.Name == "_filterRow");
+        var actions = Descendants(view).OfType<FlowLayoutPanel>()
+            .Single(item => item.Name == "_actionRow");
+
+        // Both rows are inside the card's content area, so no filter and no button is cut off.
+        Assert.True(filters.Bottom <= card.Content.ClientSize.Height,
+            $"filters reached {filters.Bottom} px in a {card.Content.ClientSize.Height} px card");
+        Assert.True(actions.Bottom <= card.Content.ClientSize.Height,
+            $"actions reached {actions.Bottom} px in a {card.Content.ClientSize.Height} px card");
+        // The narrow window wraps the filters, so the card is taller than one row of them.
+        Assert.True(card.Height > filters.Height,
+            $"card {card.Height} px did not grow past one filter row of {filters.Height} px");
     }
 
     // ---------------------------------------------------------------- layout helpers

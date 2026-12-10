@@ -59,6 +59,21 @@ public sealed class BusinessIntelligencePresenter(
         Filter.AgentStaffId == agentStaffId ? Task.CompletedTask : LoadAsync(Filter with { AgentStaffId = agentStaffId });
 
     /// <summary>
+    /// Sets the custom window. The two dates are local calendar days on screen and become the whole
+    /// day in UTC here, so a case recorded late on the end date still counts.
+    /// </summary>
+    public Task SetCustomRangeAsync(DateTime from, DateTime to)
+    {
+        var start = DateTime.SpecifyKind(from.Date, DateTimeKind.Utc);
+        var end = DateTime.SpecifyKind(to.Date, DateTimeKind.Utc).AddDays(1).AddTicks(-1);
+        return LoadAsync(Filter with { Period = BiPeriod.Custom, FromUtc = start, ToUtc = end });
+    }
+
+    /// <summary>The three-part explanation of one table row, from the domain rule service.</summary>
+    public static string DescribeRow(BiDrilldown drilldown, BiDrillRow row) =>
+        BiRowAnalysis.Build(drilldown, row);
+
+    /// <summary>
     /// The drilldown for a KPI card (categoryIndex -1) or for one chart category. Rows are filtered
     /// to the clicked category so the table always explains the exact bar, slice or month.
     /// </summary>

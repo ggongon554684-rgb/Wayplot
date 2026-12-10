@@ -12,11 +12,18 @@ public partial class BiDrilldownDialog : DialogBase
 {
     private IReadOnlyList<BiDrillRow> _rows = [];
     private Func<BiDrillRow, bool>? _canOpen;
+    private Func<BiDrillRow, string>? _analysis;
+    private string _key = string.Empty;
+    private string _title = string.Empty;
+    private readonly StyledButton _createCampaign;
 
     public BiDrilldownDialog()
     {
         InitializeComponent();
         Theme.StyleGrid(_grid);
+        _createCampaign = AddFooterButton("Create campaign from this", false, DialogResult.None);
+        _createCampaign.Click += (_, _) => CreateCampaign();
+        _createCampaign.Enabled = false;
         var close = AddFooterButton("Close", true, DialogResult.Cancel);
         CancelButton = close;
         _grid.CellClick += (_, e) =>
@@ -37,14 +44,29 @@ public partial class BiDrilldownDialog : DialogBase
     public BiDrillRow? RequestedRecord { get; private set; }
 
     /// <summary>
+    /// The card and row the reader started a campaign from. Set only when they pressed
+    /// "Create campaign from this" on a selected row.
+    /// </summary>
+    public BiCampaignSeed? RequestedCampaign { get; private set; }
+
+    /// <summary>
     /// Loads the table. When <paramref name="canOpen"/> answers true for a row, clicking that row
     /// closes the table and records it in <see cref="RequestedRecord"/> so the caller can open the
     /// record's own screen.
     /// </summary>
-    public void LoadDrilldown(BiDrilldown drilldown, Func<BiDrillRow, bool>? canOpen = null)
+    public void LoadDrilldown(
+        BiDrilldown drilldown,
+        Func<BiDrillRow, bool>? canOpen = null,
+        Func<BiDrillRow, string>? analysis = null,
+        bool canCreateCampaign = false)
     {
         _rows = drilldown.Rows;
         _canOpen = canOpen;
+        _analysis = analysis;
+        _key = drilldown.Key;
+        _title = drilldown.Title;
+        // A hand-off exists only where the Campaigns screen does, so the button follows it.
+        _createCampaign.Visible = canCreateCampaign && drilldown.Rows.Count > 0;
         Heading = drilldown.Title;
         _description.Text = drilldown.Description;
 
@@ -69,6 +91,7 @@ public partial class BiDrilldownDialog : DialogBase
         _grid.ClearSelection();
         _grid.CurrentCell = null;
         _recordDetails.Clear();
+        _recordDetailsLabel.Text = analysis is null ? "Selected case details" : "Selected row";
 
         var count = drilldown.Rows.Count == 1 ? "1 row" : $"{drilldown.Rows.Count} rows";
         var opens = canOpen is not null && drilldown.Rows.Any(row => row.HasRecord && canOpen(row));
@@ -81,11 +104,36 @@ public partial class BiDrilldownDialog : DialogBase
         _grid.Visible = drilldown.Rows.Count > 0;
     }
 
+    /// <summary>
+    /// Turns the selected row into a campaign seed: the card's stable key, a row key built from the
+    /// row's own cells, and the sentence a reader sees as the reason.
+    /// </summary>
+    private void CreateCampaign()
+    {
+        var index = _grid.CurrentCell?.RowIndex ?? -1;
+        if (index < 0 || index >= _rows.Count) return;
+
+        var row = _rows[index];
+        var note = string.Join(", ", row.Cells.Where(cell => !string.IsNullOrWhiteSpace(cell)));
+        if (note.Length > 200) note = note[..200];
+        RequestedCampaign = new BiCampaignSeed(
+            _key,
+            $"{_key}:{index}:{note}",
+            _title,
+            note);
+        DialogResult = DialogResult.OK;
+        Close();
+    }
+
     private void ShowRowDetails(int index)
     {
+        _createCampaign.Enabled = index >= 0 && index < _rows.Count;
         _recordDetails.Clear();
-        if (index >= 0 && index < _rows.Count)
-            _recordDetails.Text = _rows[index].DetailText ?? string.Empty;
+        if (index < 0 || index >= _rows.Count) return;
+        var row = _rows[index];
+        // The rule-based explanation replaces the raw summary when the screen supplies one, so a
+        // reader always sees what the row is, how it was worked out and what to do next.
+        _recordDetails.Text = _analysis is null ? row.DetailText ?? string.Empty : _analysis(row);
     }
 
     private void OpenRow(int index)

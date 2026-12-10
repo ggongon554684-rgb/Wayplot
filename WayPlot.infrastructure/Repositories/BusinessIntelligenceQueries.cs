@@ -123,6 +123,16 @@ internal sealed class BusinessIntelligenceQueries(ITenantDbContextFactory factor
             return new BiServiceCase(serviceCase, assignedStaffIds);
         }).ToList();
 
+        // Deleted campaigns are outside the soft-delete filter on purpose: the dashboard reports why
+        // a campaign was removed, so these rows must still be readable by a scoped read.
+        IQueryable<Campaign> deletedCampaigns = db.Campaigns.IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(campaign => campaign.IsDeleted && campaign.DeletionReason != null);
+        if (scope.Kind == TenantDataScopeKind.Agent && scope.StaffId is { } campaignStaffId)
+            deletedCampaigns = deletedCampaigns.Where(campaign => campaign.CreatedByStaffId == campaignStaffId);
+        else if (scope.Kind == TenantDataScopeKind.Branch && scope.BranchId is { } campaignBranchId)
+            deletedCampaigns = deletedCampaigns.Where(campaign => campaign.BranchId == campaignBranchId);
+
         return new BiRecords(
             await deals.ToListAsync(),
             await leads.ToListAsync(),
@@ -130,7 +140,8 @@ internal sealed class BusinessIntelligenceQueries(ITenantDbContextFactory factor
             await bonuses.ToListAsync(),
             scope.Kind == TenantDataScopeKind.Agent ? [] : await staff.ToListAsync())
         {
-            ServiceCases = scopedServiceCases
+            ServiceCases = scopedServiceCases,
+            DeletedCampaigns = await deletedCampaigns.ToListAsync()
         };
     }
 }
