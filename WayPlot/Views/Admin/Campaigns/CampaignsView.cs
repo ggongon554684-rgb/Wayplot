@@ -171,6 +171,13 @@ public partial class CampaignsView : UserControl, ICampaignsView
 
         var facts = AddDetailSection("Campaign");
         facts.AddRow("Status", statusText);
+        // Why the campaign exists, and which dashboard row started it: the Tenant Admin reads both
+        // here before approving. The origin is shown only when the campaign really came from BI.
+        facts.AddRow("Reason", string.IsNullOrWhiteSpace(detail.Reason)
+            ? "No reason given."
+            : detail.Reason);
+        if (CampaignOrigin.Describe(detail.OriginKpiKey, detail.OriginRowKey) is { } origin)
+            facts.AddRow("From BI", origin);
         facts.AddRow("Parcel", detail.ParcelId is { } parcelId
             ? labels.TryGetValue(parcelId, out var label) ? label : "Parcel no longer shown"
             : "Any parcel");
