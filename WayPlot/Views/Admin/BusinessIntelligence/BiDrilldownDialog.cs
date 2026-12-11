@@ -83,7 +83,11 @@ public partial class BiDrilldownDialog : DialogBase
         foreach (var row in drilldown.Rows)
             _grid.Rows.Add(row.Cells.Cast<object>().ToArray());
 
-        var hasDetails = drilldown.Rows.Any(row => !string.IsNullOrWhiteSpace(row.DetailText));
+        // The panel is shown whenever an explanation can be produced. Some cards (a KPI, the
+        // period totals) carry no per-row detail text, and hiding the panel there made it look as
+        // though the table had no analysis at all.
+        var hasDetails = analysis is not null
+            || drilldown.Rows.Any(row => !string.IsNullOrWhiteSpace(row.DetailText));
         _recordDetailsLabel.Visible = hasDetails;
         _recordDetails.Visible = hasDetails;
         _layout.RowStyles[2].Height = hasDetails ? 24 : 0;
@@ -95,7 +99,8 @@ public partial class BiDrilldownDialog : DialogBase
 
         var count = drilldown.Rows.Count == 1 ? "1 row" : $"{drilldown.Rows.Count} rows";
         var opens = canOpen is not null && drilldown.Rows.Any(row => row.HasRecord && canOpen(row));
-        var hasRowDetails = drilldown.Rows.Any(row => !string.IsNullOrWhiteSpace(row.DetailText));
+        var hasRowDetails = analysis is not null
+            || drilldown.Rows.Any(row => !string.IsNullOrWhiteSpace(row.DetailText));
         _total.Text = (drilldown.TotalLabel is null
             ? count
             : $"{drilldown.TotalLabel}: {drilldown.TotalValue} · {count}")

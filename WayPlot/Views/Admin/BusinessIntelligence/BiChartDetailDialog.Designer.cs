@@ -34,9 +34,10 @@ partial class BiChartDetailDialog
         _layout.Margin = Padding.Empty;
         _layout.Name = "_layout";
         _layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        _layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 300F));
-        _layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 54F));
+        // The chart takes what is left, so the table below it never shrinks to a single row.
         _layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+        _layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 54F));
+        _layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 140F));
         _layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 24F));
         _layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 98F));
         _layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 28F));

@@ -4,17 +4,17 @@ using Xunit;
 namespace WayPlot.Tests;
 
 /// <summary>
-/// The detail pane shows the dashboard card and row a campaign was started from. The keys are the
-/// only record of that, so this checks they turn back into the words the Tenant Admin recognises.
+/// The detail pane shows the dashboard row a campaign was started from. The keys are the only record
+/// of that, so this checks they turn back into the row's own cells.
 /// </summary>
 public sealed class CampaignOriginTests
 {
     [Fact]
-    public void A_card_and_its_row_cells_are_named_in_one_sentence()
+    public void A_row_is_named_by_its_own_cells()
     {
         var text = CampaignOrigin.Describe("open-leads", "open-leads:0:Ana Cruz, Antipolo Lot 3");
 
-        Assert.Equal("Open leads — Ana Cruz, Antipolo Lot 3", text);
+        Assert.Equal("Ana Cruz, Antipolo Lot 3", text);
     }
 
     [Fact]
@@ -25,10 +25,10 @@ public sealed class CampaignOriginTests
     }
 
     [Fact]
-    public void A_row_with_no_cells_shows_the_card_only()
+    public void A_row_with_no_cells_is_still_named()
     {
-        Assert.Equal("Lead conversion", CampaignOrigin.Describe("conversion", "conversion:2:"));
-        Assert.Equal("Lead conversion", CampaignOrigin.Describe("conversion", null));
+        Assert.Equal("A dashboard row", CampaignOrigin.Describe("conversion", "conversion:2:"));
+        Assert.Equal("A dashboard row", CampaignOrigin.Describe("conversion", null));
     }
 
     [Fact]
@@ -38,9 +38,11 @@ public sealed class CampaignOriginTests
     }
 
     [Fact]
-    public void An_unknown_card_key_is_still_readable()
+    public void The_card_title_is_not_repeated_in_the_label()
     {
-        Assert.Equal("New card — One row", CampaignOrigin.Describe("new-card", "new-card:0:One row"));
-        Assert.Equal("Brand new", CampaignOrigin.Title("brand_new"));
+        var text = CampaignOrigin.Describe("lead-source", "lead-source:3:Paolo Garcia, Walk in, Lost, Ana Reyes");
+
+        Assert.DoesNotContain("Where leads come from", text);
+        Assert.Equal("Paolo Garcia, Walk in, Lost, Ana Reyes", text);
     }
 }
