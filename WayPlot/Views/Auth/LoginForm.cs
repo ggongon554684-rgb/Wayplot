@@ -180,7 +180,7 @@ public partial class LoginForm : DialogBase
             txtPass.Clear();
             OpenShell(login);
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
         {
             AppLog.Error("LoginForm.btnSignIn_Click", ex);
             if (!IsDisposed)

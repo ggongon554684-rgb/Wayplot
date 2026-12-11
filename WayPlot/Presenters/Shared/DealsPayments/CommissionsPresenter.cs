@@ -32,7 +32,7 @@ public sealed class CommissionsPresenter(
     ITenantFeatures features,
     ICompanyProfileService companyProfile,
     IStaffService staff,
-    ParcelService parcels)
+    IParcelService parcels)
 {
     private int _latest;
 

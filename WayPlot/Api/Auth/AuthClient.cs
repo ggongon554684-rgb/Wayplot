@@ -10,13 +10,17 @@ namespace WayPlot.Api.Auth;
 /// <summary>Talks to WayPlot.api. First sign-in needs a connection.</summary>
 public sealed class AuthClient(HttpClient http)
 {
-    /// <summary>The bearer token for the Parcel API, held in memory only for the life of the sign-in.</summary>
+    private static readonly TimeSpan CallTimeout = TimeSpan.FromSeconds(15);
+
+    /// <summary>The bearer token for the API, held in memory only for the life of the sign-in.</summary>
     public string? Token { get; private set; }
 
     public async Task<LoginResult?> LoginAsync(string username, string password, CancellationToken ct = default)
     {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(CallTimeout);
         var response = await http.PostAsJsonAsync(
-            "api/v1/auth/login", new LoginRequest(username, password), ApiJson.Options, ct);
+            "api/v1/auth/login", new LoginRequest(username, password), ApiJson.Options, timeout.Token);
         if (response.StatusCode == HttpStatusCode.Unauthorized)
         {
             Token = null;
@@ -24,7 +28,7 @@ public sealed class AuthClient(HttpClient http)
         }
 
         response.EnsureSuccessStatusCode();
-        var login = await response.Content.ReadFromJsonAsync<LoginResult>(ApiJson.Options, ct);
+        var login = await response.Content.ReadFromJsonAsync<LoginResult>(ApiJson.Options, timeout.Token);
         Token = login?.Token;
         return login;
     }
@@ -39,19 +43,21 @@ public sealed class AuthClient(HttpClient http)
     public async Task<ServiceResult<CreateStaffAccountResult>> CreateStaffAccountAsync(
         CreateStaffAccountRequest request, CancellationToken ct = default)
     {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(CallTimeout);
         try
         {
-            var response = await http.PostAsJsonAsync("api/v1/auth/users", request, ApiJson.Options, ct);
+            var response = await http.PostAsJsonAsync("api/v1/auth/users", request, ApiJson.Options, timeout.Token);
             if (response.IsSuccessStatusCode)
             {
-                var created = await response.Content.ReadFromJsonAsync<CreateStaffAccountResult>(ApiJson.Options, ct);
+                var created = await response.Content.ReadFromJsonAsync<CreateStaffAccountResult>(ApiJson.Options, timeout.Token);
                 return created is null
                     ? ServiceResult<CreateStaffAccountResult>.Fail(
                         "The account was created but not confirmed. Check the Team screen.")
                     : ServiceResult<CreateStaffAccountResult>.Success(created, "Staff account created.");
             }
 
-            return ServiceResult<CreateStaffAccountResult>.Fail(await ReadProblemAsync(response, ct));
+            return ServiceResult<CreateStaffAccountResult>.Fail(await ReadProblemAsync(response, timeout.Token));
         }
         catch (Exception)
         {

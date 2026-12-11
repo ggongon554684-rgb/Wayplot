@@ -33,7 +33,7 @@ public interface IPipelineSummaryView
 public sealed class PipelineSummaryPresenter(
     IPipelineSummaryView view,
     ILeadService leads,
-    ParcelService parcels,
+    IParcelService parcels,
     IStaffService staff,
     IPipelineConfigService pipelineConfig,
     ILeadScoringRulesService scoringRules,

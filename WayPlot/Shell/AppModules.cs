@@ -78,7 +78,7 @@ public static class AppModules
                         services.GetRequiredService<IContactService>(),
                         services.GetRequiredService<ContactImportService>(),
                         services.GetRequiredService<ILeadService>(),
-                        services.GetRequiredService<ParcelService>(),
+                        services.GetRequiredService<IParcelService>(),
                         services.GetRequiredService<IStaffService>(),
                         services.GetRequiredService<IDealService>(),
                         services.GetRequiredService<IDocumentService>(),
@@ -102,7 +102,7 @@ public static class AppModules
                     view.Presenter = new PipelineSummaryPresenter(
                         view,
                         services.GetRequiredService<ILeadService>(),
-                        services.GetRequiredService<ParcelService>(),
+                        services.GetRequiredService<IParcelService>(),
                         services.GetRequiredService<IStaffService>(),
                         services.GetRequiredService<IPipelineConfigService>(),
                         services.GetRequiredService<ILeadScoringRulesService>(),
@@ -145,7 +145,7 @@ public static class AppModules
                         services.GetRequiredService<ITenantFeatures>(),
                         services.GetRequiredService<ICompanyProfileService>(),
                         services.GetRequiredService<IStaffService>(),
-                        services.GetRequiredService<ParcelService>());
+                        services.GetRequiredService<IParcelService>());
                     return view;
                 },
                 Roles.TenantAdmin, Roles.BranchManager, Roles.Agent)

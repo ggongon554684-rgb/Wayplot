@@ -444,3 +444,11 @@ Shell at the minimum window
   per-staff Action dismissals (`ActionDismissals`), Landowner payouts without `OwnerId`, and
   Documents/Photos without `StoragePath`.
 - See [RUN_3NF.md](./tests/RUN_3NF.md) for the full SQL, constraint, and end-to-end checklist.
+
+## Run API-ON — All 16 API switches enabled
+
+- Start `WayPlot.api` (`http://localhost:5039`), then start `WayPlot` desktop using the committed `WayPlot/appsettings.json` (all 16 `Api:Use*Api` switches are `true`).
+- Walk every module (**Parcel map**, **Contacts**, **Pipeline summary**, **Deals & payments**, **Commissions**, **Business intelligence** / **My performance**, **Actions** & bell, **Campaigns**, **Team**, **Review**, **Account -> Company profile**, **Register your business**, and **Admin Panel**) and confirm each hits `WayPlot.api` — including parcel pickers in **Contacts**, **Pipeline summary**, and **Commissions**.
+- Save a pipeline stage rename in **Pipeline summary** (`PUT /api/v1/pipeline/config`), then open **Contacts** and **Deals & payments** to confirm the desktop stage cache refreshes immediately.
+- Proof step (API outage): stop `WayPlot.api` while signed in, refresh screens, and verify every API-backed screen fails cleanly without crashing and shows `Could not reach the server. Check the connection and try again.` (and `LoginForm` shows `Cannot reach the server. Try again.`).
+- See [API_SWITCHES.md](./tests/API_SWITCHES.md) for the full module-by-module and outage checklist.

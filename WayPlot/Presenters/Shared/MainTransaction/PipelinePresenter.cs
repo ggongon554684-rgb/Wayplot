@@ -25,7 +25,7 @@ public sealed class PipelinePresenter(
     IPipelineView view,
     ILeadService leads,
     IInteractionService interactions,
-    ParcelService parcels,
+    IParcelService parcels,
     IDealService deals,
     IStaffService staff,
     IPipelineStageProvider stages,

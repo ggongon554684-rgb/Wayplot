@@ -32,7 +32,7 @@ public sealed class ContactsPresenter(
     IContactService contacts,
     ContactImportService imports,
     ILeadService leads,
-    ParcelService parcels,
+    IParcelService parcels,
     IStaffService staff,
     IDealService deals,
     IDocumentService documents,
@@ -89,6 +89,7 @@ public sealed class ContactsPresenter(
         try
         {
             if (view.IsDisposed) return;
+            await pipelineStages.EnsureLoadedAsync();
             var result = await contacts.ListPeopleAsync(new PeopleFilter(
                 _kinds,
                 search,

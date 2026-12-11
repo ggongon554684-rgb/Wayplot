@@ -6,7 +6,10 @@ using WayPlot.domain.Contracts.MainTransaction;
 namespace WayPlot.Api.Admin;
 
 /// <summary>IPipelineConfigService over WayPlot.api through <see cref="ApiCall"/>.</summary>
-public sealed class ApiPipelineConfigService(HttpClient http, AuthClient auth) : IPipelineConfigService
+public sealed class ApiPipelineConfigService(
+    HttpClient http,
+    AuthClient auth,
+    IPipelineStageProvider? pipelineStages = null) : IPipelineConfigService
 {
     private const string BaseRoute = "api/v1/pipeline/config";
 
@@ -18,6 +21,11 @@ public sealed class ApiPipelineConfigService(HttpClient http, AuthClient auth) :
     public Task<ServiceResult<PipelineStageAdminSnapshot>> GetAllForAdminAsync() =>
         call.SendAsync<PipelineStageAdminSnapshot>(HttpMethod.Get, $"{BaseRoute}/admin");
 
-    public Task<ServiceResult<PipelineStageConfigSnapshot>> SaveAsync(PipelineStageSaveRequest request) =>
-        call.SendAsync<PipelineStageConfigSnapshot>(HttpMethod.Put, BaseRoute, request);
+    public async Task<ServiceResult<PipelineStageConfigSnapshot>> SaveAsync(PipelineStageSaveRequest request)
+    {
+        var result = await call.SendAsync<PipelineStageConfigSnapshot>(HttpMethod.Put, BaseRoute, request);
+        if (result.Ok)
+            pipelineStages?.Invalidate();
+        return result;
+    }
 }

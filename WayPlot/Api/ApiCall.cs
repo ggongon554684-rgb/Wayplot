@@ -40,6 +40,10 @@ internal sealed class ApiCall(HttpClient http, AuthClient auth)
                 return ServiceResult<T>.Fail(SessionExpired);
             if (response.StatusCode == HttpStatusCode.Forbidden)
                 return ServiceResult<T>.Fail(Forbidden);
+            if (response.StatusCode is HttpStatusCode.BadGateway
+                or HttpStatusCode.ServiceUnavailable
+                or HttpStatusCode.GatewayTimeout)
+                return ServiceResult<T>.Fail(Unreachable);
             if (!response.IsSuccessStatusCode)
                 return ServiceResult<T>.Fail(Unexpected);
 
