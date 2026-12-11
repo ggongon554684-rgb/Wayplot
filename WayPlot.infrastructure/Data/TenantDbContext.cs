@@ -276,6 +276,13 @@ public class TenantDbContext : DbContext
 
         b.Entity<MessageLog>(e =>
         {
+            // N-14: Kind decides which target a row names. A promo points at a campaign and never at a
+            // deal; a payment reminder points at a deal and never at a campaign. Before this check the
+            // two columns could disagree with Kind and no query could trust either of them.
+            e.ToTable(table => table.HasCheckConstraint(
+                "CK_MessageLogs_KindTarget",
+                "([Kind] = N'Promo' AND [CampaignId] IS NOT NULL AND [DealId] IS NULL) OR " +
+                "([Kind] = N'PaymentReminder' AND [DealId] IS NOT NULL AND [CampaignId] IS NULL)"));
             e.Property(log => log.Address).HasMaxLength(200).IsRequired();
             e.Property(log => log.Reason).HasMaxLength(200);
             e.Property(log => log.SentVia).HasMaxLength(40);

@@ -294,6 +294,10 @@ unique index filtered to `[CampaignId] IS NOT NULL`, so a repeat export can neve
 recipient. List indexes: `(Status, UpdatedAtUtc)`, `CreatedByStaffId`, `(ContactId, QueuedAtUtc)`,
 `(Status, QueuedAtUtc)`.
 
+`CK_MessageLogs_KindTarget` binds `Kind` to its target: `Promo` needs `CampaignId` and forbids
+`DealId`; `PaymentReminder` needs `DealId` and forbids `CampaignId`. Before this check nothing in the
+database stopped the two columns from disagreeing with `Kind` (review N-14).
+
 Status flow: `Draft → PendingApproval → Approved | Draft (rejected, with a note) → Sent`, plus
 `Cancelled` from Draft/PendingApproval/Approved and `Expired` when a valid date passes.
 
@@ -305,7 +309,7 @@ Status flow: `Draft → PendingApproval → Approved | Draft (rejected, with a n
 | `GetAsync` | Campaigns screen | Same scope; a campaign outside it is "not found" |
 | `SaveCampaignAsync` | Campaign editor | The one save path, in one transaction: the campaign, its promotions and its audience. Agent edits own drafts only; the Tenant Admin any. Editing an approved, submitted or rejected campaign resets it to Draft and clears the review. Sent/cancelled/expired campaigns are refused |
 | `PreviewAudienceAsync` | Campaign editor | Tier B write permission; returns counts only (eligible, removed for no consent, matched), never a name or address |
-| `SubmitAsync` | Campaign editor | Tier B write; refuses an empty audience, a past `ValidTo`, an empty body and a channel where nobody has consented; stores `RecipientCount` |
+| `SubmitAsync` | Campaign editor | Tier B write; refuses an empty audience, a past `ValidTo`, an empty body and a channel where nobody has consented; re-checks eligible recipients but does not write `RecipientCount` |
 | `ApproveAsync` / `RejectAsync` | Campaigns screen | Tenant Admin only, `PendingApproval` only, stale version refused, rejection needs a note |
 | `ExportAsync` | Campaigns screen | Approved and unexpired only; re-checks consent; writes one `Exported` row per new eligible recipient through `IMessageSender`; re-export adds only new people; an offer whose last day passed turns `Expired` and needs approval again; returns the exact rows written |
 | `MarkSentAsync` | Campaigns screen | Owner or Tenant Admin, approved, after an export; re-checks consent, sets `Sent` + `SentVia = "manual"`, skips withdrawn consent as `Skipped` with reason "consent withdrawn", then sets the campaign to `Sent` |

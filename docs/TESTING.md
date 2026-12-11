@@ -369,3 +369,14 @@ Shell at the minimum window
 - Verify **Delete** asks for one of the seven reasons, that `Other reason` needs a note, and that a deleted campaign disappears from the list but still appears on the dashboard under `Deleted campaigns by reason`.
 - Verify an Agent can delete only their own draft, a Branch Manager cannot delete, and a Super Admin reaches no campaign data.
 - See [PHASE_4_CAMPAIGNS.md](./tests/PHASE_4_CAMPAIGNS.md) for the full manual checklist.
+
+## Phase 5 — one SQL CHECK binds a message log to its target
+
+- Automated: `MessageLogs_declare_the_kind_target_check` reads the tenant model and finds
+  `CK_MessageLogs_KindTarget` with the expected SQL.
+- Apply the migration to a copy of a tenant database, then run in SSMS:
+  `INSERT INTO MessageLogs (Kind, CampaignId, ContactId, Channel, Address, Status, QueuedAtUtc) VALUES (N'PaymentReminder', NEWID(), NEWID(), N'Sms', N'000', N'Sent', SYSUTCDATETIME());`
+  - Verify it fails with a check constraint violation.
+- Run the same insert with `Kind = N'Promo'` and a real `CampaignId`, no `DealId`.
+  - Verify it succeeds, then delete the test row.
+- See [PHASE_5_3NF.md](./tests/PHASE_5_3NF.md) for the full checklist.

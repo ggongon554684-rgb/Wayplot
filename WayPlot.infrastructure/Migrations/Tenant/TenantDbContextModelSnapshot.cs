@@ -1181,7 +1181,10 @@ namespace WayPlot.infrastructure.Migrations.Tenant
 
                     b.HasIndex("Status", "QueuedAtUtc");
 
-                    b.ToTable("MessageLogs");
+                    b.ToTable("MessageLogs", t =>
+                        {
+                            t.HasCheckConstraint("CK_MessageLogs_KindTarget", "([Kind] = N'Promo' AND [CampaignId] IS NOT NULL AND [DealId] IS NULL) OR ([Kind] = N'PaymentReminder' AND [DealId] IS NOT NULL AND [CampaignId] IS NULL)");
+                        });
                 });
 
             modelBuilder.Entity("WayPlot.domain.Entities.OutboxEntry", b =>
