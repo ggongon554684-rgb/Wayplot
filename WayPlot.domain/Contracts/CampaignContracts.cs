@@ -21,6 +21,44 @@ public sealed record CampaignAudienceFilter(
 /// <summary>Counts only. Removed people are a number here and never a name.</summary>
 public sealed record CampaignAudiencePreview(int Eligible, int RemovedForNoConsent, int Matched);
 
+/// <summary>
+/// What the campaign promises to move and when. Every metric is one the dashboard already computes,
+/// so the result can always be read in the dashboard's own words.
+/// </summary>
+public sealed record CampaignGoal(CampaignGoalMetric Metric, decimal Target, int WindowDays);
+
+/// <summary>
+/// The goal measured after the send, against the baseline stored when the goal was set. Computed on
+/// demand and never stored, so it always reflects the records as they are now.
+/// </summary>
+public sealed record CampaignResult(
+    CampaignGoalMetric Metric,
+    decimal Baseline,
+    decimal Actual,
+    bool TargetMet,
+    DateTime FromUtc,
+    DateTime ToUtc,
+    string Summary);
+
+/// <summary>
+/// The numbers the delete dialog shows beside the reasons, and the reason those numbers suggest. The
+/// person still chooses; this only preselects.
+/// </summary>
+public sealed record CampaignDeletionBasis(
+    string CampaignName,
+    string StatusText,
+    int RecipientCount,
+    int ExportedCount,
+    int SentCount,
+    int RepliesAfterSend,
+    int LeadsAfterSend,
+    string ParcelStatusText,
+    CampaignDeletionReason? SuggestedReason,
+    string MetricsSnapshot);
+
+/// <summary>The audience step: the filter the agent confirmed, with the version they loaded.</summary>
+public sealed record CampaignAudienceSaveRequest(int Version, CampaignAudienceFilter Filter);
+
 /// <summary>One row of the export file: a name and the address for the campaign's channel, nothing else.</summary>
 public sealed record CampaignRecipient(Guid ContactId, string Name, string Address);
 
@@ -43,7 +81,8 @@ public sealed record CampaignDraft(
     IReadOnlyList<string>? Promotions = null,
     string Reason = "",
     string? OriginKpiKey = null,
-    string? OriginRowKey = null);
+    string? OriginRowKey = null,
+    CampaignGoal? Goal = null);
 
 /// <summary>
 /// The first step of a campaign: a name, why it exists and how it would reach people. An audience is
@@ -58,7 +97,8 @@ public sealed record CampaignCreateRequest(
     DateTime? ValidFromUtc = null,
     DateTime? ValidToUtc = null,
     string? OriginKpiKey = null,
-    string? OriginRowKey = null);
+    string? OriginRowKey = null,
+    CampaignGoal? Goal = null);
 
 /// <summary>A delete always says why. <see cref="CampaignDeletionReason.Other"/> needs a note.</summary>
 public sealed record CampaignDeleteRequest(
@@ -101,7 +141,10 @@ public sealed record CampaignListItem(
     bool IsArchived = false,
     bool CanArchive = false,
     string Reason = "",
-    string? DeletionReasonText = null);
+    string? DeletionReasonText = null,
+    string GoalText = "",
+    bool CanAudience = false,
+    bool CanDelete = false);
 
 /// <summary>A campaign loaded for editing, with its audience filter back in typed form.</summary>
 public sealed record CampaignDetail(
@@ -126,7 +169,11 @@ public sealed record CampaignDetail(
     string? OriginRowKey = null,
     CampaignDeletionReason? DeletionReason = null,
     string? DeletionNote = null,
-    IReadOnlyList<CampaignAudienceMemberRow>? Audience = null);
+    IReadOnlyList<CampaignAudienceMemberRow>? Audience = null,
+    CampaignGoal? Goal = null,
+    string? BaselineSnapshot = null,
+    DateTime? DeletedAtUtc = null,
+    string? MetricsSnapshotAtDelete = null);
 
 /// <summary>The text a person copies for a payment reminder. The app prepares it and never sends it.</summary>
 public sealed record PaymentReminderText(Guid DealId, Guid ContactId, string Address, string Text);

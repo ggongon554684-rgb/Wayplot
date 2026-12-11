@@ -52,6 +52,12 @@ partial class CampaignDialog
         _previewButton = new StyledButton();
         _reasonLabel = new Label();
         _reasonBox = new TextBox();
+        _goalLabel = new Label();
+        _goalRow = new FlowLayoutPanel();
+        _goalMetricCombo = new ComboBox();
+        _goalTargetBox = new NumericUpDown();
+        _goalWindowBox = new NumericUpDown();
+        _goalHint = new Label();
         _previewLabel = new Label();
         _buttons = new FlowLayoutPanel();
         _cancelButton = new StyledButton();
@@ -78,7 +84,7 @@ partial class CampaignDialog
         _layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
 
         // labels
-        foreach (var label in new[] { _nameLabel, _parcelLabel, _offerLabel, _datesLabel, _channelLabel, _subjectLabel, _bodyLabel, _audienceLabel, _reasonLabel })
+        foreach (var label in new[] { _nameLabel, _parcelLabel, _offerLabel, _datesLabel, _channelLabel, _subjectLabel, _bodyLabel, _audienceLabel, _reasonLabel, _goalLabel })
         {
             label.AutoSize = true;
             label.ForeColor = Theme.TextMuted;
@@ -94,6 +100,7 @@ partial class CampaignDialog
         _bodyLabel.Text = "Message";
         _audienceLabel.Text = "Audience";
         _reasonLabel.Text = "Why this campaign";
+        _goalLabel.Text = "Goal";
         _reasonBox.Multiline = true;
         _reasonBox.ScrollBars = ScrollBars.Vertical;
         _reasonBox.Height = 64;
@@ -235,6 +242,37 @@ partial class CampaignDialog
         _layout.Controls.Add(_reasonLabel, 0, 10);
         _layout.Controls.Add(_reasonBox, 1, 10);
 
+        // Goal: one dashboard figure, a target and a window in days. The metric list is the
+        // dashboard's own, so a goal can never ask for a number BI does not report.
+        _goalRow.AutoSize = true;
+        _goalRow.WrapContents = true;
+        _goalRow.Dock = DockStyle.Top;
+        _goalRow.Margin = new Padding(0, Theme.SpaceXs, 0, 0);
+        _goalMetricCombo.DropDownStyle = ComboBoxStyle.DropDownList;
+        _goalMetricCombo.Width = 240;
+        _goalTargetBox.Minimum = 0;
+        _goalTargetBox.Maximum = 1_000_000_000;
+        _goalTargetBox.Width = 110;
+        _goalTargetBox.DecimalPlaces = 0;
+        _goalTargetBox.ThousandsSeparator = true;
+        _goalTargetBox.Margin = new Padding(Theme.SpaceSm, 0, 0, 0);
+        _goalWindowBox.Minimum = 1;
+        _goalWindowBox.Maximum = 365;
+        _goalWindowBox.Width = 70;
+        _goalWindowBox.Value = 14;
+        _goalWindowBox.Margin = new Padding(Theme.SpaceSm, 0, 0, 0);
+        _goalHint.AutoSize = true;
+        _goalHint.Font = Theme.Small;
+        _goalHint.ForeColor = Theme.TextMuted;
+        _goalHint.Text = "within days of sending";
+        _goalHint.Margin = new Padding(Theme.SpaceSm, 6, 0, 0);
+        _goalRow.Controls.Add(_goalMetricCombo);
+        _goalRow.Controls.Add(_goalTargetBox);
+        _goalRow.Controls.Add(_goalWindowBox);
+        _goalRow.Controls.Add(_goalHint);
+        _layout.Controls.Add(_goalRow, 1, 11);
+        _layout.SetColumnSpan(_goalRow, 2);
+
         Controls.Add(_layout);
         Controls.Add(_buttons);
         _layout.ResumeLayout(false);
@@ -288,6 +326,12 @@ partial class CampaignDialog
     private Label _previewLabel = null!;
     private Label _reasonLabel = null!;
     private TextBox _reasonBox = null!;
+    private Label _goalLabel = null!;
+    private FlowLayoutPanel _goalRow = null!;
+    private ComboBox _goalMetricCombo = null!;
+    private NumericUpDown _goalTargetBox = null!;
+    private NumericUpDown _goalWindowBox = null!;
+    private Label _goalHint = null!;
     private FlowLayoutPanel _buttons = null!;
     private StyledButton _cancelButton = null!;
     private StyledButton _okButton = null!;

@@ -84,6 +84,14 @@ namespace WayPlot.infrastructure.Migrations.Tenant
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
 
+                    b.Property<decimal?>("BaselineMeasure")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("BaselineSnapshot")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
                     b.Property<string>("Body")
                         .IsRequired()
                         .HasMaxLength(2000)
@@ -122,6 +130,17 @@ namespace WayPlot.infrastructure.Migrations.Tenant
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
 
+                    b.Property<string>("GoalMetric")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<decimal?>("GoalTarget")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int?>("GoalWindowDays")
+                        .HasColumnType("int");
+
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
 
@@ -130,6 +149,10 @@ namespace WayPlot.infrastructure.Migrations.Tenant
 
                     b.Property<Guid?>("MarkedSentByStaffId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("MetricsSnapshotAtDelete")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -218,6 +241,8 @@ namespace WayPlot.infrastructure.Migrations.Tenant
 
                     b.HasIndex("DeletionReason", "DeletedAtUtc");
 
+                    b.HasIndex("GoalMetric", "MarkedSentAtUtc");
+
                     b.HasIndex("Status", "UpdatedAtUtc");
 
                     b.ToTable("Campaigns");
@@ -240,6 +265,12 @@ namespace WayPlot.infrastructure.Migrations.Tenant
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
 
+                    b.Property<bool>("ConsentEmailAtSelection")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("ConsentSmsAtSelection")
+                        .HasColumnType("bit");
+
                     b.Property<DateTime>("ConsentSnapshotAtUtc")
                         .HasColumnType("datetime2");
 
@@ -254,8 +285,15 @@ namespace WayPlot.infrastructure.Migrations.Tenant
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<string>("ExcludedReason")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
+
+                    b.Property<DateTime>("SelectedAtUtc")
+                        .HasColumnType("datetime2");
 
                     b.Property<string>("SyncStatus")
                         .IsRequired()
@@ -277,6 +315,11 @@ namespace WayPlot.infrastructure.Migrations.Tenant
                     b.HasKey("Id");
 
                     b.HasIndex("ContactId");
+
+                    b.HasIndex("CampaignId", "ContactId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_CampaignAudience_Campaign_Contact")
+                        .HasFilter("[IsDeleted] = 0");
 
                     b.HasIndex("CampaignId", "ContactId", "Channel")
                         .IsUnique()

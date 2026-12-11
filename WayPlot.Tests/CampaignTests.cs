@@ -532,7 +532,9 @@ public sealed class CampaignTests
             campaign.Version, CampaignDeletionReason.NoLeadsGenerated, "Nobody replied"));
 
         Assert.True(deleted.Ok, deleted.Message);
-        Assert.True(campaign.IsDeleted);
+        // The status carries the deletion, so the soft-delete filter does not hide the row from BI.
+        Assert.Equal(CampaignStatus.Deleted, campaign.Status);
+        Assert.False(campaign.IsDeleted);
         Assert.Equal(CampaignDeletionReason.NoLeadsGenerated, campaign.DeletionReason);
         Assert.Equal("Nobody replied", campaign.DeletionNote);
         Assert.Equal(AdminId, campaign.DeletedByStaffId);
@@ -555,19 +557,19 @@ public sealed class CampaignTests
         var own = await harness.Service.DeleteAsync(draft.Id, new CampaignDeleteRequest(
             draft.Version, CampaignDeletionReason.WrongAudience));
         Assert.True(own.Ok, own.Message);
-        Assert.True(draft.IsDeleted);
+        Assert.Equal(CampaignStatus.Deleted, draft.Status);
 
         var notDraft = await harness.Service.DeleteAsync(approved.Id, new CampaignDeleteRequest(
             approved.Version, CampaignDeletionReason.WrongAudience));
         Assert.False(notDraft.Ok);
         Assert.Equal("Agents may delete only their own draft campaigns.", notDraft.Message);
-        Assert.False(approved.IsDeleted);
+        Assert.NotEqual(CampaignStatus.Deleted, approved.Status);
 
         // Another agent's campaign is outside this session's scope, so it reads as not found.
         var foreign = await harness.Service.DeleteAsync(somebodyElse.Id, new CampaignDeleteRequest(
             somebodyElse.Version, CampaignDeletionReason.WrongAudience));
         Assert.False(foreign.Ok);
-        Assert.False(somebodyElse.IsDeleted);
+        Assert.NotEqual(CampaignStatus.Deleted, somebodyElse.Status);
     }
 
     [Fact]
@@ -595,14 +597,14 @@ public sealed class CampaignTests
         var refused = await branch.Service.DeleteAsync(campaign.Id, new CampaignDeleteRequest(
             campaign.Version, CampaignDeletionReason.WrongAudience));
         Assert.False(refused.Ok);
-        Assert.False(campaign.IsDeleted);
+        Assert.NotEqual(CampaignStatus.Deleted, campaign.Status);
 
         var superAdmin = new Harness(Roles.SuperAdmin, AdminId);
         var other = superAdmin.AddCampaign(AgentId, CampaignStatus.Draft);
         var refusedSuperAdmin = await superAdmin.Service.DeleteAsync(other.Id,
             new CampaignDeleteRequest(other.Version, CampaignDeletionReason.WrongAudience));
         Assert.False(refusedSuperAdmin.Ok);
-        Assert.False(other.IsDeleted);
+        Assert.NotEqual(CampaignStatus.Deleted, other.Status);
     }
 
     // ---- harness -----------------------------------------------------------------------------------
@@ -617,6 +619,13 @@ public sealed class CampaignTests
             _role = role;
             _userId = userId ?? AdminId;
             Clock = new TestClock();
+            // Every campaign in these tests names this lot, and the parcel check reads it.
+            Parcels.Rows.Add(new Parcel
+            {
+                Id = ParcelId,
+                Label = "Lot 1",
+                Status = ParcelStatus.Available
+            });
         }
 
         public TestClock Clock { get; }
@@ -628,6 +637,10 @@ public sealed class CampaignTests
         public FakeInteractionRepository Interactions { get; } = new();
 
         public FakeLeadRepository Leads { get; } = new();
+
+        public FakeParcelRepository Parcels { get; } = new();
+
+        public FakeDealRepository Deals { get; } = new();
 
         public FakeContactRepository Contacts { get; } = new();
 
@@ -730,7 +743,10 @@ public sealed class CampaignTests
         public bool FailOnSave { get; set; }
 
         private FakeUnitOfWork BuildUnitOfWork() =>
-            new(Leads, Contacts, Interactions, Campaigns, Logs) { FailOnSave = FailOnSave };
+            new(Leads, Contacts, Interactions, Campaigns, Logs, Parcels, Deals)
+            {
+                FailOnSave = FailOnSave
+            };
     }
 
     private static CampaignDraft Draft(Guid? id = null, int version = 0) => new(
@@ -777,6 +793,210 @@ public sealed class CampaignTests
         Assert.Empty(saved.Value!.Promotions);
     }
 
+    // ---- goals, results and delete -----------------------------------------------------------------
+
+    [Fact]
+    public void A_goal_can_only_name_a_figure_the_dashboard_computes()
+    {
+        Assert.Equal(5, CampaignGoalRules.Metrics.Count);
+        // A metric the dashboard does not report cannot be stored.
+        Assert.NotNull(CampaignGoalRules.InvalidReason(
+            new CampaignGoal((CampaignGoalMetric)99, 10, 30)));
+        // Viewings is not a figure BI reports, so no goal text offers it.
+        Assert.DoesNotContain(
+            CampaignGoalRules.Metrics.Select(CampaignGoalRules.Text),
+            text => text.Contains("Viewing", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_goal_with_a_zero_target_or_a_window_longer_than_a_year_is_refused()
+    {
+        Assert.NotNull(CampaignGoalRules.InvalidReason(
+            new CampaignGoal(CampaignGoalMetric.LeadsOnParcel, 0, 30)));
+        Assert.NotNull(CampaignGoalRules.InvalidReason(
+            new CampaignGoal(CampaignGoalMetric.LeadsOnParcel, 5, 0)));
+        Assert.NotNull(CampaignGoalRules.InvalidReason(
+            new CampaignGoal(CampaignGoalMetric.LeadsOnParcel, 5, 366)));
+        Assert.Null(CampaignGoalRules.InvalidReason(
+            new CampaignGoal(CampaignGoalMetric.LeadsOnParcel, 5, 30)));
+    }
+
+    [Fact]
+    public async Task Setting_a_goal_stores_the_dashboard_baseline_as_an_audit_line()
+    {
+        var harness = new Harness();
+        harness.AddLead("Maria Reyes", consentSms: true);
+        harness.Leads.Rows[0].CreatedAtUtc = Now.AddDays(-5);
+
+        var saved = await harness.Service.SaveCampaignAsync(Draft() with
+        {
+            Goal = new CampaignGoal(CampaignGoalMetric.LeadsOnParcel, 3, 14)
+        });
+
+        Assert.True(saved.Ok, saved.Message);
+        var campaign = harness.Campaigns.Rows.Single();
+        Assert.Equal(CampaignGoalMetric.LeadsOnParcel, campaign.GoalMetric);
+        Assert.Equal(3m, campaign.GoalTarget);
+        Assert.Equal(14, campaign.GoalWindowDays);
+        // One lead arrived in the 90 days before the goal was set.
+        Assert.Equal(1m, campaign.BaselineMeasure);
+        Assert.Contains("Leads on this parcel", campaign.BaselineSnapshot!, StringComparison.Ordinal);
+        Assert.Contains("Lot 1", campaign.BaselineSnapshot!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_audience_step_stores_consenting_people_once()
+    {
+        var harness = new Harness();
+        harness.AddLead("Maria Reyes", consentSms: true);
+        harness.AddLead("Jose Cruz", consentSms: false);
+        var campaign = await harness.DraftCampaignAsync();
+
+        var first = await harness.Service.SaveAudienceAsync(campaign.Id,
+            new CampaignAudienceSaveRequest(campaign.Version, CampaignAudienceFilter.Everyone));
+
+        Assert.True(first.Ok, first.Message);
+        Assert.Single(harness.Campaigns.Audience);
+        Assert.Equal(1, harness.Campaigns.Rows.Single().RecipientCount);
+
+        var second = await harness.Service.SaveAudienceAsync(campaign.Id,
+            new CampaignAudienceSaveRequest(
+                harness.Campaigns.Rows.Single().Version, CampaignAudienceFilter.Everyone));
+
+        Assert.True(second.Ok, second.Message);
+        // Re-choosing replaces the rows: one person is never counted twice.
+        Assert.Single(harness.Campaigns.Audience);
+    }
+
+    [Fact]
+    public async Task Choosing_an_audience_with_an_old_version_is_refused()
+    {
+        var harness = new Harness();
+        harness.AddLead("Maria Reyes", consentSms: true);
+        var campaign = await harness.DraftCampaignAsync();
+
+        var stale = await harness.Service.SaveAudienceAsync(campaign.Id,
+            new CampaignAudienceSaveRequest(campaign.Version + 5, CampaignAudienceFilter.Everyone));
+
+        Assert.False(stale.Ok);
+        // The refused save stored nothing: the count is the one the draft already had.
+        Assert.Equal(campaign.RecipientCount, harness.Campaigns.Rows.Single().RecipientCount);
+    }
+
+    [Fact]
+    public async Task Submitting_a_campaign_on_a_lot_that_is_not_available_is_refused()
+    {
+        var harness = new Harness();
+        harness.AddLead("Maria Reyes", consentSms: true);
+        harness.Parcels.Rows.Single().Status = (ParcelStatus)99;
+        var campaign = await harness.DraftCampaignAsync();
+
+        var submitted = await harness.Service.SubmitAsync(campaign.Id, campaign.Version);
+
+        Assert.False(submitted.Ok);
+        Assert.Contains("Available", submitted.Message, StringComparison.Ordinal);
+        Assert.Equal(CampaignStatus.Draft, harness.Campaigns.Rows.Single().Status);
+    }
+
+    [Fact]
+    public async Task Send_returns_the_campaign_to_draft_when_the_lot_is_no_longer_available()
+    {
+        var harness = new Harness();
+        harness.AddLead("Maria Reyes", consentSms: true);
+        var campaign = await harness.ApprovedCampaignAsync();
+        harness.Parcels.Rows.Single().Status = (ParcelStatus)99;
+
+        var sent = await harness.Service.MarkSentAsync(
+            campaign.Id, harness.Campaigns.Rows.Single().Version);
+
+        Assert.False(sent.Ok);
+        Assert.Contains("Returned automatically", sent.Message, StringComparison.Ordinal);
+        var row = harness.Campaigns.Rows.Single();
+        Assert.Equal(CampaignStatus.Draft, row.Status);
+        Assert.Null(row.MarkedSentAtUtc);
+    }
+
+    [Fact]
+    public async Task The_result_measures_the_days_after_the_send_against_the_baseline()
+    {
+        var harness = new Harness();
+        harness.AddLead("Maria Reyes", consentSms: true);
+        var draft = await harness.DraftCampaignAsync();
+        var saved = await harness.Service.SaveCampaignAsync(
+            Draft(draft.Id, harness.Campaigns.Rows.Single().Version) with
+            {
+                Goal = new CampaignGoal(CampaignGoalMetric.LeadsOnParcel, 1, 7)
+            });
+        Assert.True(saved.Ok, saved.Message);
+
+        var current = harness.Campaigns.Rows.Single();
+        var submitted = await harness.Service.SubmitAsync(current.Id, current.Version);
+        Assert.True(submitted.Ok, submitted.Message);
+        await harness.UseAdminApproveAsync(current.Id);
+        var approved = harness.Campaigns.Rows.Single();
+        var exported = await harness.Service.ExportAsync(approved.Id);
+        Assert.True(exported.Ok, exported.Message);
+        var sent = await harness.Service.MarkSentAsync(
+            approved.Id, harness.Campaigns.Rows.Single().Version);
+        Assert.True(sent.Ok, sent.Message);
+
+        // One new inquiry arrives two days after the send and nobody else does.
+        harness.Clock.UtcNow = Now.AddDays(3);
+        harness.AddLead("New Inquiry", consentSms: true);
+        harness.Leads.Rows[^1].CreatedAtUtc = Now.AddDays(2);
+
+        var result = await harness.Service.GetResultAsync(approved.Id);
+
+        Assert.True(result.Ok, result.Message);
+        Assert.Equal(0m, result.Value!.Baseline);
+        Assert.Equal(1m, result.Value.Actual);
+        Assert.True(result.Value.TargetMet);
+        Assert.Equal(Now, result.Value.FromUtc);
+        Assert.Equal(Now.AddDays(7), result.Value.ToUtc);
+    }
+
+    [Fact]
+    public async Task Deleting_a_sent_campaign_keeps_the_row_and_stores_the_numbers()
+    {
+        var harness = new Harness();
+        harness.AddLead("Maria Reyes", consentSms: true);
+        var campaign = await harness.ApprovedCampaignAsync();
+        await harness.Service.ExportAsync(campaign.Id);
+        var current = harness.Campaigns.Rows.Single();
+        Assert.True((await harness.Service.MarkSentAsync(current.Id, current.Version)).Ok);
+
+        var deleted = await harness.Service.DeleteAsync(campaign.Id,
+            new CampaignDeleteRequest(
+                harness.Campaigns.Rows.Single().Version, CampaignDeletionReason.SentInError));
+
+        Assert.True(deleted.Ok, deleted.Message);
+        var row = harness.Campaigns.Rows.Single();
+        Assert.Equal(CampaignStatus.Deleted, row.Status);
+        // The soft-delete filter stays false, so the dashboard still sees the row.
+        Assert.False(row.IsDeleted);
+        Assert.NotNull(row.MetricsSnapshotAtDelete);
+        Assert.Contains("Recipients", row.MetricsSnapshotAtDelete!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_delete_basis_suggests_no_response_after_a_week_without_replies()
+    {
+        var harness = new Harness();
+        harness.AddLead("Maria Reyes", consentSms: true);
+        var campaign = await harness.ApprovedCampaignAsync();
+        await harness.Service.ExportAsync(campaign.Id);
+        var current = harness.Campaigns.Rows.Single();
+        Assert.True((await harness.Service.MarkSentAsync(current.Id, current.Version)).Ok);
+        harness.Clock.UtcNow = Now.AddDays(8);
+
+        var basis = await harness.Service.GetDeletionBasisAsync(campaign.Id);
+
+        Assert.True(basis.Ok, basis.Message);
+        Assert.Equal(CampaignDeletionReason.NoResponse, basis.Value!.SuggestedReason);
+        Assert.Equal(1, basis.Value.SentCount);
+        Assert.Equal(0, basis.Value.RepliesAfterSend);
+    }
+
     // ---- fakes -------------------------------------------------------------------------------------
 
     private sealed class FakeUnitOfWork(
@@ -784,7 +1004,9 @@ public sealed class CampaignTests
         IContactRepository contacts,
         IInteractionRepository interactions,
         ICampaignRepository campaigns,
-        IMessageLogRepository logs) : ITenantUnitOfWork
+        IMessageLogRepository logs,
+        IParcelRepository parcels,
+        IDealRepository deals) : ITenantUnitOfWork
     {
         public ILeadRepository Leads => leads;
         public IContactRepository Contacts => contacts;
@@ -794,14 +1016,14 @@ public sealed class CampaignTests
         public IServiceCaseRepository ServiceCases => throw new NotSupportedException();
         public IStageHistoryRepository StageHistories { get; } = new FakeStageHistoryRepository();
         public IOwnerRepository Owners => null!;
-        public IParcelRepository Parcels => null!;
+        public IParcelRepository Parcels => parcels;
         public IParcelPhotoRepository ParcelPhotos => null!;
         public IDocumentRepository Documents => null!;
         public IStaffRepository Staff => null!;
         public IBranchRepository Branches => null!;
         public ISettingRepository Settings => null!;
         public IDuplicateInquiryRepository DuplicateInquiries => null!;
-        public IDealRepository Deals => null!;
+        public IDealRepository Deals => deals;
         public IPaymentRepository Payments => null!;
         public ILandownerPayoutRepository LandownerPayouts => null!;
         public ICommissionRepository Commissions => null!;
@@ -875,7 +1097,8 @@ public sealed class CampaignTests
 
         public Task<IReadOnlyList<Campaign>> ListDeletedAsync(TenantDataScope? scope = null) =>
             Task.FromResult<IReadOnlyList<Campaign>>(Scope(scope)
-                .Where(row => row.IsDeleted && row.DeletionReason is not null).ToList());
+                .Where(row => (row.IsDeleted || row.Status == CampaignStatus.Deleted)
+                    && row.DeletionReason is not null).ToList());
 
         public Task<IReadOnlyList<CampaignAudienceMember>> ListAudienceAsync(Guid campaignId) =>
             Task.FromResult<IReadOnlyList<CampaignAudienceMember>>(
@@ -945,7 +1168,9 @@ public sealed class CampaignTests
 
         public Task<IReadOnlyList<Lead>> ListForRemindersAsync(TenantDataScope scope) => throw new NotSupportedException();
         public Task<int> CountOpenByStageAsync(LeadStage stage) => throw new NotSupportedException();
-        public Task<IReadOnlyList<Lead>> ListByParcelAsync(Guid parcelId, TenantDataScope? scope = null) => throw new NotSupportedException();
+        public Task<IReadOnlyList<Lead>> ListByParcelAsync(Guid parcelId, TenantDataScope? scope = null) =>
+            Task.FromResult<IReadOnlyList<Lead>>(
+                Scoped(scope).Where(row => row.ParcelId == parcelId).ToList());
         public Task<IReadOnlyList<LeadStage>> ListStagesByParcelAsync(Guid parcelId) => throw new NotSupportedException();
         public Task<Lead?> GetLatestActiveForContactAsync(Guid contactId) => throw new NotSupportedException();
         public Task<bool> ActiveLeadExistsAsync(Guid contactId, Guid parcelId) => throw new NotSupportedException();
@@ -991,6 +1216,48 @@ public sealed class CampaignTests
             Task.FromResult<IReadOnlyList<StageHistory>>([]);
 
         public void Add(StageHistory history) { }
+    }
+
+    private sealed class FakeParcelRepository : IParcelRepository
+    {
+        public List<Parcel> Rows { get; } = [];
+
+        public Task<Parcel?> GetAsync(Guid id) =>
+            Task.FromResult<Parcel?>(Rows.FirstOrDefault(row => row.Id == id));
+        public Task<IReadOnlyList<Parcel>> ListAsync() =>
+            Task.FromResult<IReadOnlyList<Parcel>>(Rows.ToList());
+        public Task<IReadOnlyList<Parcel>> ListVisibleToAsync(TenantDataScope scope) => ListAsync();
+        public Task<IReadOnlyList<ParcelFilterOption>> ListFilterOptionsAsync() => throw new NotSupportedException();
+        public Task<IReadOnlyList<ParcelAssignmentInfo>> ListAssignmentInfoAsync(TenantDataScope scope) => throw new NotSupportedException();
+        public Task<IReadOnlyList<Guid>> ListOwnerIdsAsync(TenantDataScope scope) => throw new NotSupportedException();
+        public Task<bool> LabelExistsAsync(string label, Guid? exceptParcelId = null) =>
+            Task.FromResult(Rows.Any(row => row.Id != exceptParcelId && row.Label == label));
+        public Task<bool> HasNonArchivedForOwnerAsync(Guid ownerId) => throw new NotSupportedException();
+        public void Add(Parcel parcel) => Rows.Add(parcel);
+        public void Touch(Parcel parcel) { }
+    }
+
+    private sealed class FakeDealRepository : IDealRepository
+    {
+        public List<Deal> Rows { get; } = [];
+
+        public Task<Deal?> GetAsync(Guid id) =>
+            Task.FromResult<Deal?>(Rows.FirstOrDefault(row => row.Id == id));
+        public Task<DealDocumentAccess?> GetDocumentAccessAsync(Guid id) => throw new NotSupportedException();
+        public Task<Deal?> GetForDocumentMutationAsync(Guid id) => throw new NotSupportedException();
+        public Task<IReadOnlyList<Deal>> ListAsync(Guid? agentStaffId, Guid? branchId) =>
+            Task.FromResult<IReadOnlyList<Deal>>(Rows.ToList());
+        public Task<IReadOnlyList<Deal>> ListForRemindersAsync(TenantDataScope scope) => throw new NotSupportedException();
+        public Task<IReadOnlyList<Deal>> ListFullyPaidMissingCommissionAsync() => throw new NotSupportedException();
+        public Task<bool> ActiveForParcelExistsAsync(Guid parcelId) => throw new NotSupportedException();
+        public Task<Deal?> GetActiveForParcelAsync(Guid parcelId) => throw new NotSupportedException();
+        public Task<bool> HasOtherLiveDealForContactAsync(Guid contactId, Guid exceptDealId) => throw new NotSupportedException();
+        public Task<IReadOnlyList<DealStatus>> ListStatusesByParcelAsync(Guid parcelId) => throw new NotSupportedException();
+        public Task<IReadOnlyList<Guid>> ListFullyPaidParcelIdsAsync() => throw new NotSupportedException();
+        public Task<IReadOnlyList<Deal>> ListByLeadAsync(Guid leadId) => throw new NotSupportedException();
+        public Task<IReadOnlyList<Deal>> ListByContactAsync(Guid contactId, TenantDataScope? scope = null) => throw new NotSupportedException();
+        public void Add(Deal deal) => Rows.Add(deal);
+        public void Touch(Deal deal) { }
     }
 
     private sealed class FakeSender : IMessageSender

@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using WayPlot.domain.Common;
 using WayPlot.domain.Entities;
 using WayPlot.domain.Repositories;
 using WayPlot.domain.Services.DataCollection;
@@ -123,15 +124,27 @@ internal sealed class BusinessIntelligenceQueries(ITenantDbContextFactory factor
             return new BiServiceCase(serviceCase, assignedStaffIds);
         }).ToList();
 
-        // Deleted campaigns are outside the soft-delete filter on purpose: the dashboard reports why
-        // a campaign was removed, so these rows must still be readable by a scoped read.
+        // A deleted campaign keeps Status = Deleted and stays inside the soft-delete filter on
+        // purpose: the dashboard reports why a campaign was removed, so the row must still be read.
+        // The old archived rows (IsDeleted) are included so nothing disappears from the report.
         IQueryable<Campaign> deletedCampaigns = db.Campaigns.IgnoreQueryFilters()
             .AsNoTracking()
-            .Where(campaign => campaign.IsDeleted && campaign.DeletionReason != null);
+            .Where(campaign => (campaign.Status == CampaignStatus.Deleted || campaign.IsDeleted)
+                && campaign.DeletionReason != null);
         if (scope.Kind == TenantDataScopeKind.Agent && scope.StaffId is { } campaignStaffId)
             deletedCampaigns = deletedCampaigns.Where(campaign => campaign.CreatedByStaffId == campaignStaffId);
         else if (scope.Kind == TenantDataScopeKind.Branch && scope.BranchId is { } campaignBranchId)
             deletedCampaigns = deletedCampaigns.Where(campaign => campaign.BranchId == campaignBranchId);
+
+        // Campaigns with a goal, so the dashboard can show what each one achieved. A deleted campaign
+        // keeps its row and its goal, so its result stays on the board after it is gone.
+        IQueryable<Campaign> goalCampaigns = db.Campaigns
+            .AsNoTracking()
+            .Where(campaign => campaign.GoalMetric != null);
+        if (scope.Kind == TenantDataScopeKind.Agent && scope.StaffId is { } goalStaffId)
+            goalCampaigns = goalCampaigns.Where(campaign => campaign.CreatedByStaffId == goalStaffId);
+        else if (scope.Kind == TenantDataScopeKind.Branch && scope.BranchId is { } goalBranchId)
+            goalCampaigns = goalCampaigns.Where(campaign => campaign.BranchId == goalBranchId);
 
         return new BiRecords(
             await deals.ToListAsync(),
@@ -141,7 +154,8 @@ internal sealed class BusinessIntelligenceQueries(ITenantDbContextFactory factor
             scope.Kind == TenantDataScopeKind.Agent ? [] : await staff.ToListAsync())
         {
             ServiceCases = scopedServiceCases,
-            DeletedCampaigns = await deletedCampaigns.ToListAsync()
+            DeletedCampaigns = await deletedCampaigns.ToListAsync(),
+            Campaigns = await goalCampaigns.ToListAsync()
         };
     }
 }

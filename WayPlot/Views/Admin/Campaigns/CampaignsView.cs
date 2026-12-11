@@ -25,6 +25,8 @@ public partial class CampaignsView : UserControl, ICampaignsView
         _newButton.Click += async (_, _) => await NewAsync();
         _editButton.Click += async (_, _) => await EditAsync();
         _submitButton.Click += async (_, _) => await SubmitAsync();
+        _audienceButton.Click += (_, _) => AsyncUiEvent.Run(
+            this, AudienceAsync, "Could not save the audience. Try again.");
         _approveButton.Click += async (_, _) => await ApproveAsync();
         _rejectButton.Click += async (_, _) => await RejectAsync();
         _exportButton.Click += async (_, _) => await ExportAsync();
@@ -40,7 +42,8 @@ public partial class CampaignsView : UserControl, ICampaignsView
             new CampaignFilterChoice(CampaignFilter.Active, "Active"),
             new CampaignFilterChoice(CampaignFilter.Finished, "Finished"),
             new CampaignFilterChoice(CampaignFilter.Cancelled, "Cancelled"),
-            new CampaignFilterChoice(CampaignFilter.Archived, "Archived")
+            new CampaignFilterChoice(CampaignFilter.Archived, "Archived"),
+            new CampaignFilterChoice(CampaignFilter.Deleted, "Deleted")
         ]);
         _filterCombo.SelectedIndex = 0;
         _filterCombo.SelectedIndexChanged += (_, _) =>
@@ -192,6 +195,11 @@ public partial class CampaignsView : UserControl, ICampaignsView
         });
         if (!string.IsNullOrWhiteSpace(detail.Offer))
             facts.AddRow("Offer", detail.Offer);
+        facts.AddRow("Goal", CampaignGoalRules.Text(detail.Goal));
+        if (!string.IsNullOrWhiteSpace(detail.BaselineSnapshot))
+            facts.AddRow("Baseline", detail.BaselineSnapshot);
+        if (!string.IsNullOrWhiteSpace(detail.MetricsSnapshotAtDelete))
+            facts.AddRow("At delete", detail.MetricsSnapshotAtDelete);
 
         AddDetailSection("Promotions included").AddRow("Included", detail.Promotions.Count == 0
             ? "No promotions selected."
@@ -211,6 +219,26 @@ public partial class CampaignsView : UserControl, ICampaignsView
 
         if (!string.IsNullOrWhiteSpace(detail.ReviewNote))
             AddDetailSection("Review").AddRow("Note", detail.ReviewNote);
+
+        // The result is computed on demand by the service, never stored, so a corrected payment or a
+        // moved lead is reflected the next time somebody looks.
+        if (detail.Goal is not null)
+        {
+            var result = await Presenter.ResultAsync(id);
+            if (IsDisposed || token != _detailToken) return;
+            var resultSection = AddDetailSection("Result");
+            if (result.Ok && result.Value is { } value)
+            {
+                resultSection.AddRow("Target", CampaignGoalRules.Text(detail.Goal));
+                resultSection.AddRow("Baseline", CampaignGoalRules.Value(value.Metric, value.Baseline));
+                resultSection.AddRow("Actual", CampaignGoalRules.Value(value.Metric, value.Actual));
+                resultSection.AddRow("Outcome", value.Summary);
+            }
+            else
+            {
+                resultSection.AddRow("Outcome", result.Message);
+            }
+        }
 
         _detailBody.PerformLayout();
     }
@@ -304,7 +332,7 @@ public partial class CampaignsView : UserControl, ICampaignsView
     private async Task RefreshAsync()
     {
         if (Presenter is null) return;
-        await Presenter.LoadAsync(SelectedFilter == CampaignFilter.Archived);
+        await Presenter.LoadAsync(SelectedFilter is CampaignFilter.Archived or CampaignFilter.Deleted);
         ApplyAvailability();
     }
 
@@ -332,6 +360,7 @@ public partial class CampaignsView : UserControl, ICampaignsView
                 Availability(_newButton, state.New, false),
                 Availability(_editButton, state.Edit, false),
                 Availability(_submitButton, state.Submit, false),
+                Availability(_audienceButton, state.Audience, false),
                 Availability(_approveButton, state.Approve, ButtonKind.Secondary),
                 Availability(_rejectButton, state.Reject, ButtonKind.Secondary),
                 Availability(_exportButton, state.Export, false),
@@ -399,7 +428,9 @@ public partial class CampaignsView : UserControl, ICampaignsView
             || !_rows.TryGetValue(id, out var row))
             return;
 
-        using var dialog = new CampaignDeletionDialog(row.Name);
+        var basis = await Presenter.DeletionBasisAsync(id);
+        using var dialog = new CampaignDeletionDialog(
+            row.Name, basis.Ok ? basis.Value : null);
         if (dialog.ShowDialog(this) != DialogResult.OK)
             return;
 
@@ -434,6 +465,34 @@ public partial class CampaignsView : UserControl, ICampaignsView
             return;
 
         var saved = await Presenter.SaveAsync(dialog.Draft);
+        ShowStatus(saved.Message, !saved.Ok);
+    }
+
+    /// <summary>
+    /// The audience step: opens the dialog on a saved draft and hands the confirmed filter to the
+    /// service.
+    /// </summary>
+    private async Task AudienceAsync()
+    {
+        if (Presenter is null || SelectedCampaignId is not { } id)
+            return;
+
+        var loaded = await Presenter.GetAsync(id);
+        if (!loaded.Ok || loaded.Value is null)
+        {
+            ShowStatus(loaded.Message, true);
+            return;
+        }
+
+        var parcels = await Presenter.ParcelsAsync();
+        using var dialog = new CampaignAudienceDialog();
+        dialog.Load(loaded.Value, parcels.Ok ? parcels.Value ?? [] : []);
+        dialog.PreviewRequested = Presenter.PreviewAsync;
+        if (dialog.ShowDialog(this) != DialogResult.OK)
+            return;
+
+        var saved = await Presenter.SaveAudienceAsync(
+            id, new CampaignAudienceSaveRequest(loaded.Value.Version, dialog.Filter));
         ShowStatus(saved.Message, !saved.Ok);
     }
 

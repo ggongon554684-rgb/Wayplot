@@ -459,7 +459,7 @@ public sealed class BiTests
         Assert.Equal(3, kpiGrid.ColumnCount);
         Assert.Equal(2, kpiGrid.RowCount);
         Assert.Equal(2, chartGrid.ColumnCount);
-        Assert.Equal(4, chartGrid.RowCount);
+        Assert.Equal(5, chartGrid.RowCount);
 
         // The donut keeps a readable legend column at the narrowest two-column chart width.
         var plot = new Rectangle(0, 0, 330, 220);
@@ -472,9 +472,9 @@ public sealed class BiTests
         // Every card sits in a distinct cell and none is squeezed out of the grid.
         Assert.Equal(6, kpiGrid.Controls.Count);
         Assert.All(kpiGrid.Controls.Cast<Control>(), card => Assert.True(card.Width > 0 && card.Height > 0));
-        // Eight chart cards: the seven the calculator has always produced plus "Deleted campaigns by
-        // reason", which the campaign delete flow fills.
-        Assert.Equal(8, chartGrid.Controls.Count);
+        // Nine chart cards: the seven the calculator has always produced, "Deleted campaigns by
+        // reason", and "Campaign results" for the goals the campaign flow sets.
+        Assert.Equal(9, chartGrid.Controls.Count);
         var cells = chartGrid.Controls.Cast<Control>()
             .Select(card => chartGrid.GetCellPosition(card))
             .ToList();

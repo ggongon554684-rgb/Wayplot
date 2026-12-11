@@ -23,6 +23,7 @@ partial class CampaignsView
         _newButton = new StyledButton();
         _editButton = new StyledButton();
         _submitButton = new StyledButton();
+        _audienceButton = new StyledButton();
         _approveButton = new StyledButton();
         _rejectButton = new StyledButton();
         _exportButton = new StyledButton();
@@ -94,7 +95,7 @@ partial class CampaignsView
 
         foreach (var button in new[]
                  {
-                     _newButton, _editButton, _submitButton, _approveButton, _rejectButton,
+                     _newButton, _editButton, _submitButton, _audienceButton, _approveButton, _rejectButton,
                      _exportButton, _markSentButton, _cancelButton, _deleteButton, _archiveButton,
                      _refreshButton
                  })
@@ -109,6 +110,7 @@ partial class CampaignsView
         _newButton.Text = "New campaign";
         _editButton.Text = "Edit";
         _submitButton.Text = "Submit";
+        _audienceButton.Text = "Audience";
         _approveButton.Text = "Approve";
         _rejectButton.Text = "Reject";
         _exportButton.Text = "Export audience (CSV)";
@@ -243,6 +245,7 @@ partial class CampaignsView
     private StyledButton _newButton = null!;
     private StyledButton _editButton = null!;
     private StyledButton _submitButton = null!;
+    private StyledButton _audienceButton = null!;
     private StyledButton _approveButton = null!;
     private StyledButton _rejectButton = null!;
     private StyledButton _exportButton = null!;

@@ -33,10 +33,10 @@ public sealed class ApiCampaignService(
         : access.IsTenantAdmin ? null
         : "Only a Tenant Admin can approve or reject a campaign.";
 
-    public Task<ServiceResult<IReadOnlyList<CampaignListItem>>> LoadAsync(bool archivedOnly = false) =>
+    public Task<ServiceResult<IReadOnlyList<CampaignListItem>>> LoadAsync(bool deletedOnly = false) =>
         call.SendAsync<IReadOnlyList<CampaignListItem>>(
             HttpMethod.Get,
-            archivedOnly ? $"{BaseRoute}?archivedOnly=true" : BaseRoute);
+            deletedOnly ? $"{BaseRoute}?archivedOnly=true" : BaseRoute);
 
     public Task<ServiceResult<CampaignDetail>> GetAsync(Guid id) =>
         call.SendAsync<CampaignDetail>(HttpMethod.Get, $"{BaseRoute}/{id}");
@@ -46,6 +46,16 @@ public sealed class ApiCampaignService(
 
     public Task<ServiceResult<CampaignDetail>> SaveCampaignAsync(CampaignDraft draft) =>
         call.SendAsync<CampaignDetail>(HttpMethod.Post, $"{BaseRoute}/save", draft);
+
+    public Task<ServiceResult<CampaignDetail>> SaveAudienceAsync(
+        Guid id, CampaignAudienceSaveRequest request) =>
+        call.SendAsync<CampaignDetail>(HttpMethod.Post, $"{BaseRoute}/{id}/audience", request);
+
+    public Task<ServiceResult<CampaignResult>> GetResultAsync(Guid id) =>
+        call.SendAsync<CampaignResult>(HttpMethod.Get, $"{BaseRoute}/{id}/result");
+
+    public Task<ServiceResult<CampaignDeletionBasis>> GetDeletionBasisAsync(Guid id) =>
+        call.SendAsync<CampaignDeletionBasis>(HttpMethod.Get, $"{BaseRoute}/{id}/deletion-basis");
 
     public Task<ServiceResult<bool>> DeleteAsync(Guid id, CampaignDeleteRequest request) =>
         call.SendAsync<bool>(HttpMethod.Post, $"{BaseRoute}/{id}/delete", request);

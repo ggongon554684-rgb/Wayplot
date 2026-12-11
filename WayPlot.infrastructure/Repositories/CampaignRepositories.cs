@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using WayPlot.domain.Common;
 using WayPlot.domain.Entities;
 using WayPlot.domain.Repositories;
 using WayPlot.domain.Services.DataCollection;
@@ -22,9 +23,12 @@ internal sealed class CampaignRepository(TenantDbContext db) : ICampaignReposito
     public async Task<IReadOnlyList<Campaign>> ListAsync(
         TenantDataScope? scope = null, bool archivedOnly = false)
     {
+        // A deleted campaign keeps its row and its Status, so the soft-delete filter does not hide it
+        // from the dashboard. The working list leaves those rows out and the deleted list shows them
+        // alone; an old archived row (IsDeleted) still appears in the deleted list.
         IQueryable<Campaign> query = archivedOnly
-            ? db.Campaigns.IgnoreQueryFilters().Where(campaign => campaign.IsDeleted)
-            : db.Campaigns;
+            ? db.Campaigns.Where(campaign => campaign.Status == CampaignStatus.Deleted || campaign.IsDeleted)
+            : db.Campaigns.Where(campaign => campaign.Status != CampaignStatus.Deleted);
         return await ApplyScope(query.AsNoTracking()
                     .Include(campaign => campaign.Parcel)
                     .Include(campaign => campaign.Promotions),
@@ -43,8 +47,9 @@ internal sealed class CampaignRepository(TenantDbContext db) : ICampaignReposito
             .ToListAsync();
 
     public async Task<IReadOnlyList<Campaign>> ListDeletedAsync(TenantDataScope? scope = null) =>
-        await ApplyScope(db.Campaigns.IgnoreQueryFilters()
-                    .Where(campaign => campaign.IsDeleted && campaign.DeletionReason != null)
+        await ApplyScope(db.Campaigns
+                    .Where(campaign => (campaign.Status == CampaignStatus.Deleted || campaign.IsDeleted)
+                        && campaign.DeletionReason != null)
                     .AsNoTracking(),
                 scope)
             .OrderByDescending(campaign => campaign.DeletedAtUtc)

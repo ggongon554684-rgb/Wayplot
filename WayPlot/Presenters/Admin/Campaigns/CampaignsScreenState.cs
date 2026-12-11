@@ -4,7 +4,7 @@ using WayPlot.domain.Contracts;
 namespace WayPlot.Presenters;
 
 /// <summary>What the Show filter on the Campaigns screen is limited to.</summary>
-public enum CampaignFilter { Active, Finished, Cancelled, Archived }
+public enum CampaignFilter { Active, Finished, Cancelled, Archived, Deleted }
 
 /// <summary>Whether one toolbar button is drawn, can be pressed, and why not.</summary>
 public sealed record CampaignButtonState(bool Visible, bool Enabled, string? Reason)
@@ -33,6 +33,8 @@ public sealed record CampaignsScreenState(
     CampaignButtonState Archive,
     CampaignButtonState Refresh)
 {
+    /// <summary>The audience step. Muted until a saved draft is selected.</summary>
+    public CampaignButtonState Audience { get; init; } = CampaignButtonState.Hidden;
     private const string NoSelection = "Select a campaign first.";
     private const string AgentDeleteOnly = "Agents may delete only their own draft campaigns.";
     private const string AlreadyArchived = "This campaign is already archived.";
@@ -43,6 +45,10 @@ public sealed record CampaignsScreenState(
     {
         ArgumentNullException.ThrowIfNull(campaign);
 
+        if (campaign.Status == CampaignStatus.Deleted)
+            return filter == CampaignFilter.Deleted;
+        if (filter == CampaignFilter.Deleted)
+            return false;
         if (campaign.IsArchived)
             return filter == CampaignFilter.Archived;
 
@@ -71,6 +77,11 @@ public sealed record CampaignsScreenState(
             : canDeleteAny ? null
             : selected.CanEdit && selected.Status == CampaignStatus.Draft ? null
             : AgentDeleteOnly;
+
+        var audienceReason = selected is null ? NoSelection
+            : selected.IsArchived || selected.Status == CampaignStatus.Deleted ? AlreadyArchived
+            : canWrite && selected.CanAudience ? null
+            : "The audience can only be chosen on a saved draft.";
 
         return new CampaignsScreenState(
             New: canWrite ? CampaignButtonState.Shown(true) : CampaignButtonState.Hidden,
@@ -101,6 +112,11 @@ public sealed record CampaignsScreenState(
             Archive: canWrite && selected?.CanArchive == true
                 ? CampaignButtonState.Shown(true)
                 : CampaignButtonState.Hidden,
-            Refresh: CampaignButtonState.Shown(true));
+            Refresh: CampaignButtonState.Shown(true))
+        {
+            Audience = canWrite
+                ? CampaignButtonState.Shown(audienceReason is null, audienceReason)
+                : CampaignButtonState.Hidden
+        };
     }
 }

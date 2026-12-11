@@ -1,5 +1,6 @@
 using WayPlot.domain.Common;
 using WayPlot.domain.Contracts;
+using WayPlot.domain.Services.Campaigns;
 using WayPlot.UI;
 
 namespace WayPlot.Views;
@@ -44,6 +45,7 @@ public partial class CampaignDialog : Form
         _sourceCombo.SelectedIndex = 0;
 
         BuildPromotions();
+        BuildGoalChoices();
 
         _channelCombo.SelectedIndexChanged += (_, _) => ApplyChannel();
         _bodyBox.TextChanged += (_, _) => UpdateCount();
@@ -69,6 +71,7 @@ public partial class CampaignDialog : Form
         _fromPicker.Value = DateTime.Today;
         _toPicker.Value = DateTime.Today.AddDays(30);
         ResetPromotions();
+        LoadGoal(null);
         SetParcels(parcels);
         UpdateCount();
     }
@@ -92,6 +95,7 @@ public partial class CampaignDialog : Form
         _parcelPicker.ExcludeParcelId = null;
 
         LoadPromotions(detail.Promotions);
+        LoadGoal(detail.Goal);
 
         _coldCheck.Checked = detail.Filter.TemperatureList.Contains(LeadTemperature.Cold);
         _warmCheck.Checked = detail.Filter.TemperatureList.Contains(LeadTemperature.Warm);
@@ -160,7 +164,8 @@ public partial class CampaignDialog : Form
         BuildPromotionsList(),
         _reasonBox.Text.Trim(),
         _originKpiKey,
-        _originRowKey);
+        _originRowKey,
+        BuildGoal());
 
     // ---------------------------------------------------------------- promotion checklist
 
@@ -261,6 +266,53 @@ public partial class CampaignDialog : Form
             ? $"{value.Eligible} eligible, {value.RemovedForNoConsent} removed for no consent"
             : preview.Message;
         _previewLabel.ForeColor = preview.Ok ? Theme.TextMuted : Theme.ErrorText;
+    }
+
+    // ---------------------------------------------------------------- goal
+
+    /// <summary>
+    /// The metric list, with "No goal" first. Only figures the dashboard already reports are offered,
+    /// so the result can always be explained with the dashboard's own words.
+    /// </summary>
+    private void BuildGoalChoices()
+    {
+        _goalMetricCombo.Items.Add("No goal");
+        foreach (var metric in CampaignGoalRules.Metrics)
+            _goalMetricCombo.Items.Add(new MetricChoice(metric));
+        _goalMetricCombo.SelectedIndex = 0;
+        _goalTargetBox.Value = 0;
+    }
+
+    private void LoadGoal(CampaignGoal? goal)
+    {
+        if (goal is null)
+        {
+            _goalMetricCombo.SelectedIndex = 0;
+            _goalTargetBox.Value = 0;
+            _goalWindowBox.Value = 14;
+            return;
+        }
+
+        for (var index = 1; index < _goalMetricCombo.Items.Count; index++)
+        {
+            if (_goalMetricCombo.Items[index] is MetricChoice choice && choice.Metric == goal.Metric)
+            {
+                _goalMetricCombo.SelectedIndex = index;
+                break;
+            }
+        }
+        _goalTargetBox.Value = Math.Clamp(goal.Target, _goalTargetBox.Minimum, _goalTargetBox.Maximum);
+        _goalWindowBox.Value = Math.Clamp(goal.WindowDays, 1, 365);
+    }
+
+    private CampaignGoal? BuildGoal() =>
+        _goalMetricCombo.SelectedItem is MetricChoice choice && _goalTargetBox.Value > 0
+            ? new CampaignGoal(choice.Metric, _goalTargetBox.Value, (int)_goalWindowBox.Value)
+            : null;
+
+    private sealed record MetricChoice(CampaignGoalMetric Metric)
+    {
+        public override string ToString() => CampaignGoalRules.Text(Metric);
     }
 
     private void Save()

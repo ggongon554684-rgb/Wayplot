@@ -31,6 +31,10 @@ public sealed class CampaignService(
     private const string LoadFailed = "The campaigns could not be loaded. Check the database connection and try again.";
     private const string SaveFailed = "The campaign could not be saved. Try again.";
     private const string ManualSender = "manual";
+    /// <summary>The note appended when the send step itself finds the lot is no longer Available.</summary>
+    public const string AutomaticReturnNote = "Returned automatically: parcel no longer Available.";
+    /// <summary>How many days after sending a campaign with no reply is called "no response".</summary>
+    public const int DeletionNoResponseDays = 7;
 
     /// <summary>Whether this session may write at all. Branch Manager is read-only.</summary>
     public bool CanWrite => features.Actions && (access.IsTenantAdmin || access.IsAgent);
@@ -120,10 +124,16 @@ public sealed class CampaignService(
             return ServiceResult<CampaignDetail>.Fail("Say why this campaign exists.");
         if (request.Reason.Trim().Length > 500)
             return ServiceResult<CampaignDetail>.Fail("The reason must be 500 characters or fewer.");
+        if (CampaignGoalRules.InvalidReason(request.Goal) is { } goalError)
+            return ServiceResult<CampaignDetail>.Fail(goalError);
 
         if (access.CurrentStaffId is not { } staffId)
             return ServiceResult<CampaignDetail>.Fail(
                 "Cannot start a campaign: your staff account could not be identified. Sign in again.");
+
+        var scope = access.GetDataReadScope("campaigns");
+        if (!scope.Ok)
+            return ServiceResult<CampaignDetail>.Fail(scope.Message);
 
         var today = clock.UtcNow.Date;
         var from = request.ValidFromUtc ?? today;
@@ -153,6 +163,7 @@ public sealed class CampaignService(
                 Status = CampaignStatus.Draft
             };
             uow.Campaigns.Add(campaign);
+            await ApplyGoalAsync(uow, scope.Value, campaign, request.Goal, clock.UtcNow);
             await uow.SaveAsync();
 
             await events.DispatchAsync(new CampaignChanged(campaign.Id, campaign.Status, clock.UtcNow));
@@ -217,15 +228,31 @@ public sealed class CampaignService(
                     result = ServiceResult<bool>.Fail(ConflictMessage);
                     return;
                 }
+                if (campaign.Status == CampaignStatus.Deleted)
+                {
+                    result = ServiceResult<bool>.Fail("This campaign is already deleted.");
+                    return;
+                }
 
+                // An approved campaign may still be waiting to go out. Its prepared rows are
+                // cancelled first, so no message leaves the app after the campaign is deleted.
+                if (campaign.Status is CampaignStatus.Approved or CampaignStatus.PendingApproval)
+                    await CancelPreparedMessagesAsync(uow, campaign.Id);
+
+                var basis = await DeletionBasisAsync(uow, scope.Value, campaign);
+                // Status becomes Deleted instead of IsDeleted: the soft-delete filter hides IsDeleted
+                // rows from the dashboard, and a deleted campaign must stay countable there.
+                campaign.Status = CampaignStatus.Deleted;
                 campaign.DeletionReason = request.Reason;
                 campaign.DeletionNote = Clean(request.Note, 500);
                 campaign.DeletedAtUtc = clock.UtcNow;
                 campaign.DeletedByStaffId = staffId;
-                campaign.IsDeleted = true;
+                campaign.MetricsSnapshotAtDelete = basis.MetricsSnapshot;
                 await uow.SaveAsync();
                 deleted = campaign;
-                result = ServiceResult<bool>.Success(true, "Campaign deleted.");
+                result = ServiceResult<bool>.Success(true, campaign.MarkedSentAtUtc is null
+                    ? "Campaign deleted and archived."
+                    : "Campaign deleted. Its sent messages stay logged against the customers.");
             });
         }
         catch (CampaignConcurrencyConflictException)
@@ -310,7 +337,12 @@ public sealed class CampaignService(
                 CampaignId = campaign.Id,
                 ContactId = candidate.ContactId,
                 Channel = campaign.Channel,
-                ConsentSnapshotAtUtc = now
+                ConsentSnapshotAtUtc = now,
+                // The snapshot records both flags, so a later reader can tell which consent the
+                // selection relied on instead of guessing from the campaign's channel.
+                ConsentSmsAtSelection = candidate.ConsentSms,
+                ConsentEmailAtSelection = candidate.ConsentEmail,
+                SelectedAtUtc = now
             });
         }
     }
@@ -395,6 +427,9 @@ public sealed class CampaignService(
                 campaign.Channel = draft.Channel;
                 campaign.Subject = string.IsNullOrWhiteSpace(draft.Subject) ? null : draft.Subject.Trim();
                 campaign.Body = draft.Body;
+                // A goal may be set, changed or cleared here. Changing it re-reads the baseline, so
+                // the comparison always starts from a figure that was true when the goal was chosen.
+                await ApplyGoalAsync(uow, scope.Value, campaign, draft.Goal, clock.UtcNow);
 
                 var filter = draft.Filter ?? CampaignAudienceFilter.Everyone;
                 campaign.AudienceJson = JsonSerializer.Serialize(filter);
@@ -462,6 +497,166 @@ public sealed class CampaignService(
         }
     }
 
+    /// <summary>
+    /// The audience step on a saved draft. The filter is stored, the people who match it today are
+    /// written to the junction table with their consent, and consent for the campaign's channel is
+    /// required: somebody who has not consented is never selected in the first place.
+    /// </summary>
+    public async Task<ServiceResult<CampaignDetail>> SaveAudienceAsync(
+        Guid id, CampaignAudienceSaveRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var permission = WritePermission("choose an audience");
+        if (!permission.Ok)
+            return ServiceResult<CampaignDetail>.Fail(permission.Message);
+
+        var scope = access.GetDataReadScope("campaigns");
+        if (!scope.Ok)
+            return ServiceResult<CampaignDetail>.Fail(scope.Message);
+
+        ServiceResult<CampaignDetail> result = ServiceResult<CampaignDetail>.Fail(SaveFailed);
+        Campaign? saved = null;
+        try
+        {
+            await using var uow = uowFactory.Create();
+            await uow.ExecuteInTransactionAsync(async () =>
+            {
+                var campaign = await uow.Campaigns.GetAsync(id, scope.Value);
+                if (campaign is null)
+                {
+                    result = ServiceResult<CampaignDetail>.Fail(MissingMessage);
+                    return;
+                }
+                if (!CanEdit(campaign) || campaign.Status is CampaignStatus.Sent
+                        or CampaignStatus.Cancelled or CampaignStatus.Expired or CampaignStatus.Deleted)
+                {
+                    result = ServiceResult<CampaignDetail>.Fail(EditRefusal(campaign));
+                    return;
+                }
+                if (campaign.Version != request.Version)
+                {
+                    result = ServiceResult<CampaignDetail>.Fail(ConflictMessage);
+                    return;
+                }
+
+                var filter = request.Filter ?? CampaignAudienceFilter.Everyone;
+                campaign.AudienceJson = JsonSerializer.Serialize(filter);
+                var candidates = await CandidatesAsync(uow, scope.Value);
+                var eligible = CampaignAudience.Eligible(
+                    candidates, filter, campaign.ParcelId, campaign.Channel);
+                await ReplaceAudienceAsync(uow, campaign, eligible);
+                campaign.RecipientCount = eligible.Count;
+                await uow.SaveAsync();
+
+                saved = campaign;
+                result = ServiceResult<CampaignDetail>.Success(ToDetail(campaign),
+                    $"Audience saved for {eligible.Count} "
+                    + $"recipient{(eligible.Count == 1 ? string.Empty : "s")}.");
+            });
+        }
+        catch (CampaignConcurrencyConflictException)
+        {
+            return ServiceResult<CampaignDetail>.Fail(ConflictMessage);
+        }
+        catch (Exception)
+        {
+            return ServiceResult<CampaignDetail>.Fail(SaveFailed);
+        }
+
+        if (!result.Ok || saved is null)
+            return result;
+
+        await events.DispatchAsync(new CampaignChanged(saved.Id, saved.Status, clock.UtcNow));
+        return result;
+    }
+
+    /// <summary>
+    /// The goal measured after the send against the baseline, both computed now from the tenant's
+    /// records. Nothing is stored, so a corrected payment or a moved lead is reflected the next time
+    /// somebody asks instead of being frozen into an old answer.
+    /// </summary>
+    public async Task<ServiceResult<CampaignResult>> GetResultAsync(Guid id)
+    {
+        if (!features.Actions)
+            return ServiceResult<CampaignResult>.Fail(NotInPlanMessage);
+
+        var scope = access.GetDataReadScope("campaigns");
+        if (!scope.Ok)
+            return ServiceResult<CampaignResult>.Fail(scope.Message);
+
+        try
+        {
+            await using var uow = uowFactory.Create();
+            var campaign = await uow.Campaigns.GetAsync(id, scope.Value, includeArchived: true);
+            if (campaign is null)
+                return ServiceResult<CampaignResult>.Fail(MissingMessage);
+
+            if (GoalOf(campaign) is not { } goal)
+                return ServiceResult<CampaignResult>.Fail(
+                    "This campaign has no goal, so there is no result to compare.");
+            if (campaign.ParcelId is not { } parcelId)
+                return ServiceResult<CampaignResult>.Fail(
+                    "This campaign names no parcel, so its goal cannot be measured.");
+
+            var sentAt = await SentAtAsync(uow, campaign);
+            if (sentAt is null)
+                return ServiceResult<CampaignResult>.Fail(
+                    "The campaign has not been sent yet, so there is no result.");
+
+            var from = sentAt.Value;
+            var to = from.AddDays(goal.WindowDays);
+            var actual = await MeasureAsync(uow, scope.Value, goal.Metric, parcelId, from, to);
+            var baseline = campaign.BaselineMeasure
+                ?? await MeasureAsync(uow, scope.Value, goal.Metric, parcelId,
+                    from.AddDays(-90), from);
+            var met = actual >= goal.Target;
+
+            var summary = met
+                ? $"{CampaignGoalRules.Text(goal.Metric)} reached {CampaignGoalRules.Value(goal.Metric, actual)} "
+                  + $"against a target of {CampaignGoalRules.Value(goal.Metric, goal.Target)} in the {goal.WindowDays} days after sending."
+                : $"{CampaignGoalRules.Text(goal.Metric)} reached {CampaignGoalRules.Value(goal.Metric, actual)} "
+                  + $"of the {CampaignGoalRules.Value(goal.Metric, goal.Target)} target in the {goal.WindowDays} days after sending.";
+
+            return ServiceResult<CampaignResult>.Success(new CampaignResult(
+                goal.Metric, baseline, actual, met, from, to, summary), summary);
+        }
+        catch (Exception)
+        {
+            return ServiceResult<CampaignResult>.Fail(
+                "The campaign result could not be measured. Check the database connection and try again.");
+        }
+    }
+
+    /// <summary>
+    /// The numbers the delete dialog shows beside the reasons. It also suggests one reason: a lot that
+    /// is no longer Available, or a campaign sent at least seven days ago that brought no reply.
+    /// </summary>
+    public async Task<ServiceResult<CampaignDeletionBasis>> GetDeletionBasisAsync(Guid id)
+    {
+        if (!features.Actions)
+            return ServiceResult<CampaignDeletionBasis>.Fail(NotInPlanMessage);
+
+        var scope = access.GetDataReadScope("campaigns");
+        if (!scope.Ok)
+            return ServiceResult<CampaignDeletionBasis>.Fail(scope.Message);
+
+        try
+        {
+            await using var uow = uowFactory.Create();
+            var campaign = await uow.Campaigns.GetAsync(id, scope.Value, includeArchived: true);
+            return campaign is null
+                ? ServiceResult<CampaignDeletionBasis>.Fail(MissingMessage)
+                : ServiceResult<CampaignDeletionBasis>.Success(
+                    await DeletionBasisAsync(uow, scope.Value, campaign));
+        }
+        catch (Exception)
+        {
+            return ServiceResult<CampaignDeletionBasis>.Fail(
+                "The numbers behind this campaign could not be read. Check the database connection and try again.");
+        }
+    }
+
     // ---- approval ------------------------------------------------------------------------------
 
     public async Task<ServiceResult<bool>> SubmitAsync(Guid id, int version)
@@ -490,6 +685,10 @@ public sealed class CampaignService(
                 return ServiceResult<bool>.Fail(ConflictMessage);
             if (campaign.Status is not (CampaignStatus.Draft or CampaignStatus.Rejected))
                 return ServiceResult<bool>.Fail("Only a draft can be submitted for approval.");
+            // An offer on a lot that is no longer Available cannot be approved: the business would
+            // be promoting something it cannot sell. The same check runs again at approval and send.
+            if (await ParcelRefusalAsync(uow, campaign.ParcelId) is { } parcelRefusal)
+                return ServiceResult<bool>.Fail(parcelRefusal);
             // A draft started with no audience has never had one chosen, and an empty filter would
             // otherwise mean "everyone". Refuse instead of guessing who the message is for.
             if (string.IsNullOrWhiteSpace(campaign.AudienceJson))
@@ -560,6 +759,8 @@ public sealed class CampaignService(
                 return ServiceResult<bool>.Fail(ConflictMessage);
             if (campaign.Status != CampaignStatus.PendingApproval)
                 return ServiceResult<bool>.Fail("Only a campaign waiting for approval can be reviewed.");
+            if (approve && await ParcelRefusalAsync(uow, campaign.ParcelId) is { } parcelRefusal)
+                return ServiceResult<bool>.Fail(parcelRefusal);
 
             campaign.Status = approve ? CampaignStatus.Approved : CampaignStatus.Draft;
             campaign.ReviewNote = note;
@@ -603,6 +804,19 @@ public sealed class CampaignService(
             if (!CanEdit(campaign))
                 return ServiceResult<CampaignExport>.Fail(SendRefusal(campaign));
 
+            // The last gate: if the lot stopped being Available while the campaign waited, nothing
+            // is handed off. The campaign goes back to Draft with a note saying why.
+            if (await ParcelRefusalAsync(uow, campaign.ParcelId) is { } parcelRefusal)
+            {
+                campaign.Status = CampaignStatus.Draft;
+                campaign.ReviewNote = string.IsNullOrWhiteSpace(campaign.ReviewNote)
+                    ? AutomaticReturnNote
+                    : $"{campaign.ReviewNote} {AutomaticReturnNote}";
+                await uow.SaveAsync();
+                await events.DispatchAsync(new CampaignChanged(campaign.Id, campaign.Status, clock.UtcNow));
+                return ServiceResult<CampaignExport>.Fail($"{AutomaticReturnNote} {parcelRefusal}");
+            }
+
             if (campaign.ValidToUtc <= clock.UtcNow)
             {
                 if (campaign.Status != CampaignStatus.Expired)
@@ -622,6 +836,20 @@ public sealed class CampaignService(
             var filter = Deserialize(campaign.AudienceJson);
             var candidates = await CandidatesAsync(uow, scope.Value);
             var eligible = CampaignAudience.Eligible(candidates, filter, campaign.ParcelId, campaign.Channel);
+            // The stored audience is a snapshot for the audit trail. The send uses today's consent, so
+            // anybody who dropped out since the selection is marked here with the reason instead of
+            // being quietly messaged or quietly forgotten.
+            var eligibleIds = eligible.Select(candidate => candidate.ContactId).ToHashSet();
+            var withdrawn = 0;
+            foreach (var stored in (await uow.Campaigns.ListAudienceAsync(campaign.Id))
+                         .Where(row => row.ExcludedReason is null && !eligibleIds.Contains(row.ContactId)))
+            {
+                var contact = await uow.Contacts.GetAsync(stored.ContactId, scope.Value);
+                stored.ExcludedReason = contact is null
+                    ? CampaignAudienceExclusion.ContactArchived
+                    : CampaignAudienceExclusion.ConsentWithdrawn;
+                withdrawn++;
+            }
 
             var added = 0;
             foreach (var candidate in eligible)
@@ -666,11 +894,15 @@ public sealed class CampaignService(
                 .OrderBy(row => row.Name, StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
+            var excludedNote = withdrawn == 0
+                ? string.Empty
+                : $" {withdrawn} removed for withdrawn consent or an archived record.";
             return ServiceResult<CampaignExport>.Success(
                 new CampaignExport(recipients, added),
-                added == 0
+                (added == 0
                     ? $"No new recipients. The file holds the {recipients.Count} already exported."
-                    : $"Exported {recipients.Count} recipient{(recipients.Count == 1 ? string.Empty : "s")} ({added} new).");
+                    : $"Exported {recipients.Count} recipient{(recipients.Count == 1 ? string.Empty : "s")} ({added} new).")
+                + excludedNote);
         }
         catch (Exception)
         {
@@ -708,6 +940,18 @@ public sealed class CampaignService(
                 return ServiceResult<bool>.Fail(ConflictMessage);
             if (campaign.Status != CampaignStatus.Approved)
                 return ServiceResult<bool>.Fail("Only an approved campaign can be marked as sent.");
+            // The same gate the hand-off runs. A lot that stopped being Available after an earlier
+            // export must not be recorded as sent, so the campaign goes back to Draft with the note.
+            if (await ParcelRefusalAsync(uow, campaign.ParcelId) is { } parcelRefusal)
+            {
+                campaign.Status = CampaignStatus.Draft;
+                campaign.ReviewNote = string.IsNullOrWhiteSpace(campaign.ReviewNote)
+                    ? AutomaticReturnNote
+                    : $"{campaign.ReviewNote} {AutomaticReturnNote}";
+                await uow.SaveAsync();
+                await events.DispatchAsync(new CampaignChanged(campaign.Id, campaign.Status, clock.UtcNow));
+                return ServiceResult<bool>.Fail($"{AutomaticReturnNote} {parcelRefusal}");
+            }
 
             var logs = await uow.MessageLogs.ListByCampaignAsync(campaign.Id);
             var exported = logs.Where(log => log.Status == MessageLogStatus.Exported).ToList();
@@ -989,6 +1233,8 @@ public sealed class CampaignService(
             return RuleResult.Fail("An email campaign needs a subject.");
         if (draft.ValidToUtc <= draft.ValidFromUtc)
             return RuleResult.Fail("The last valid day must be after the first valid day.");
+        if (CampaignGoalRules.InvalidReason(draft.Goal) is { } goalError)
+            return RuleResult.Fail(goalError);
         return RuleResult.Success();
     }
 
@@ -1082,16 +1328,28 @@ public sealed class CampaignService(
             campaign.IsDeleted,
             CanWrite && editable && campaign.Status is (CampaignStatus.Sent or CampaignStatus.Cancelled),
             campaign.Reason,
-            campaign.DeletionReason is { } reason ? DeletionReasonText(reason) : null);
+            campaign.DeletionReason is { } reason ? DeletionReasonText(reason) : null,
+            CampaignGoalRules.Text(GoalOf(campaign)),
+            CanWrite && editable && campaign.Status == CampaignStatus.Draft,
+            CanWrite && editable && (access.IsTenantAdmin || campaign.Status == CampaignStatus.Draft));
     }
+
+    /// <summary>The goal a campaign carries, or null when nobody set one.</summary>
+    private static CampaignGoal? GoalOf(Campaign campaign) =>
+        campaign.GoalMetric is { } metric && campaign.GoalTarget is { } target
+            && campaign.GoalWindowDays is { } days
+            ? new CampaignGoal(metric, target, days)
+            : null;
 
     private static string StatusText(CampaignStatus status) => status switch
     {
         CampaignStatus.PendingApproval => "Waiting for approval",
         CampaignStatus.Approved => "Approved",
+        CampaignStatus.Rejected => "Rejected",
         CampaignStatus.Sent => "Sent",
         CampaignStatus.Cancelled => "Cancelled",
         CampaignStatus.Expired => "Expired",
+        CampaignStatus.Deleted => "Deleted",
         _ => "Draft"
     };
 
@@ -1101,7 +1359,9 @@ public sealed class CampaignService(
         Deserialize(campaign.AudienceJson), campaign.Status, campaign.ReviewNote,
         campaign.RecipientCount, campaign.Version, PromotionsOf(campaign), campaign.IsDeleted,
         campaign.Reason, campaign.OriginKpiKey, campaign.OriginRowKey,
-        campaign.DeletionReason, campaign.DeletionNote);
+        campaign.DeletionReason, campaign.DeletionNote, null,
+        GoalOf(campaign), campaign.BaselineSnapshot,
+        campaign.DeletedAtUtc, campaign.MetricsSnapshotAtDelete);
 
     /// <summary>
     /// The checklist is a short list of labels, so blanks, repeats and over-long entries are dropped
@@ -1125,6 +1385,164 @@ public sealed class CampaignService(
             .Where(promotion => !promotion.IsDeleted)
             .Select(promotion => promotion.Label)
             .ToList();
+
+    // ---- goal, parcel and delete helpers --------------------------------------------------------
+
+    /// <summary>
+    /// Why a campaign that names a parcel may not be offered, or null when it may. A campaign with no
+    /// parcel is never refused here: there is nothing to check.
+    /// </summary>
+    private static async Task<string?> ParcelRefusalAsync(ITenantUnitOfWork uow, Guid? parcelId)
+    {
+        if (parcelId is not { } id)
+            return null;
+
+        var parcel = await uow.Parcels.GetAsync(id);
+        return parcel is null
+            ? "The parcel on this campaign no longer exists."
+            : parcel.Status == ParcelStatus.Available
+                ? null
+                : $"The parcel {parcel.Label} is {parcel.Status}. Only an Available lot can be offered.";
+    }
+
+    /// <summary>
+    /// Stores the goal, and re-reads the baseline whenever the goal changes. The baseline is what the
+    /// dashboard said about the parcel and this metric on the day the goal was chosen: an audit record
+    /// of the numbers the person was looking at, plus the number itself for the comparison.
+    /// </summary>
+    private async Task ApplyGoalAsync(
+        ITenantUnitOfWork uow, TenantDataScope scope, Campaign campaign, CampaignGoal? goal, DateTime nowUtc)
+    {
+        var invalid = CampaignGoalRules.InvalidReason(goal);
+        if (invalid is not null)
+        {
+            campaign.GoalMetric = null;
+            campaign.GoalTarget = null;
+            campaign.GoalWindowDays = null;
+            campaign.BaselineSnapshot = null;
+            campaign.BaselineMeasure = null;
+            return;
+        }
+
+        if (goal is null)
+        {
+            campaign.GoalMetric = null;
+            campaign.GoalTarget = null;
+            campaign.GoalWindowDays = null;
+            campaign.BaselineSnapshot = null;
+            campaign.BaselineMeasure = null;
+            return;
+        }
+
+        var unchanged = campaign.GoalMetric == goal.Metric && campaign.GoalTarget == goal.Target
+            && campaign.GoalWindowDays == goal.WindowDays && campaign.BaselineSnapshot is not null;
+        campaign.GoalMetric = goal.Metric;
+        campaign.GoalTarget = goal.Target;
+        campaign.GoalWindowDays = goal.WindowDays;
+        if (unchanged)
+            return;
+
+        if (campaign.ParcelId is not { } parcelId)
+        {
+            campaign.BaselineSnapshot = "No parcel was chosen, so the dashboard has no figure for this goal.";
+            campaign.BaselineMeasure = null;
+            return;
+        }
+
+        var parcel = await uow.Parcels.GetAsync(parcelId);
+        var label = parcel?.Label ?? "the parcel";
+        var from = nowUtc.Date.AddDays(-90);
+        var measure = await MeasureAsync(uow, scope, goal.Metric, parcelId, from, nowUtc);
+        campaign.BaselineMeasure = measure;
+        campaign.BaselineSnapshot = CampaignGoalRules.Snapshot(goal.Metric, label, measure, from, nowUtc, nowUtc);
+    }
+
+    /// <summary>The goal metric for one parcel inside a window, read from the tenant's own records.</summary>
+    private static async Task<decimal> MeasureAsync(
+        ITenantUnitOfWork uow, TenantDataScope scope, CampaignGoalMetric metric, Guid parcelId,
+        DateTime fromUtc, DateTime toUtc)
+    {
+        var leads = await uow.Leads.ListAsync(null, null, null, scope);
+        var deals = await uow.Deals.ListAsync(null, null);
+        return CampaignGoalRules.Measure(metric, parcelId, leads, deals, fromUtc, toUtc);
+    }
+
+    /// <summary>When the campaign actually went out: the recorded send, or the oldest sent log row.</summary>
+    private static async Task<DateTime?> SentAtAsync(ITenantUnitOfWork uow, Campaign campaign)
+    {
+        if (campaign.MarkedSentAtUtc is { } marked)
+            return marked;
+
+        var logs = await uow.MessageLogs.ListByCampaignAsync(campaign.Id);
+        return logs
+            .Where(log => log.Status == MessageLogStatus.Sent && log.SentAtUtc is not null)
+            .Select(log => log.SentAtUtc)
+            .DefaultIfEmpty(null)
+            .Min();
+    }
+
+    /// <summary>
+    /// The numbers the delete dialog shows: how many were selected, exported and sent, how many replied
+    /// and how many leads arrived after the send, the lot's status, and the reason they suggest.
+    /// </summary>
+    private async Task<CampaignDeletionBasis> DeletionBasisAsync(
+        ITenantUnitOfWork uow, TenantDataScope scope, Campaign campaign)
+    {
+        var logs = await uow.MessageLogs.ListByCampaignAsync(campaign.Id);
+        var sent = logs.Count(log => log.Status == MessageLogStatus.Sent);
+        var exported = logs.Count(log => log.Status == MessageLogStatus.Exported);
+        var sentAt = campaign.MarkedSentAtUtc
+            ?? logs.Where(log => log.SentAtUtc is not null).Select(log => log.SentAtUtc).DefaultIfEmpty(null).Min();
+
+        var parcel = campaign.ParcelId is { } parcelId ? await uow.Parcels.GetAsync(parcelId) : null;
+
+        var replies = 0;
+        var leadsAfter = 0;
+        if (campaign.ParcelId is { } campaignParcel)
+        {
+            var parcelLeads = await uow.Leads.ListByParcelAsync(campaignParcel, scope);
+            if (sentAt is { } after)
+            {
+                leadsAfter = parcelLeads.Count(lead => lead.CreatedAtUtc >= after);
+                var leadIds = parcelLeads.Select(lead => lead.Id).ToHashSet();
+                var interactions = await uow.Interactions.ListAsync(null, null, scope);
+                replies = interactions.Count(interaction => leadIds.Contains(interaction.LeadId)
+                    && interaction.Direction == InteractionDirection.CustomerToUs
+                    && interaction.OccurredAtUtc >= after);
+            }
+        }
+
+        var lotUnavailable = parcel is not null && parcel.Status != ParcelStatus.Available;
+        CampaignDeletionReason? suggested = lotUnavailable
+            ? CampaignDeletionReason.LotNoLongerAvailable
+            : sentAt is { } sentAtValue
+              && sentAtValue <= clock.UtcNow.AddDays(-DeletionNoResponseDays) && replies == 0
+                ? CampaignDeletionReason.NoResponse
+                : null;
+
+        var snapshot =
+            $"Recipients {campaign.RecipientCount}, exported {exported}, sent {sent}, replies {replies}, "
+            + $"new leads {leadsAfter}"
+            + (parcel is null ? ", no parcel." : $", lot {parcel.Label} is {parcel.Status}.");
+
+        return new CampaignDeletionBasis(
+            campaign.Name, StatusText(campaign.Status), campaign.RecipientCount, exported, sent,
+            replies, leadsAfter,
+            parcel is null ? "No parcel" : parcel.Status.ToString(),
+            suggested, snapshot);
+    }
+
+    /// <summary>Cancels the prepared rows of a campaign that will never be sent.</summary>
+    private static async Task CancelPreparedMessagesAsync(ITenantUnitOfWork uow, Guid campaignId)
+    {
+        foreach (var log in await uow.MessageLogs.ListByCampaignAsync(campaignId))
+        {
+            if (log.Status != MessageLogStatus.Exported)
+                continue;
+            log.Status = MessageLogStatus.Skipped;
+            log.Reason = "campaign deleted";
+        }
+    }
 
     /// <summary>Replaces the stored promotions with the cleaned set, one row per label.</summary>
     private async Task ReplacePromotionsAsync(

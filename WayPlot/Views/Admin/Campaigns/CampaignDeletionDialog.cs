@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using WayPlot.domain.Common;
+using WayPlot.domain.Contracts;
 using WayPlot.domain.Services.Campaigns;
 using WayPlot.UI;
 
@@ -54,35 +55,63 @@ public sealed class CampaignDeletionDialog : DialogBase
     private readonly StyledButton _cancel;
     private readonly ToolTip _tip = new();
 
-    public CampaignDeletionDialog(string campaignName)
+    private readonly Label _basis = new()
+    {
+        AutoSize = true,
+        Font = Theme.Small,
+        ForeColor = Theme.TextMuted
+    };
+
+    public CampaignDeletionDialog(string campaignName, CampaignDeletionBasis? basis = null)
     {
         Heading = "Delete campaign";
         _message.Text = $"Delete '{campaignName}'? The row is kept with its reason, so the "
             + "dashboard can still report why the campaign stopped.";
         _message.MaximumSize = new Size(LogicalToDeviceUnits(460), 0);
 
+        // The numbers BI computed for this campaign, and the reason they suggest. The person still
+        // chooses; a suggestion is only a preselection they can change.
+        _basis.Text = basis is null
+            ? string.Empty
+            : $"BI now: {basis.MetricsSnapshot}";
+        _basis.MaximumSize = new Size(LogicalToDeviceUnits(460), 0);
+        _basis.Visible = basis is not null;
+
         foreach (var reason in Enum.GetValues<CampaignDeletionReason>())
             _reason.Items.Add(new ReasonChoice(reason, CampaignService.DeletionReasonText(reason)));
         _reason.SelectedIndex = 0;
+        if (basis?.SuggestedReason is { } suggested)
+        {
+            for (var index = 0; index < _reason.Items.Count; index++)
+            {
+                if (_reason.Items[index] is ReasonChoice choice && choice.Reason == suggested)
+                {
+                    _reason.SelectedIndex = index;
+                    break;
+                }
+            }
+        }
 
         var host = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
-            RowCount = 5,
+            RowCount = 6,
             BackColor = Theme.Surface
         };
         host.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
         host.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         host.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         host.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        host.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         host.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
         host.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         host.Controls.Add(_message, 0, 0);
-        host.Controls.Add(_reason, 0, 1);
-        host.Controls.Add(_noteLabel, 0, 2);
-        host.Controls.Add(_note, 0, 3);
-        host.Controls.Add(_validation, 0, 4);
+        host.Controls.Add(_basis, 0, 1);
+        host.Controls.Add(_reason, 0, 2);
+        host.Controls.Add(_noteLabel, 0, 3);
+        host.Controls.Add(_note, 0, 4);
+        host.Controls.Add(_validation, 0, 5);
         ContentPanel.Controls.Add(host);
 
         _cancel = AddFooterButton("Keep", false, DialogResult.Cancel);

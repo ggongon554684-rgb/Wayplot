@@ -380,3 +380,27 @@ Shell at the minimum window
 - Run the same insert with `Kind = N'Promo'` and a real `CampaignId`, no `DealId`.
   - Verify it succeeds, then delete the test row.
 - See [PHASE_5_3NF.md](./tests/PHASE_5_3NF.md) for the full checklist.
+
+## Run CAMP — campaign redesign
+
+- Open **Campaigns** as a Tenant Admin and press **New**. Check the goal row: the metric list offers
+  only the five dashboard figures (leads, open leads, closed deals, collected, pipeline value), with a
+  target and a window in days, and no **Viewings** choice.
+- Save the draft and check the detail shows **Goal** and a **Baseline** line naming the parcel, the
+  figure, the 90-day range and the read time. Change the goal and check the baseline is read again.
+- Press **Audience** on the saved draft. Confirm the count, then open it again and check the count and
+  the stored rows are replaced, not doubled.
+- Submit a draft with no audience and check `Choose the audience before submitting the campaign.`
+  Take a lot off **Available** and submit or approve: check the refusal names the lot and its status.
+- Approve, prepare the hand-off, then mark sent. Check the result block shows **Target**, **Baseline**,
+  **Actual** and **Outcome**, and that the dashboard has a **Campaign results** chart and table with
+  the same numbers.
+- Take a lot off **Available** after approval and press **Send** or **Mark sent**. Check the campaign
+  returns to **Draft** with `Returned automatically: parcel no longer Available.`
+- Press **Delete**. Check the dialog shows the BI numbers, suggests **Lot no longer available** or
+  **No response** when it applies, and that `Other reason` needs a note.
+- Delete a sent campaign. Check it leaves the working list, appears under the **Deleted** filter,
+  and still appears on the dashboard under `Deleted campaigns by reason` and `Campaign results`.
+- Check a Branch Manager sees every write button muted and a Super Admin reaches no campaign data.
+- See [CAMPAIGN_REDESIGN.md](./tests/CAMPAIGN_REDESIGN.md) for the full checklist and the unverified
+  items.

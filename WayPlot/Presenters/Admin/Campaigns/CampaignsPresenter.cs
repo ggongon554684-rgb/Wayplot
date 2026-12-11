@@ -43,10 +43,10 @@ public sealed class CampaignsPresenter(
 
     public Task<ServiceResult<IReadOnlyList<ParcelDto>>> ParcelsAsync() => parcels.ListAsync();
 
-    public async Task LoadAsync(bool archivedOnly = false)
+    public async Task LoadAsync(bool deletedOnly = false)
     {
         var ticket = ++_latest;
-        var loaded = await campaigns.LoadAsync(archivedOnly);
+        var loaded = await campaigns.LoadAsync(deletedOnly);
         if (view.IsDisposed || ticket != _latest)
             return;
 
@@ -92,6 +92,22 @@ public sealed class CampaignsPresenter(
 
     public Task<ServiceResult<CampaignAudiencePreview>> PreviewAsync(CampaignDraft draft) =>
         campaigns.PreviewAudienceAsync(draft);
+
+    /// <summary>The audience step on a saved draft: the confirmed filter, stored with today's consent.</summary>
+    public async Task<ServiceResult<CampaignDetail>> SaveAudienceAsync(
+        Guid id, CampaignAudienceSaveRequest request)
+    {
+        var saved = await campaigns.SaveAudienceAsync(id, request);
+        await AfterWriteAsync(saved.Ok, saved.Message);
+        return saved;
+    }
+
+    /// <summary>The goal measured after the send. Null when the campaign has no goal or was not sent.</summary>
+    public Task<ServiceResult<CampaignResult>> ResultAsync(Guid id) => campaigns.GetResultAsync(id);
+
+    /// <summary>The numbers and the suggested reason the delete dialog shows.</summary>
+    public Task<ServiceResult<CampaignDeletionBasis>> DeletionBasisAsync(Guid id) =>
+        campaigns.GetDeletionBasisAsync(id);
 
     public async Task SubmitAsync(Guid id, int version) =>
         await AfterWriteAsync(await campaigns.SubmitAsync(id, version));

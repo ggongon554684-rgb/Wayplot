@@ -299,7 +299,10 @@ recipient. List indexes: `(Status, UpdatedAtUtc)`, `CreatedByStaffId`, `(Contact
 database stopped the two columns from disagreeing with `Kind` (review N-14).
 
 Status flow: `Draft → PendingApproval → Approved | Draft (rejected, with a note) → Sent`, plus
-`Cancelled` from Draft/PendingApproval/Approved and `Expired` when a valid date passes.
+`Cancelled` from Draft/PendingApproval/Approved, `Expired` when a valid date passes, and `Deleted`
+from any state. `Deleted` is appended to the enum, and delete sets that status while leaving
+`IsDeleted` false: the soft-delete filter would hide the row from BI, and the dashboard still reports
+the campaign and why it stopped. Old rows archived with `IsDeleted` still appear in deleted reads.
 
 ### `CampaignService`
 
@@ -312,7 +315,11 @@ Status flow: `Draft → PendingApproval → Approved | Draft (rejected, with a n
 | `SubmitAsync` | Campaign editor | Tier B write; refuses an empty audience, a past `ValidTo`, an empty body and a channel where nobody has consented; re-checks eligible recipients but does not write `RecipientCount` |
 | `ApproveAsync` / `RejectAsync` | Campaigns screen | Tenant Admin only, `PendingApproval` only, stale version refused, rejection needs a note |
 | `ExportAsync` | Campaigns screen | Approved and unexpired only; re-checks consent; writes one `Exported` row per new eligible recipient through `IMessageSender`; re-export adds only new people; an offer whose last day passed turns `Expired` and needs approval again; returns the exact rows written |
-| `MarkSentAsync` | Campaigns screen | Owner or Tenant Admin, approved, after an export; re-checks consent, sets `Sent` + `SentVia = "manual"`, skips withdrawn consent as `Skipped` with reason "consent withdrawn", then sets the campaign to `Sent` |
+| `MarkSentAsync` | Campaigns screen | Owner or Tenant Admin, approved, after an export; re-checks the parcel and consent, sets `Sent` + `SentVia = "manual"`, skips withdrawn consent as `Skipped` with reason "consent withdrawn", then sets the campaign to `Sent`. A lot that stopped being Available returns the campaign to `Draft` with `Returned automatically: parcel no longer Available.` |
+| `SaveAudienceAsync` | Campaigns screen | Owner or Tenant Admin, draft only, stale version refused; stores the confirmed filter in `AudienceJson`, writes one `CampaignAudience` row per eligible person with the consent that was true then, and sets `RecipientCount`. Replaces the rows instead of duplicating a person |
+| `GetResultAsync` | Campaigns screen | Reads the goal, measures the metric from the send time to the end of the window, and returns baseline, actual, change, `TargetMet` and a sentence. Nothing is stored |
+| `GetDeletionBasisAsync` | Delete dialog | The counts (selected, exported, sent, replies, new leads), the lot status, the BI numbers and one suggested reason |
+| `DeleteAsync` | Campaigns screen | Any state. Tenant Admin any campaign; Agent own draft only; Branch Manager read-only; Super Admin refused. `Other` needs a note; stale version refused; prepared (`Exported`) log rows are cancelled; sets `Status = Deleted` and stores the reason, the note and `MetricsSnapshotAtDelete` in one transaction |
 | `CancelAsync` | Campaigns screen | Owner or Tenant Admin; Draft/PendingApproval/Approved only |
 | `LoadMessagesAsync` | Campaigns screen | The export/send log for one campaign |
 | `LoadContactMessagesAsync` | Contact screens | A short promo + payment-reminder list for one contact |
@@ -329,6 +336,18 @@ so it is read as text.
 A campaign raises `CampaignChanged` on every status change. It never writes an `Interaction` and never
 touches `Lead.LastActivityAtUtc`, so no lead score, band or quiet-lead reminder changes because of a
 promo.
+
+Goal rules (`CampaignGoalRules`, pure): a goal names one of five figures the dashboard already
+computes for a parcel — `LeadsOnParcel`, `OpenLeadsOnParcel`, `ClosedDealsOnParcel`,
+`CollectedOnParcel`, `PipelineValueOnParcel`. "Viewings" is not offered because BI does not compute
+it. A target must be more than zero and the window must be 1–365 days. Setting a goal stores
+`BaselineSnapshot`, the dashboard sentence a person can read later, and `BaselineMeasure`, the number
+used for the comparison. The result is always computed on demand from the tenant's own records, so it
+cannot disagree with a corrected payment or a moved lead.
+
+The dashboard reads campaigns that carry a goal, including ones whose status is `Deleted`, and puts
+them in the `Campaign results` chart and table with the same `CampaignGoalRules.Measure` call the
+campaign screen uses.
 
 ### Payment reminder text (`MessageService`)
 

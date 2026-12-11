@@ -71,6 +71,7 @@ public sealed class BusinessIntelligenceService(
                 {
                     ServiceCases = records.ServiceCases,
                     DeletedCampaigns = records.DeletedCampaigns,
+                    Campaigns = records.Campaigns,
                     PersonalScope = IsPersonalScope,
                     RedactCaseDetails = access.IsBranchManager
                 },

@@ -254,7 +254,7 @@ public sealed class BusinessIntelligenceActionsCampaignsApiTests
             EmptyAuth(),
             access,
             features);
-        await listClient.LoadAsync(archivedOnly: true);
+        await listClient.LoadAsync(deletedOnly: true);
         Assert.Equal("/api/v1/campaigns?archivedOnly=true", listSent.PathAndQuery);
 
         var rejectSent = new CapturedRequest();

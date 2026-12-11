@@ -33,6 +33,22 @@ public class Campaign : BaseEntity
     /// <summary>The drilldown row a campaign was started from, when it was started from one.</summary>
     public string? OriginRowKey { get; set; }
     /// <summary>
+    /// What the campaign promises to move, and by how much inside how many days after it is sent.
+    /// Null when nobody set a goal; a campaign without one cannot show a result.
+    /// </summary>
+    public CampaignGoalMetric? GoalMetric { get; set; }
+    public decimal? GoalTarget { get; set; }
+    public int? GoalWindowDays { get; set; }
+    /// <summary>
+    /// What the dashboard said about the parcel and the goal metric when the campaign was created,
+    /// with the date. Text only: it is an audit record of the numbers a person was looking at.
+    /// </summary>
+    public string? BaselineSnapshot { get; set; }
+    /// <summary>The baseline as a number, so the result can compare it without reading the text.</summary>
+    public decimal? BaselineMeasure { get; set; }
+    /// <summary>The BI numbers shown when the campaign was deleted, kept as the audit record.</summary>
+    public string? MetricsSnapshotAtDelete { get; set; }
+    /// <summary>
     /// Why the campaign was deleted. A deleted campaign keeps this, so the dashboard can report the
     /// reasons and never has to guess. Null while the campaign is not deleted.
     /// </summary>
@@ -80,6 +96,16 @@ public class CampaignAudienceMember : BaseEntity
     public Contact? Contact { get; set; }
     public CampaignChannel Channel { get; set; }
     public DateTime ConsentSnapshotAtUtc { get; set; }
+    /// <summary>Consent for each channel at the moment the person was selected, per channel.</summary>
+    public bool ConsentSmsAtSelection { get; set; }
+    public bool ConsentEmailAtSelection { get; set; }
+    /// <summary>When the person was put into the audience.</summary>
+    public DateTime SelectedAtUtc { get; set; }
+    /// <summary>
+    /// Why this person was not messaged, when the send step dropped them. Null while the row still
+    /// counts as a recipient. The snapshot is history; the send always re-reads consent.
+    /// </summary>
+    public CampaignAudienceExclusion? ExcludedReason { get; set; }
 }
 
 /// <summary>

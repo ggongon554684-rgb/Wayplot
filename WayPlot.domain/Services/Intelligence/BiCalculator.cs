@@ -17,9 +17,21 @@ public sealed record BiRecords(
     public IReadOnlyList<BiServiceCase> ServiceCases { get; init; } = [];
     /// <summary>Deleted campaigns, with the reason each was deleted with.</summary>
     public IReadOnlyList<Campaign> DeletedCampaigns { get; init; } = [];
+    /// <summary>Campaigns that carry a goal, so the dashboard can show what each one achieved.</summary>
+    public IReadOnlyList<Campaign> Campaigns { get; init; } = [];
 }
 
 public sealed record BiServiceCase(ServiceCase Case, IReadOnlySet<Guid> AssignedStaffIds);
+
+/// <summary>One campaign's goal measured on the dashboard, so the result is never stored twice.</summary>
+public sealed record BiCampaignResult(
+    string Name,
+    CampaignGoalMetric Metric,
+    decimal Baseline,
+    decimal Actual,
+    decimal Target,
+    bool Met,
+    bool IsMoney);
 
 /// <summary>One pipeline stage as the tenant configured it. Names and order come from IPipelineStageProvider.</summary>
 public sealed record BiStage(LeadStage Stage, string Name, int Order);
@@ -35,6 +47,8 @@ public sealed record BiSource(
 {
     public IReadOnlyList<BiServiceCase> ServiceCases { get; init; } = [];
     public IReadOnlyList<Campaign> DeletedCampaigns { get; init; } = [];
+    /// <summary>Campaigns that carry a goal, so the dashboard can show what each one achieved.</summary>
+    public IReadOnlyList<Campaign> Campaigns { get; init; } = [];
     public bool PersonalScope { get; init; }
     public bool RedactCaseDetails { get; init; }
 }
@@ -95,6 +109,31 @@ public static class BiCalculator
             .OrderByDescending(campaign => campaign.DeletedAtUtc)
             .ThenBy(campaign => campaign.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
+        // Campaign results: each campaign with a goal, measured on its parcel in the days after it was
+        // sent. The same rule CampaignService.GetResultAsync uses, so the two never disagree.
+        var campaignResults = source.Campaigns
+            .Where(campaign => campaign.GoalMetric is { } && campaign.GoalTarget is { }
+                && campaign.GoalWindowDays is { } && campaign.ParcelId is { }
+                && campaign.MarkedSentAtUtc is { })
+            .Where(campaign => agentId is null || campaign.CreatedByStaffId == agentId)
+            .OrderByDescending(campaign => campaign.MarkedSentAtUtc)
+            .Select(campaign =>
+            {
+                var metric = campaign.GoalMetric!.Value;
+                var sentAt = campaign.MarkedSentAtUtc!.Value;
+                var parcelId = campaign.ParcelId!.Value;
+                var actual = CampaignGoalRules.Measure(
+                    metric, parcelId, source.Leads, source.Deals, sentAt,
+                    sentAt.AddDays(campaign.GoalWindowDays!.Value));
+                var baseline = campaign.BaselineMeasure
+                    ?? CampaignGoalRules.Measure(
+                        metric, parcelId, source.Leads, source.Deals, sentAt.AddDays(-90), sentAt);
+                return new BiCampaignResult(
+                    campaign.Name, metric, baseline, actual, campaign.GoalTarget!.Value,
+                    actual >= campaign.GoalTarget!.Value, CampaignGoalRules.IsMoney(metric));
+            })
+            .ToList();
+
         var serviceCases = source.ServiceCases
             .Where(item => agentId is null || item.AssignedStaffIds.Contains(agentId.Value))
             .Select(item => item.Case)
@@ -283,6 +322,19 @@ public static class BiCalculator
                 ],
                 IsMoney: false),
 
+            new("campaign-results", "Campaign results",
+                campaignResults.Count == 0
+                    ? "No campaign has a goal yet"
+                    : $"{campaignResults.Count} campaign{(campaignResults.Count == 1 ? string.Empty : "s")} "
+                      + "measured against the goal set when each was created",
+                BiChartKind.Column,
+                campaignResults.Select(result => result.Name).ToList(),
+                [
+                    new BiSeries("Actual", campaignResults.Select(result => result.Actual).ToList()),
+                    new BiSeries("Target", campaignResults.Select(result => result.Target).ToList())
+                ],
+                IsMoney: campaignResults.Any(result => result.IsMoney)),
+
             new("campaigns-deleted", "Deleted campaigns by reason",
                 deletedCampaigns.Count == 0
                     ? "No campaign has been deleted"
@@ -305,6 +357,23 @@ public static class BiCalculator
 
         var drilldowns = new List<BiDrilldown>
         {
+            new("campaign-results",
+                "Campaign results",
+                "Each campaign with a goal, measured on the same parcel in the days after it was sent. "
+                + "The baseline is what the dashboard said when the goal was set. Computed now, never stored.",
+                Columns("Campaign", "Goal", "Baseline", "Actual", "Target", "Met"),
+                campaignResults
+                    .Select(result => new BiDrillRow([
+                        result.Name,
+                        CampaignGoalRules.Text(result.Metric),
+                        CampaignGoalRules.Value(result.Metric, result.Baseline),
+                        CampaignGoalRules.Value(result.Metric, result.Actual),
+                        CampaignGoalRules.Value(result.Metric, result.Target),
+                        result.Met ? "Yes" : "No"
+                    ]))
+                    .ToList(),
+                "Campaigns measured", campaignResults.Count.ToString("N0", Peso)),
+
             new("pipeline",
                 "Pipeline deals",
                 "Open deals that still hold a parcel. A deal leaves this list when it is cancelled, terminated or fully paid.",

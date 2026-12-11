@@ -41,6 +41,21 @@ public sealed class CampaignsController(ICampaignService campaigns) : Controller
         [FromBody] CampaignDraft draft) =>
         ServiceResultEnvelope<CampaignDetail>.From(await campaigns.SaveCampaignAsync(draft));
 
+    /// <summary>The audience step on a saved draft: the confirmed filter, stored with today's consent.</summary>
+    [HttpPost("{id:guid}/audience")]
+    [Authorize(Roles = MutatorRoles)]
+    public async Task<ServiceResultEnvelope<CampaignDetail>> SaveAudienceAsync(
+        Guid id, [FromBody] CampaignAudienceSaveRequest request) =>
+        ServiceResultEnvelope<CampaignDetail>.From(await campaigns.SaveAudienceAsync(id, request));
+
+    [HttpGet("{id:guid}/result")]
+    public async Task<ServiceResultEnvelope<CampaignResult>> GetResultAsync(Guid id) =>
+        ServiceResultEnvelope<CampaignResult>.From(await campaigns.GetResultAsync(id));
+
+    [HttpGet("{id:guid}/deletion-basis")]
+    public async Task<ServiceResultEnvelope<CampaignDeletionBasis>> GetDeletionBasisAsync(Guid id) =>
+        ServiceResultEnvelope<CampaignDeletionBasis>.From(await campaigns.GetDeletionBasisAsync(id));
+
     [HttpPost("{id:guid}/delete")]
     [Authorize(Roles = MutatorRoles)]
     public async Task<ServiceResultEnvelope<bool>> DeleteAsync(

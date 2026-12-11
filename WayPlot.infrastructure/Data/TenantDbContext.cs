@@ -239,6 +239,15 @@ public class TenantDbContext : DbContext
             e.Property(campaign => campaign.OriginKpiKey).HasMaxLength(60);
             e.Property(campaign => campaign.OriginRowKey).HasMaxLength(200);
             e.Property(campaign => campaign.DeletionNote).HasMaxLength(500);
+            // Campaign redesign: a goal the dashboard can measure, the audit baseline, the audience
+            // filter BI suggested, and the numbers shown when the campaign was deleted.
+            // Enums are stored as text, never as numbers, so a stored value keeps its meaning.
+            e.Property(campaign => campaign.GoalMetric).HasConversion<string>().HasMaxLength(40);
+            e.Property(campaign => campaign.GoalTarget).HasPrecision(18, 2);
+            e.Property(campaign => campaign.BaselineMeasure).HasPrecision(18, 2);
+            e.Property(campaign => campaign.BaselineSnapshot).HasMaxLength(1000);
+            e.Property(campaign => campaign.MetricsSnapshotAtDelete).HasMaxLength(500);
+            e.HasIndex(campaign => new { campaign.GoalMetric, campaign.MarkedSentAtUtc });
             e.HasIndex(campaign => new { campaign.Status, campaign.UpdatedAtUtc });
             e.HasIndex(campaign => campaign.CreatedByStaffId);
             // The dashboard reads deleted campaigns by reason, so that column is indexed.
@@ -271,6 +280,12 @@ public class TenantDbContext : DbContext
             e.HasIndex(member => new { member.CampaignId, member.ContactId, member.Channel }).IsUnique()
                 .HasFilter("[IsDeleted] = 0")
                 .HasDatabaseName("UX_CampaignAudience_Campaign_Contact_Channel");
+            // Campaign redesign: one row per person per campaign. A campaign has exactly one channel,
+            // so the person is the key. The older index stays, so no earlier migration is undone.
+            e.HasIndex(member => new { member.CampaignId, member.ContactId }).IsUnique()
+                .HasFilter("[IsDeleted] = 0")
+                .HasDatabaseName("UX_CampaignAudience_Campaign_Contact");
+            e.Property(member => member.ExcludedReason).HasConversion<string>().HasMaxLength(40);
             e.HasIndex(member => member.ContactId);
         });
 

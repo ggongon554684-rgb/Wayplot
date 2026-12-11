@@ -18,8 +18,36 @@ public enum InteractionChannel { Call, Sms, Email, WalkIn, Viewing, Note }
 /// <see cref="NotApplicable"/> is stored on Walk-in, Viewing and Note rows, which have no direction.
 /// </summary>
 public enum InteractionDirection { Unknown, CustomerToUs, UsToCustomer, NotApplicable }
-/// <summary>The approval flow a promo campaign moves through. Rejected returns to Draft with a note.</summary>
-public enum CampaignStatus { Draft, PendingApproval, Approved, Rejected, Sent, Cancelled, Expired }
+/// <summary>
+/// The approval flow a promo campaign moves through. Rejected returns to Draft with a note.
+/// <see cref="Deleted"/> is appended last so every stored text value keeps its meaning: a deleted
+/// campaign keeps its status instead of becoming invisible to the dashboard's soft-delete filter.
+/// </summary>
+public enum CampaignStatus { Draft, PendingApproval, Approved, Rejected, Sent, Cancelled, Expired, Deleted }
+
+/// <summary>
+/// What a campaign promises to move. Every member is a figure the dashboard already computes for a
+/// parcel, so a goal can never ask for a number BI does not report. Appended only.
+/// </summary>
+public enum CampaignGoalMetric
+{
+    /// <summary>The dashboard's "Inquiries by region" count for the parcel's leads.</summary>
+    LeadsOnParcel,
+    /// <summary>The dashboard's "Open leads" count for the parcel's leads.</summary>
+    OpenLeadsOnParcel,
+    /// <summary>The dashboard's "Closed value" deals for the parcel.</summary>
+    ClosedDealsOnParcel,
+    /// <summary>The dashboard's "Collected" payments for the parcel.</summary>
+    CollectedOnParcel,
+    /// <summary>The dashboard's "Pipeline value" for the parcel.</summary>
+    PipelineValueOnParcel
+}
+
+/// <summary>
+/// Why a selected person was not messaged at send time. The audience row is kept with this reason, so
+/// the audit trail says who dropped out and why. Appended only.
+/// </summary>
+public enum CampaignAudienceExclusion { ConsentWithdrawn, ContactArchived }
 /// <summary>The only channels a campaign can use, because consent is stored per channel.</summary>
 public enum CampaignChannel { Sms, Email }
 /// <summary>What one row of the message log is about.</summary>
