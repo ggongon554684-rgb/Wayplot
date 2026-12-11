@@ -62,8 +62,7 @@ public sealed class ActionDismissTests
         var item = Assert.Single((await service.LoadAsync()).Value!.Items);
         Assert.True((await service.DismissAsync(item.Signature)).Ok);
 
-        var stored = Assert.Single(
-            ActionDismissalJson.Read(store.Rows[ActionDismissalJson.SettingKey].Value));
+        var stored = Assert.Single(store.Dismissals);
         Assert.Equal(agentId, stored.StaffId);
         Assert.Equal(item.Signature, stored.Signature);
     }
@@ -113,7 +112,7 @@ public sealed class ActionDismissTests
 
         Assert.False(result.Ok);
         Assert.Contains("no longer in your list", result.Message);
-        Assert.False(store.Rows.ContainsKey(ActionDismissalJson.SettingKey));
+        Assert.Empty(store.Dismissals);
     }
 
     [Fact]
@@ -133,7 +132,7 @@ public sealed class ActionDismissTests
 
         Assert.False(result.Ok);
         Assert.Contains("read-only", result.Message);
-        Assert.False(store.Rows.ContainsKey(ActionDismissalJson.SettingKey));
+        Assert.Empty(store.Dismissals);
     }
 
     [Fact]
@@ -148,7 +147,7 @@ public sealed class ActionDismissTests
 
         Assert.False(result.Ok);
         Assert.Equal("Select a reminder to dismiss.", result.Message);
-        Assert.False(store.Rows.ContainsKey(ActionDismissalJson.SettingKey));
+        Assert.Empty(store.Dismissals);
     }
 
     [Fact]
@@ -252,6 +251,7 @@ public sealed class ActionDismissTests
     private sealed class FakeSettingStore
     {
         public Dictionary<string, Setting> Rows { get; } = new(StringComparer.Ordinal);
+        public List<ActionDismissalRecord> Dismissals { get; } = [];
     }
 
     private sealed class FakeUnitOfWorkFactory(FakeSettingStore store, IReadOnlyList<Lead> leads)
@@ -264,6 +264,7 @@ public sealed class ActionDismissTests
     {
         private readonly FakeLeadRepository _leads;
         private readonly FakeSettingRepository _settings;
+        private readonly FakeActionDismissalRepository _dismissals;
         private readonly FakeDealRepository _deals = new();
         private readonly FakeStaffRepository _staff = new();
 
@@ -271,18 +272,22 @@ public sealed class ActionDismissTests
         {
             _leads = new FakeLeadRepository(leads);
             _settings = new FakeSettingRepository(store);
+            _dismissals = new FakeActionDismissalRepository(store);
         }
 
         ILeadRepository ITenantUnitOfWork.Leads => _leads;
         IDealRepository ITenantUnitOfWork.Deals => _deals;
         IStaffRepository ITenantUnitOfWork.Staff => _staff;
         ISettingRepository ITenantUnitOfWork.Settings => _settings;
+        IActionDismissalRepository ITenantUnitOfWork.ActionDismissals => _dismissals;
 
         public IOwnerRepository Owners => throw new NotSupportedException();
         public IParcelRepository Parcels => throw new NotSupportedException();
+        public IUtilityRepository Utilities => throw new NotSupportedException();
         public IParcelPhotoRepository ParcelPhotos => throw new NotSupportedException();
         public IDocumentRepository Documents => throw new NotSupportedException();
         public IContactRepository Contacts => throw new NotSupportedException();
+        public IExternalReferrerRepository ExternalReferrers => throw new NotSupportedException();
         public IBranchRepository Branches => throw new NotSupportedException();
         public IInteractionRepository Interactions => throw new NotSupportedException();
         public IStageHistoryRepository StageHistories => throw new NotSupportedException();
@@ -290,6 +295,7 @@ public sealed class ActionDismissTests
         public IPaymentRepository Payments => throw new NotSupportedException();
         public ILandownerPayoutRepository LandownerPayouts => throw new NotSupportedException();
         public ICommissionRepository Commissions => throw new NotSupportedException();
+        public ICommissionRuleRepository CommissionRules => throw new NotSupportedException();
         public IReferralBonusRepository ReferralBonuses => throw new NotSupportedException();
         public ICampaignRepository Campaigns => throw new NotSupportedException();
         public IMessageLogRepository MessageLogs => throw new NotSupportedException();
@@ -383,5 +389,18 @@ public sealed class ActionDismissTests
         public Task<Setting?> GetByKeyAsync(string key) =>
             Task.FromResult(store.Rows.GetValueOrDefault(key));
         public void Add(Setting setting) => store.Rows[setting.Key] = setting;
+    }
+
+    private sealed class FakeActionDismissalRepository(FakeSettingStore store) : IActionDismissalRepository
+    {
+        public Task<IReadOnlyList<ActionDismissalRecord>> ListForStaffAsync(Guid staffId) =>
+            Task.FromResult<IReadOnlyList<ActionDismissalRecord>>(
+                store.Dismissals.Where(d => d.StaffId == staffId).ToList());
+        public Task<IReadOnlyList<ActionDismissalRecord>> ListAllAsync() =>
+            Task.FromResult<IReadOnlyList<ActionDismissalRecord>>(store.Dismissals.ToList());
+        public Task<ActionDismissalRecord?> GetAsync(Guid staffId, string signature) =>
+            Task.FromResult(store.Dismissals.FirstOrDefault(d => d.StaffId == staffId && d.Signature == signature));
+        public void Add(ActionDismissalRecord record) => store.Dismissals.Add(record);
+        public void Remove(ActionDismissalRecord record) => store.Dismissals.Remove(record);
     }
 }

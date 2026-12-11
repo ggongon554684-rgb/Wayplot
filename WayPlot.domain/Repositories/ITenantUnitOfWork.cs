@@ -13,12 +13,15 @@ public interface ITenantUnitOfWork : IAsyncDisposable
 {
     IOwnerRepository Owners { get; }
     IParcelRepository Parcels { get; }
+    IUtilityRepository Utilities { get; }
     IParcelPhotoRepository ParcelPhotos { get; }
     IDocumentRepository Documents { get; }
     IContactRepository Contacts { get; }
+    IExternalReferrerRepository ExternalReferrers { get; }
     IStaffRepository Staff { get; }
     IBranchRepository Branches { get; }
     ISettingRepository Settings { get; }
+    IActionDismissalRepository ActionDismissals { get; }
     ILeadRepository Leads { get; }
     IInteractionRepository Interactions { get; }
     IStageHistoryRepository StageHistories { get; }
@@ -27,6 +30,7 @@ public interface ITenantUnitOfWork : IAsyncDisposable
     IPaymentRepository Payments { get; }
     ILandownerPayoutRepository LandownerPayouts { get; }
     ICommissionRepository Commissions { get; }
+    ICommissionRuleRepository CommissionRules { get; }
     IReferralBonusRepository ReferralBonuses { get; }
     ICampaignRepository Campaigns { get; }
     IMessageLogRepository MessageLogs { get; }

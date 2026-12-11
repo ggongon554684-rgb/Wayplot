@@ -477,9 +477,16 @@ public partial class AdminPanelView : UserControl
         var pending = registration is { Status: TenantRegistrationStatus.Pending };
         var tenant = SelectedTenant();
         var plan = SelectedPlan();
+        var isSuspended = tenant is { SubscriptionStatus: SubscriptionStatus.Suspended }
+            || tenant is { TenantStatus: TenantStatus.Suspended };
         var canRenew = tenant is { TenantStatus: TenantStatus.Active }
+            && !isSuspended
             && tenant.SubscriptionStatus is SubscriptionStatus.Active or SubscriptionStatus.Expired;
         var canChangePlan = tenant is { TenantStatus: TenantStatus.Active or TenantStatus.Suspended };
+        var canSuspend = tenant is { TenantStatus: not TenantStatus.Provisioning }
+            && !isSuspended
+            && tenant.SubscriptionStatus is not null;
+        var canReactivate = isSuspended || tenant is { TenantStatus: TenantStatus.Failed };
 
         ButtonStyle.ApplyAvailability(
         [
@@ -493,16 +500,17 @@ public partial class AdminPanelView : UserControl
                     : "Only a pending registration can be retried.", ButtonKind.Secondary),
             new(btnRenew, true, canRenew,
                 tenant is null ? "Select a tenant."
-                    : tenant.TenantStatus == TenantStatus.Suspended ? "Reactivate this tenant before renewing."
+                    : isSuspended ? "Reactivate this tenant before renewing."
                     : tenant.TenantStatus != TenantStatus.Active ? "Only an active tenant can be renewed."
                     : "This tenant has no active subscription. Use Change plan.", ButtonKind.Primary),
             new(btnChangePlan, true, canChangePlan,
                 tenant is null ? "Select a tenant." : "This tenant is not active yet.", ButtonKind.Primary),
-            new(btnSuspend, true, tenant is { TenantStatus: not (TenantStatus.Suspended or TenantStatus.Provisioning) },
+            new(btnSuspend, true, canSuspend,
                 tenant is null ? "Select a tenant."
-                    : tenant.TenantStatus == TenantStatus.Suspended ? "This tenant is already suspended."
-                    : "A tenant that is still provisioning cannot be suspended.", ButtonKind.Danger),
-            new(btnReactivate, true, tenant is { TenantStatus: TenantStatus.Suspended or TenantStatus.Failed },
+                    : isSuspended ? "This tenant is already suspended."
+                    : tenant.TenantStatus == TenantStatus.Provisioning ? "A tenant that is still provisioning cannot be suspended."
+                    : "This tenant has no subscription to suspend.", ButtonKind.Danger),
+            new(btnReactivate, true, canReactivate,
                 tenant is null ? "Select a tenant." : "Only a suspended or failed tenant can be reactivated.", ButtonKind.Primary),
             new(btnEditPlan, true, plan is not null, plan is null ? "Select a plan." : null, ButtonKind.Secondary),
             new(btnTogglePlan, true, plan is not null, plan is null ? "Select a plan." : null, ButtonKind.Secondary)

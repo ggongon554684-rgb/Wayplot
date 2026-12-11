@@ -187,7 +187,6 @@ public sealed class ParcelService(
             Longitude = geometry.Longitude,
             TaxDeclarationNo = request.TaxDeclarationNo?.Trim() ?? string.Empty,
             TitleNo = request.TitleNo?.Trim() ?? string.Empty,
-            Utilities = request.Utilities?.Trim() ?? string.Empty,
             RoadAccess = request.RoadAccess?.Trim() ?? string.Empty,
             OwnerId = owner.Id,
             Owner = owner,
@@ -198,6 +197,7 @@ public sealed class ParcelService(
         try
         {
             uow.Parcels.Add(parcel);
+            await SyncUtilitiesAsync(uow, parcel, request.Utilities);
             await uow.SaveAsync();
         }
         catch (ParcelLabelConflictException)
@@ -252,10 +252,10 @@ public sealed class ParcelService(
         }
         parcel.TaxDeclarationNo = request.TaxDeclarationNo?.Trim() ?? string.Empty;
         parcel.TitleNo = request.TitleNo?.Trim() ?? string.Empty;
-        parcel.Utilities = request.Utilities?.Trim() ?? string.Empty;
         parcel.RoadAccess = request.RoadAccess?.Trim() ?? string.Empty;
         parcel.OwnerId = owner.Id;
         parcel.Owner = owner;
+        await SyncUtilitiesAsync(uow, parcel, request.Utilities);
 
         try
         {
@@ -531,9 +531,58 @@ public sealed class ParcelService(
         return new ParcelDto(
             parcel.Id, parcel.Label, parcel.Description, parcel.AreaSqm, parcel.Zoning, parcel.Price, pricePerSqm,
             parcel.ReservationFee, reservationPercent, parcel.Status, parcel.GeoJson, parcel.Latitude, parcel.Longitude,
-            parcel.TaxDeclarationNo, parcel.TitleNo, parcel.Utilities, parcel.RoadAccess,
+            parcel.TaxDeclarationNo, parcel.TitleNo, ParcelUtilityNames.Format(parcel.ParcelUtilities), parcel.RoadAccess,
             owner.Id, owner.Name, owner.Phone, owner.Email, owner.ListingAgreementOnFile, parcel.AssignedStaffId,
             parcel.UpdatedBy, parcel.UpdatedAtUtc.ToLocalTime(), isArchived);
+    }
+
+    private static async Task SyncUtilitiesAsync(ITenantUnitOfWork uow, Parcel parcel, string? rawUtilities)
+    {
+        var desiredNames = ParcelUtilityNames.Parse(rawUtilities);
+        var desiredSet = desiredNames.ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var existing in parcel.ParcelUtilities.ToList())
+        {
+            var existingName = existing.Utility?.Name;
+            if (existingName is null || !desiredSet.Contains(existingName))
+            {
+                uow.Utilities.RemoveParcelUtility(existing);
+                parcel.ParcelUtilities.Remove(existing);
+            }
+        }
+
+        if (desiredNames.Count == 0)
+            return;
+
+        var existingCatalog = (await uow.Utilities.ListByNamesAsync(desiredNames))
+            .ToDictionary(utility => utility.Name, StringComparer.OrdinalIgnoreCase);
+        var alreadyLinked = parcel.ParcelUtilities
+            .Where(link => link.Utility is not null)
+            .Select(link => link.Utility!.Name)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var name in desiredNames)
+        {
+            if (alreadyLinked.Contains(name))
+                continue;
+
+            if (!existingCatalog.TryGetValue(name, out var utility))
+            {
+                utility = new Utility { Name = name };
+                uow.Utilities.Add(utility);
+                existingCatalog[name] = utility;
+            }
+
+            var link = new ParcelUtility
+            {
+                ParcelId = parcel.Id,
+                Parcel = parcel,
+                UtilityId = utility.Id,
+                Utility = utility
+            };
+            uow.Utilities.AddParcelUtility(link);
+            parcel.ParcelUtilities.Add(link);
+        }
     }
 
     private static OwnerDto ToDto(Owner owner) =>

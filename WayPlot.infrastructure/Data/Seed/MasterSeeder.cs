@@ -51,25 +51,27 @@ public static class MasterSeeder
                 var tenant = new Tenant
                 {
                     Name = d.Name,
-                    PlanId = plans[d.Tier].Id,
                     ServerName = serverName,
-                    DatabaseName = d.Database,
-                    ExpiresAtUtc = DateTime.UtcNow.AddYears(1)
+                    DatabaseName = d.Database
                 };
                 db.Tenants.Add(tenant);
                 db.Subscriptions.Add(new Subscription
                 {
                     TenantId = tenant.Id,
-                    PlanId = tenant.PlanId,
-                    ExpiresAtUtc = tenant.ExpiresAtUtc!.Value,
+                    PlanId = plans[d.Tier].Id,
+                    ExpiresAtUtc = DateTime.UtcNow.AddYears(1),
                     PaymentReference = "DEMO"
                 });
             }
             await db.SaveChangesAsync(ct);
         }
 
-        var tenants = await db.Tenants.Include(t => t.Plan).ToListAsync(ct);
-        Guid TenantOf(Tier tier) => tenants.First(t => t.Plan!.Tier == tier).Id;
+        var subscriptions = await db.Subscriptions
+            .Include(s => s.Plan)
+            .OrderBy(s => s.Status == SubscriptionStatus.Replaced ? 1 : 0)
+            .ThenByDescending(s => s.StartsAtUtc)
+            .ToListAsync(ct);
+        Guid TenantOf(Tier tier) => subscriptions.First(s => s.Plan!.Tier == tier).TenantId;
 
         var accounts = new (string User, string Name, string Role, Tier? Tier)[]
         {

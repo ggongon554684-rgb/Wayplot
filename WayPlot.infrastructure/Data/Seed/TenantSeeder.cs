@@ -229,6 +229,17 @@ public sealed class TenantSeeder(
                 await using var tx = await db.Database.BeginTransactionAsync();
 
                 // Children first (no cascading deletes). IgnoreQueryFilters so soft-deleted rows go too.
+                await db.ActionDismissals.IgnoreQueryFilters().ExecuteDeleteAsync();
+                await db.MessageLogs.IgnoreQueryFilters().ExecuteDeleteAsync();
+                await db.CampaignAudienceMembers.IgnoreQueryFilters().ExecuteDeleteAsync();
+                await db.CampaignPromotions.IgnoreQueryFilters().ExecuteDeleteAsync();
+                await db.CampaignFilterParcels.IgnoreQueryFilters().ExecuteDeleteAsync();
+                await db.CampaignFilterTemperatures.IgnoreQueryFilters().ExecuteDeleteAsync();
+                await db.Campaigns.IgnoreQueryFilters().ExecuteDeleteAsync();
+                await db.ServiceCases.IgnoreQueryFilters().ExecuteDeleteAsync();
+                await db.CommissionRuleAgentOverrides.IgnoreQueryFilters().ExecuteDeleteAsync();
+                await db.CommissionRuleParcelOverrides.IgnoreQueryFilters().ExecuteDeleteAsync();
+                await db.CommissionRuleVersions.IgnoreQueryFilters().ExecuteDeleteAsync();
                 await db.Payments.IgnoreQueryFilters().ExecuteDeleteAsync();
                 await db.Commissions.IgnoreQueryFilters().ExecuteDeleteAsync();
                 await db.ReferralBonuses.IgnoreQueryFilters().ExecuteDeleteAsync();
@@ -239,6 +250,11 @@ public sealed class TenantSeeder(
                 await db.StageHistories.IgnoreQueryFilters().ExecuteDeleteAsync();
                 await db.Interactions.IgnoreQueryFilters().ExecuteDeleteAsync();
                 await db.Leads.IgnoreQueryFilters().ExecuteDeleteAsync();
+                await db.DuplicateInquiries.IgnoreQueryFilters().ExecuteDeleteAsync();
+                await db.ContactReferrals.IgnoreQueryFilters().ExecuteDeleteAsync();
+                await db.ExternalReferrers.IgnoreQueryFilters().ExecuteDeleteAsync();
+                await db.ParcelUtilities.IgnoreQueryFilters().ExecuteDeleteAsync();
+                await db.Utilities.IgnoreQueryFilters().ExecuteDeleteAsync();
                 await db.ParcelPhotoData.IgnoreQueryFilters().ExecuteDeleteAsync();
                 await db.ParcelPhotos.IgnoreQueryFilters().ExecuteDeleteAsync();
                 await db.Parcels.IgnoreQueryFilters().ExecuteDeleteAsync();
@@ -731,7 +747,6 @@ public sealed class TenantSeeder(
             Longitude = request.Longitude,
             TaxDeclarationNo = request.TaxDeclarationNo.Trim(),
             TitleNo = request.TitleNo.Trim(),
-            Utilities = request.Utilities.Trim(),
             RoadAccess = request.RoadAccess.Trim(),
             OwnerId = owner.Id,
             Owner = owner,
@@ -740,6 +755,30 @@ public sealed class TenantSeeder(
         };
 
         uow.Parcels.Add(parcel);
+        var utilityNames = ParcelUtilityNames.Parse(request.Utilities);
+        if (utilityNames.Count > 0)
+        {
+            var existingUtilities = (await uow.Utilities.ListByNamesAsync(utilityNames))
+                .ToDictionary(utility => utility.Name, StringComparer.OrdinalIgnoreCase);
+            foreach (var name in utilityNames)
+            {
+                if (!existingUtilities.TryGetValue(name, out var utility))
+                {
+                    utility = new Utility { Name = name };
+                    uow.Utilities.Add(utility);
+                    existingUtilities[name] = utility;
+                }
+                var link = new ParcelUtility
+                {
+                    ParcelId = parcel.Id,
+                    Parcel = parcel,
+                    UtilityId = utility.Id,
+                    Utility = utility
+                };
+                uow.Utilities.AddParcelUtility(link);
+                parcel.ParcelUtilities.Add(link);
+            }
+        }
         await uow.SaveAsync();
 
         var pricePerSqm = parcel.AreaSqm > 0 ? Math.Round(parcel.Price / parcel.AreaSqm, 2) : 0m;
@@ -749,7 +788,7 @@ public sealed class TenantSeeder(
         return new ParcelDto(
             parcel.Id, parcel.Label, parcel.Description, parcel.AreaSqm, parcel.Zoning, parcel.Price, pricePerSqm,
             parcel.ReservationFee, reservationPercent, parcel.Status, parcel.GeoJson, parcel.Latitude, parcel.Longitude,
-            parcel.TaxDeclarationNo, parcel.TitleNo, parcel.Utilities, parcel.RoadAccess,
+            parcel.TaxDeclarationNo, parcel.TitleNo, ParcelUtilityNames.Format(parcel.ParcelUtilities), parcel.RoadAccess,
             owner.Id, owner.Name, owner.Phone, owner.Email, owner.ListingAgreementOnFile, parcel.AssignedStaffId);
     }
 

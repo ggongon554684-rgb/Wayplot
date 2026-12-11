@@ -25,6 +25,16 @@ public interface ICampaignRepository
     void AddPromotion(CampaignPromotion promotion);
     void RemovePromotion(CampaignPromotion promotion);
 
+    /// <summary>Normalized audience filter parcels (M:N Campaign &lt;-&gt; Parcel).</summary>
+    Task<IReadOnlyList<CampaignFilterParcel>> ListFilterParcelsAsync(Guid campaignId);
+    void AddFilterParcel(CampaignFilterParcel item);
+    void RemoveFilterParcel(CampaignFilterParcel item);
+
+    /// <summary>Normalized audience filter lead temperatures.</summary>
+    Task<IReadOnlyList<CampaignFilterTemperature>> ListFilterTemperaturesAsync(Guid campaignId);
+    void AddFilterTemperature(CampaignFilterTemperature item);
+    void RemoveFilterTemperature(CampaignFilterTemperature item);
+
     void Add(Campaign campaign);
 }
 

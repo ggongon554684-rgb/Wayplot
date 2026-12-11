@@ -148,13 +148,12 @@ public sealed class PlatformAdminTests
         Assert.Equal(TenantStatus.Provisioning, statusAtProvision);
         Assert.Equal(TenantRegistrationStatus.Pending, regStatusAtProvision);
 
-        // After approval, tenant is Active with safe SQL identifier DatabaseName and mirrored expiry.
+        // After approval, tenant is Active with safe SQL identifier DatabaseName; expiry lives on Subscription (M-01).
         var tenant = Assert.Single(harness.Store.Tenants);
         Assert.Equal(TenantStatus.Active, tenant.Status);
         Assert.Equal("TestSqlServer", tenant.ServerName);
         Assert.True(TenantProvisioningRules.IsValidDatabaseName(tenant.DatabaseName));
         Assert.StartsWith("WayPlot_green_valley_estates_", tenant.DatabaseName);
-        Assert.Equal(Now.AddMonths(6), tenant.ExpiresAtUtc);
 
         // Subscription created Active with matching period & reference.
         var subscription = Assert.Single(harness.Store.Subscriptions);
@@ -307,8 +306,8 @@ public sealed class PlatformAdminTests
         Assert.True(deactivated.Ok);
         Assert.False(deactivated.Value!.IsActive);
 
-        // Existing tenant keeps its plan and remains Active.
-        Assert.Equal(created.Value.Id, harness.Store.Tenants.Single(t => t.Id == tenant.Id).PlanId);
+        // Existing tenant keeps its subscription plan and remains Active.
+        Assert.Equal(created.Value.Id, harness.LatestSubscription(tenant.Id)!.PlanId);
         Assert.Equal(TenantStatus.Active, harness.Store.Tenants.Single(t => t.Id == tenant.Id).Status);
 
         // Deactivated plan cannot be chosen by new registrations or plan changes.
@@ -328,17 +327,17 @@ public sealed class PlatformAdminTests
         var tierC = harness.SeedPlan("Tier C", Tier.C, 5000m, isActive: true);
         var tenant = harness.SeedActiveTenant("Horizon Realty", tierA.Id, Now.AddDays(20));
 
-        // Renew extends from current unexpired expiry.
+        // Renew extends from current unexpired expiry on Subscription (single source of truth).
         var renewed = await harness.Service.RenewAsync(new RenewSubscriptionRequest(tenant.Id, 3, "RENEW-1"));
         Assert.True(renewed.Ok, renewed.Message);
-        Assert.Equal(Now.AddDays(20).AddMonths(3), tenant.ExpiresAtUtc);
+        Assert.Equal(Now.AddDays(20).AddMonths(3), harness.LatestSubscription(tenant.Id)!.ExpiresAtUtc);
         Assert.Equal(1, harness.Store.Subscriptions.Count(s => s.TenantId == tenant.Id && s.Status == SubscriptionStatus.Active));
 
-        // Upgrade Tier A -> Tier B: closes old as Replaced (never deleted), opens new Active, updates Tenant.PlanId.
+        // Upgrade Tier A -> Tier B: closes old as Replaced (never deleted), opens new Active subscription on Tier B.
         var upgraded = await harness.Service.ChangePlanAsync(new ChangePlanRequest(tenant.Id, tierB.Id, 6, "UPG-1"));
         Assert.True(upgraded.Ok, upgraded.Message);
-        Assert.Equal(tierB.Id, tenant.PlanId);
-        Assert.Equal(Now.AddMonths(6), tenant.ExpiresAtUtc);
+        Assert.Equal(tierB.Id, harness.LatestSubscription(tenant.Id)!.PlanId);
+        Assert.Equal(Now.AddMonths(6), harness.LatestSubscription(tenant.Id)!.ExpiresAtUtc);
         Assert.Equal(2, harness.Store.Subscriptions.Count(s => s.TenantId == tenant.Id));
         Assert.Single(harness.Store.Subscriptions, s => s.TenantId == tenant.Id && s.Status == SubscriptionStatus.Replaced);
         Assert.Single(harness.Store.Subscriptions, s => s.TenantId == tenant.Id && s.Status == SubscriptionStatus.Active);
@@ -350,16 +349,16 @@ public sealed class PlatformAdminTests
         // Downgrade Tier B -> Tier A (then upgrade to C): still keeps every row, at most one Active.
         var downgraded = await harness.Service.ChangePlanAsync(new ChangePlanRequest(tenant.Id, tierA.Id, 1, "DOWN-1"));
         Assert.True(downgraded.Ok, downgraded.Message);
-        Assert.Equal(tierA.Id, tenant.PlanId);
+        Assert.Equal(tierA.Id, harness.LatestSubscription(tenant.Id)!.PlanId);
         Assert.Equal(3, harness.Store.Subscriptions.Count(s => s.TenantId == tenant.Id));
         Assert.Equal(2, harness.Store.Subscriptions.Count(s => s.TenantId == tenant.Id && s.Status == SubscriptionStatus.Replaced));
         Assert.Single(harness.Store.Subscriptions, s => s.TenantId == tenant.Id && s.Status == SubscriptionStatus.Active);
 
-        // Suspend requires a reason and marks both tenant and subscription Suspended.
+        // Suspend requires a reason and marks the subscription Suspended (Tenant.Status stays Active — single source of truth).
         Assert.False((await harness.Service.SuspendAsync(new SuspendTenantRequest(tenant.Id, ""))).Ok);
         var suspended = await harness.Service.SuspendAsync(new SuspendTenantRequest(tenant.Id, "Unpaid invoice"));
         Assert.True(suspended.Ok, suspended.Message);
-        Assert.Equal(TenantStatus.Suspended, tenant.Status);
+        Assert.Equal(TenantStatus.Active, tenant.Status);
         var latestAfterSuspend = harness.LatestSubscription(tenant.Id)!;
         Assert.Equal(SubscriptionStatus.Suspended, latestAfterSuspend.Status);
         Assert.Equal("Unpaid invoice", latestAfterSuspend.SuspendedReason);
@@ -407,11 +406,11 @@ public sealed class PlatformAdminTests
         Assert.Equal("nvarchar(30)", subEntity.FindProperty(nameof(Subscription.Status))!.GetColumnType());
         Assert.Equal("nvarchar(500)", subEntity.FindProperty(nameof(Subscription.SuspendedReason))!.GetColumnType());
 
-        // 2. Tenant migration chain is untouched.
+        // 2. Tenant migration pin matches latest 3NF migration.
         var expectedPin = (string)typeof(TenantMigrator)
             .GetField("ExpectedLastMigration", BindingFlags.Static | BindingFlags.NonPublic)!
             .GetValue(null)!;
-        Assert.Equal("20261211034814_CampaignRedesign", expectedPin);
+        Assert.Equal("20261211141029_NormalizeTenantSchema3NF", expectedPin);
         Assert.True(TenantMigrator.LatestSchemaVersion > 0);
     }
 
@@ -428,7 +427,7 @@ public sealed class PlatformAdminTests
         {
             var latest = harness.LatestSubscription(tenant.Id);
             return TenantReadOnlyPolicy.IsReadOnly(
-                tenant.Status, tenant.ExpiresAtUtc, latest?.Status, latest?.ExpiresAtUtc, harness.Clock.UtcNow);
+                tenant.Status, latest?.Status, latest?.ExpiresAtUtc, harness.Clock.UtcNow);
         }
 
         Assert.False(ComputeReadOnly());
@@ -469,18 +468,19 @@ public sealed class PlatformAdminTests
         // Suspended tenant (would expire in 10 days if active) -> excluded from active subs, MRR, and expiring soon.
         var suspended = harness.SeedActiveTenant("Delta Suspended", planB.Id, Now.AddDays(10), schemaVersion: 14);
         Assert.True((await harness.Service.SuspendAsync(new SuspendTenantRequest(suspended.Id, "Hold"))).Ok);
-        // Failed provisioning tenant.
-        harness.Store.Tenants.Add(new Tenant
+        // Failed provisioning tenant linked to a pending registration (carries its requested Tier A plan).
+        var failedTenant = new Tenant
         {
             Name = "Epsilon Failed",
-            PlanId = planA.Id,
             Status = TenantStatus.Failed,
             ServerName = "TestSqlServer",
             DatabaseName = "WayPlot_epsilon_00000001",
             SchemaVersion = 0
-        });
+        };
+        harness.Store.Tenants.Add(failedTenant);
 
-        harness.SeedRegistration("Pending 1", "p1@test.com", planA.Id, "REF-1");
+        var pending1 = harness.SeedRegistration("Pending 1", "p1@test.com", planA.Id, "REF-1");
+        pending1.TenantId = failedTenant.Id;
         harness.SeedRegistration("Pending 2", "p2@test.com", planB.Id, "REF-2");
         var rejected = harness.SeedRegistration("Rejected 1", "r1@test.com", planA.Id, "REF-3");
         rejected.Status = TenantRegistrationStatus.Rejected;
@@ -856,9 +856,8 @@ public sealed class PlatformAdminTests
 
         private static Tenant Clone(Tenant t) => new()
         {
-            Id = t.Id, Name = t.Name, PlanId = t.PlanId, Status = t.Status, ServerName = t.ServerName,
-            DatabaseName = t.DatabaseName, SchemaVersion = t.SchemaVersion, CreatedAtUtc = t.CreatedAtUtc,
-            ExpiresAtUtc = t.ExpiresAtUtc
+            Id = t.Id, Name = t.Name, Status = t.Status, ServerName = t.ServerName,
+            DatabaseName = t.DatabaseName, SchemaVersion = t.SchemaVersion, CreatedAtUtc = t.CreatedAtUtc
         };
 
         private static Subscription Clone(Subscription s) => new()
@@ -1038,13 +1037,11 @@ public sealed class PlatformAdminTests
             var tenant = new Tenant
             {
                 Name = name,
-                PlanId = planId,
                 Status = TenantStatus.Active,
                 ServerName = "TestSqlServer",
                 DatabaseName = TenantProvisioningRules.DatabaseName(name, Guid.NewGuid()),
                 SchemaVersion = schemaVersion,
-                CreatedAtUtc = Clock.UtcNow.AddMonths(-1),
-                ExpiresAtUtc = expiresAtUtc
+                CreatedAtUtc = Clock.UtcNow.AddMonths(-1)
             };
             Store.Tenants.Add(tenant);
             Store.Subscriptions.Add(new Subscription

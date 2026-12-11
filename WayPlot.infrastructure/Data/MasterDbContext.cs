@@ -42,7 +42,6 @@ public class MasterDbContext(DbContextOptions<MasterDbContext> options)
             e.Property(t => t.ServerName).HasMaxLength(200).IsRequired();
             e.Property(t => t.DatabaseName).HasMaxLength(128).IsRequired();
             e.HasIndex(t => t.DatabaseName).IsUnique();
-            e.HasOne(t => t.Plan).WithMany().HasForeignKey(t => t.PlanId).OnDelete(DeleteBehavior.Restrict);
         });
 
         b.Entity<Subscription>(e =>
@@ -71,8 +70,18 @@ public class MasterDbContext(DbContextOptions<MasterDbContext> options)
             e.Property(r => r.ProvisioningNote).HasMaxLength(500);
             e.HasIndex(r => new { r.Status, r.SubmittedAtUtc });
             e.HasIndex(r => r.Email);
+            // At most one Pending registration per normalized email address.
+            e.HasIndex(r => r.Email, "UX_TenantRegistrations_PendingEmail")
+                .IsUnique()
+                .HasFilter("[Status] = N'Pending'");
+            // One registration links to at most one Tenant row.
+            e.HasIndex(r => r.TenantId, "UX_TenantRegistrations_TenantId")
+                .IsUnique()
+                .HasFilter("[TenantId] IS NOT NULL");
+            e.HasIndex(r => r.ReviewedByUserId);
             e.HasOne(r => r.Plan).WithMany().HasForeignKey(r => r.PlanId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(r => r.Tenant).WithMany().HasForeignKey(r => r.TenantId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<AppUser>().WithMany().HasForeignKey(r => r.ReviewedByUserId).OnDelete(DeleteBehavior.Restrict);
         });
 
         b.Entity<AppUser>(e =>

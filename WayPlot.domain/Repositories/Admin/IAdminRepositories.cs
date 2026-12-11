@@ -28,3 +28,12 @@ public interface ISettingRepository
     Task<Setting?> GetByKeyAsync(string key);
     void Add(Setting setting);
 }
+
+public interface IActionDismissalRepository
+{
+    Task<IReadOnlyList<ActionDismissalRecord>> ListForStaffAsync(Guid staffId);
+    Task<IReadOnlyList<ActionDismissalRecord>> ListAllAsync();
+    Task<ActionDismissalRecord?> GetAsync(Guid staffId, string signature);
+    void Add(ActionDismissalRecord record);
+    void Remove(ActionDismissalRecord record);
+}

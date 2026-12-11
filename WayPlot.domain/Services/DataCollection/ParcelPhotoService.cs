@@ -77,7 +77,6 @@ public sealed class ParcelPhotoService(ITenantUnitOfWorkFactory uowFactory, Tena
             Parcel = parcel,
             FileName = storedFileName
         };
-        photo.StoragePath = $"db:{photo.Id}";
         uow.ParcelPhotos.Add(photo);
         uow.ParcelPhotos.AddData(new ParcelPhotoData
         {

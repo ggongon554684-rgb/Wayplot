@@ -53,15 +53,16 @@ internal sealed class BusinessIntelligenceQueries(ITenantDbContextFactory factor
             leads = leads.Where(lead => lead.BranchId == leadBranchId);
 
         IQueryable<Commission> commissions = db.Commissions.AsNoTracking()
+            .Include(commission => commission.RecipientStaff)
             .Include(commission => commission.Deal).ThenInclude(deal => deal.Lead).ThenInclude(lead => lead.Contact)
             .Include(commission => commission.Deal).ThenInclude(deal => deal.Lead).ThenInclude(lead => lead.Parcel);
         if (scope.Kind == TenantDataScopeKind.Branch && scope.BranchId is { } commissionBranchId)
-            commissions = commissions.Where(commission => commission.BranchId == commissionBranchId);
+            commissions = commissions.Where(commission => commission.Deal.BranchId == commissionBranchId);
 
         IQueryable<ReferralBonus> bonuses = db.ReferralBonuses.AsNoTracking()
             .Include(bonus => bonus.Deal).ThenInclude(deal => deal.Lead).ThenInclude(lead => lead.Contact);
         if (scope.Kind == TenantDataScopeKind.Branch && scope.BranchId is { } bonusBranchId)
-            bonuses = bonuses.Where(bonus => bonus.BranchId == bonusBranchId);
+            bonuses = bonuses.Where(bonus => bonus.Deal.BranchId == bonusBranchId);
 
         IQueryable<Staff> staff = db.Staffs.AsNoTracking();
         if (scope.Kind == TenantDataScopeKind.Branch && scope.BranchId is { } staffBranchId)

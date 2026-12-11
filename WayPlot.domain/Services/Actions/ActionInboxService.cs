@@ -84,20 +84,38 @@ public sealed class ActionInboxService(
         if (item is null)
             return ServiceResult<bool>.Fail("That reminder is no longer in your list. Refresh and try again.");
 
-        var dismissal = new ActionDismissal(item.Signature, timeProvider.GetUtcNow().UtcDateTime, staffId);
+        var nowUtc = timeProvider.GetUtcNow().UtcDateTime;
         try
         {
             await uow.ExecuteInTransactionAsync(async () =>
             {
-                var setting = await uow.Settings.GetByKeyAsync(ActionDismissalJson.SettingKey);
-                var dismissals = ActionDismissalJson.Add(
-                    ActionDismissalJson.Read(setting?.Value), dismissal);
-                var value = ActionDismissalJson.Write(dismissals);
-
-                if (setting is null)
-                    uow.Settings.Add(new Setting { Key = ActionDismissalJson.SettingKey, Value = value });
+                var existing = await uow.ActionDismissals.GetAsync(staffId, item.Signature);
+                if (existing is not null)
+                {
+                    existing.DismissedAtUtc = nowUtc;
+                }
                 else
-                    setting.Value = value;
+                {
+                    var current = await uow.ActionDismissals.ListForStaffAsync(staffId);
+                    var overflow = current.Count + 1 - ActionDismissalJson.MaxEntriesPerStaff;
+                    if (overflow > 0)
+                    {
+                        foreach (var oldest in current
+                            .OrderBy(entry => entry.DismissedAtUtc)
+                            .ThenBy(entry => entry.Id)
+                            .Take(overflow))
+                        {
+                            uow.ActionDismissals.Remove(oldest);
+                        }
+                    }
+
+                    uow.ActionDismissals.Add(new ActionDismissalRecord
+                    {
+                        StaffId = staffId,
+                        Signature = item.Signature,
+                        DismissedAtUtc = nowUtc
+                    });
+                }
 
                 await uow.SaveAsync();
             });
@@ -135,13 +153,11 @@ public sealed class ActionInboxService(
             var removed = false;
             await uow.ExecuteInTransactionAsync(async () =>
             {
-                var setting = await uow.Settings.GetByKeyAsync(ActionDismissalJson.SettingKey);
-                var dismissals = ActionDismissalJson.Read(setting?.Value);
-                var kept = ActionDismissalJson.Remove(dismissals, signature, staffId);
-                if (setting is null || kept.Count == dismissals.Count)
+                var existing = await uow.ActionDismissals.GetAsync(staffId, signature);
+                if (existing is null)
                     return;
 
-                setting.Value = ActionDismissalJson.Write(kept);
+                uow.ActionDismissals.Remove(existing);
                 await uow.SaveAsync();
                 removed = true;
             });
@@ -163,11 +179,11 @@ public sealed class ActionInboxService(
         var nowLocal = timeProvider.GetLocalNow().DateTime;
         var rules = ActionRulesJson.Read(
             (await uow.Settings.GetForDisplayAsync(ActionRulesJson.SettingKey))?.Value);
-        // Dismissals are per staff member: one Agent clearing a reminder must not empty an Admin's inbox.
-        var storedDismissals = ActionDismissalJson.Read(
-            (await uow.Settings.GetForDisplayAsync(ActionDismissalJson.SettingKey))?.Value);
+        // Dismissals are per staff member in the normalized ActionDismissals table.
         IReadOnlyList<ActionDismissal> dismissals = access.CurrentStaffId is { } currentStaffId
-            ? ActionDismissalJson.ForStaff(storedDismissals, currentStaffId)
+            ? (await uow.ActionDismissals.ListForStaffAsync(currentStaffId))
+                .Select(entry => new ActionDismissal(entry.Signature, entry.DismissedAtUtc, entry.StaffId))
+                .ToList()
             : [];
 
         // Reminder-shaped queries, not the paged browse lists: the browse order puts the quietest leads

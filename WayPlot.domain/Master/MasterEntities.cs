@@ -15,14 +15,12 @@ public class Tenant
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Name { get; set; } = string.Empty;
-    public Guid PlanId { get; set; }
-    public Plan? Plan { get; set; }
+    /// <summary>Workspace provisioning lifecycle (Provisioning, Active, Failed). Billing suspension lives on Subscription.Status.</summary>
     public TenantStatus Status { get; set; } = TenantStatus.Provisioning;
     public string ServerName { get; set; } = string.Empty;
     public string DatabaseName { get; set; } = string.Empty;
     public int SchemaVersion { get; set; }
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
-    public DateTime? ExpiresAtUtc { get; set; }
 }
 
 public class Subscription

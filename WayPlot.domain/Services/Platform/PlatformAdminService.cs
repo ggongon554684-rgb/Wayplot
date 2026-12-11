@@ -172,7 +172,6 @@ public sealed class PlatformAdminService(
             tenant = new Tenant
             {
                 Name = registration.BusinessName,
-                PlanId = plan.Id,
                 Status = TenantStatus.Provisioning,
                 ServerName = tenantServerName.Trim(),
                 DatabaseName = databaseName,
@@ -235,8 +234,7 @@ public sealed class PlatformAdminService(
             return ServiceResult<ApproveRegistrationResult>.Fail("The tenant for this registration was not found.");
         if (tenant.Status == TenantStatus.Active)
             return ServiceResult<ApproveRegistrationResult>.Fail("This tenant is already active.");
-        var plan = await uow.Plans.GetAsync(registration.PlanId)
-            ?? await uow.Plans.GetAsync(tenant.PlanId);
+        var plan = await uow.Plans.GetAsync(registration.PlanId);
         if (plan is null)
             return ServiceResult<ApproveRegistrationResult>.Fail("The plan for this registration was not found.");
 
@@ -357,24 +355,29 @@ public sealed class PlatformAdminService(
         var tenants = (await uow.Tenants.ListAsync()).OrderBy(tenant => tenant.Name).ToList();
         var plans = (await uow.Plans.ListAsync(includeInactive: true)).ToDictionary(plan => plan.Id);
         var subscriptions = await uow.Subscriptions.ListAsync();
+        var pendingRegPlans = (await uow.Registrations.ListAsync(TenantRegistrationStatus.Pending))
+            .Where(reg => reg.TenantId.HasValue)
+            .GroupBy(reg => reg.TenantId!.Value)
+            .ToDictionary(group => group.Key, group => group.First().PlanId);
         var now = clock.UtcNow;
 
         var rows = tenants.Select(tenant =>
         {
-            plans.TryGetValue(tenant.PlanId, out var plan);
             var latest = SelectCurrentSubscription(subscriptions.Where(subscription => subscription.TenantId == tenant.Id));
+            var planId = latest?.PlanId ?? (pendingRegPlans.TryGetValue(tenant.Id, out var pendingPlanId) ? pendingPlanId : Guid.Empty);
+            plans.TryGetValue(planId, out var plan);
             var daysLeft = latest is null
                 ? 0
                 : Math.Max(0, (int)Math.Ceiling((latest.ExpiresAtUtc - now).TotalDays));
             return new TenantSubscriptionRow(
                 tenant.Id,
                 tenant.Name,
-                tenant.PlanId,
+                planId,
                 plan?.Name ?? "Plan removed",
                 plan?.Tier ?? Tier.A,
                 tenant.Status,
                 latest?.Status,
-                latest?.ExpiresAtUtc ?? tenant.ExpiresAtUtc,
+                latest?.ExpiresAtUtc,
                 daysLeft,
                 plan?.MonthlyPrice ?? 0m,
                 latest?.SuspendedReason,
@@ -402,13 +405,16 @@ public sealed class PlatformAdminService(
         var tenant = await uow.Tenants.GetAsync(request.TenantId);
         if (tenant is null)
             return ServiceResult<bool>.Fail("That tenant was not found.");
-        if (tenant.Status == TenantStatus.Suspended)
-            return ServiceResult<bool>.Fail("Reactivate this tenant before renewing its subscription.");
         if (tenant.Status is TenantStatus.Provisioning or TenantStatus.Failed)
             return ServiceResult<bool>.Fail("This tenant is not active yet.");
 
+        var tenantSubscriptions = await uow.Subscriptions.ListForTenantAsync(tenant.Id);
+        var current = SelectCurrentSubscription(tenantSubscriptions);
+        if (tenant.Status == TenantStatus.Suspended || current?.Status == SubscriptionStatus.Suspended)
+            return ServiceResult<bool>.Fail("Reactivate this tenant before renewing its subscription.");
+
         var subscription = await uow.Subscriptions.GetActiveAsync(tenant.Id)
-            ?? (await uow.Subscriptions.ListForTenantAsync(tenant.Id))
+            ?? tenantSubscriptions
                 .OrderByDescending(candidate => candidate.StartsAtUtc)
                 .ThenByDescending(candidate => candidate.Id)
                 .FirstOrDefault(candidate => candidate.Status == SubscriptionStatus.Expired);
@@ -423,7 +429,6 @@ public sealed class PlatformAdminService(
             subscription.PaymentReference = request.PaymentReference.Trim();
             subscription.Status = SubscriptionStatus.Active;
             subscription.SuspendedReason = null;
-            tenant.ExpiresAtUtc = subscription.ExpiresAtUtc;
             await uow.SaveAsync();
         });
         return ServiceResult<bool>.Success(true, "The subscription was renewed.");
@@ -466,7 +471,8 @@ public sealed class PlatformAdminService(
 
         var start = clock.UtcNow;
         var expiry = SubscriptionRules.Expiry(start, request.PaidMonths);
-        var suspendedReason = tenant.Status == TenantStatus.Suspended ? current?.SuspendedReason : null;
+        var isSuspended = tenant.Status == TenantStatus.Suspended || current?.Status == SubscriptionStatus.Suspended;
+        var suspendedReason = isSuspended ? current?.SuspendedReason : null;
 
         await uow.ExecuteInTransactionAsync(async () =>
         {
@@ -484,7 +490,7 @@ public sealed class PlatformAdminService(
             {
                 TenantId = tenant.Id,
                 PlanId = plan.Id,
-                Status = tenant.Status == TenantStatus.Suspended
+                Status = isSuspended
                     ? SubscriptionStatus.Suspended
                     : SubscriptionStatus.Active,
                 StartsAtUtc = start,
@@ -492,8 +498,6 @@ public sealed class PlatformAdminService(
                 PaymentReference = request.PaymentReference.Trim(),
                 SuspendedReason = suspendedReason
             });
-            tenant.PlanId = plan.Id;
-            tenant.ExpiresAtUtc = expiry;
             await uow.SaveAsync();
         });
         return ServiceResult<bool>.Success(true,
@@ -517,8 +521,6 @@ public sealed class PlatformAdminService(
         var tenant = await uow.Tenants.GetAsync(request.TenantId);
         if (tenant is null)
             return ServiceResult<bool>.Fail("That tenant was not found.");
-        if (tenant.Status == TenantStatus.Suspended)
-            return ServiceResult<bool>.Fail("This tenant is already suspended.");
         if (tenant.Status == TenantStatus.Provisioning)
             return ServiceResult<bool>.Fail("A tenant that is still provisioning cannot be suspended.");
 
@@ -527,15 +529,15 @@ public sealed class PlatformAdminService(
                 .OrderByDescending(candidate => candidate.StartsAtUtc)
                 .ThenByDescending(candidate => candidate.Id)
                 .FirstOrDefault(candidate => candidate.Status != SubscriptionStatus.Replaced);
+        if (subscription is null)
+            return ServiceResult<bool>.Fail("This tenant has no subscription to suspend.");
+        if (subscription.Status == SubscriptionStatus.Suspended)
+            return ServiceResult<bool>.Fail("This tenant is already suspended.");
 
         await uow.ExecuteInTransactionAsync(async () =>
         {
-            tenant.Status = TenantStatus.Suspended;
-            if (subscription is not null)
-            {
-                subscription.Status = SubscriptionStatus.Suspended;
-                subscription.SuspendedReason = reason;
-            }
+            subscription.Status = SubscriptionStatus.Suspended;
+            subscription.SuspendedReason = reason;
             await uow.SaveAsync();
         });
         return ServiceResult<bool>.Success(true, "The tenant was suspended. Its workspace is now read-only.");
@@ -551,16 +553,19 @@ public sealed class PlatformAdminService(
         var tenant = await uow.Tenants.GetAsync(tenantId);
         if (tenant is null)
             return ServiceResult<bool>.Fail("That tenant was not found.");
-        if (tenant.Status == TenantStatus.Active)
-            return ServiceResult<bool>.Fail("This tenant is already active.");
         if (tenant.Status == TenantStatus.Provisioning)
             return ServiceResult<bool>.Fail("This tenant is still provisioning. Retry the registration instead.");
 
         var latest = SelectCurrentSubscription(await uow.Subscriptions.ListForTenantAsync(tenant.Id));
+        var isSuspended = latest is { Status: SubscriptionStatus.Suspended } || tenant.Status == TenantStatus.Suspended;
+        var isFailed = tenant.Status == TenantStatus.Failed;
+        if (!isSuspended && !isFailed)
+            return ServiceResult<bool>.Fail("This tenant is already active.");
 
         await uow.ExecuteInTransactionAsync(async () =>
         {
-            tenant.Status = TenantStatus.Active;
+            if (tenant.Status != TenantStatus.Active)
+                tenant.Status = TenantStatus.Active;
             if (latest is { Status: SubscriptionStatus.Suspended })
             {
                 latest.Status = SubscriptionStatus.Active;
@@ -568,7 +573,7 @@ public sealed class PlatformAdminService(
             }
             await uow.SaveAsync();
         });
-        return ServiceResult<bool>.Success(true, tenant.ExpiresAtUtc is { } expiry && expiry < clock.UtcNow
+        return ServiceResult<bool>.Success(true, latest?.ExpiresAtUtc is { } expiry && expiry < clock.UtcNow
             ? "The tenant was reactivated, but its paid period has ended, so it stays read-only until it is renewed."
             : "The tenant was reactivated.");
     }
@@ -586,13 +591,31 @@ public sealed class PlatformAdminService(
         var registrations = await uow.Registrations.ListAsync(TenantRegistrationStatus.Pending);
         var now = clock.UtcNow;
 
+        var currentByTenant = tenants.ToDictionary(
+            tenant => tenant.Id,
+            tenant => SelectCurrentSubscription(subscriptions.Where(subscription => subscription.TenantId == tenant.Id)));
+        var pendingRegPlanByTenant = registrations
+            .Where(reg => reg.TenantId.HasValue)
+            .GroupBy(reg => reg.TenantId!.Value)
+            .ToDictionary(group => group.Key, group => group.First().PlanId);
+
+        TenantStatus EffectiveStatus(Tenant tenant) =>
+            tenant.Status == TenantStatus.Active && currentByTenant[tenant.Id]?.Status == SubscriptionStatus.Suspended
+                ? TenantStatus.Suspended
+                : tenant.Status;
+
+        Guid? CurrentPlanId(Tenant tenant) =>
+            currentByTenant[tenant.Id]?.PlanId
+            ?? (pendingRegPlanByTenant.TryGetValue(tenant.Id, out var pendingPlanId) ? pendingPlanId : null);
+
         var byStatus = Enum.GetValues<TenantStatus>()
-            .Select(status => new PlatformCount(status.ToString(), tenants.Count(tenant => tenant.Status == status)))
+            .Select(status => new PlatformCount(status.ToString(), tenants.Count(tenant => EffectiveStatus(tenant) == status)))
             .ToList();
         var byTier = Enum.GetValues<Tier>()
             .Select(tier => new PlatformCount(
                 $"Tier {tier}",
-                tenants.Count(tenant => plans.TryGetValue(tenant.PlanId, out var plan) && plan.Tier == tier)))
+                tenants.Count(tenant => CurrentPlanId(tenant) is { } planId
+                    && plans.TryGetValue(planId, out var plan) && plan.Tier == tier)))
             .ToList();
 
         var latestSchema = expectedLatestSchemaVersion is > 0
@@ -646,8 +669,6 @@ public sealed class PlatformAdminService(
                     ExpiresAtUtc = expiry,
                     PaymentReference = paymentReference
                 });
-                tenant.PlanId = planId;
-                tenant.ExpiresAtUtc = expiry;
 
                 var login = await loginProvisioner.CreateTenantAdminAsync(tenant.Id, tenant.Name, ct);
                 if (!login.Ok)

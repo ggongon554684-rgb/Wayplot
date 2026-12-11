@@ -142,7 +142,6 @@ public sealed class LandownerPayoutService(
                 {
                     DealId = deal.Id,
                     Deal = deal,
-                    OwnerId = owner.Id,
                     Amount = request.Amount,
                     PaidAtUtc = paidAtUtc,
                     Reference = reference,

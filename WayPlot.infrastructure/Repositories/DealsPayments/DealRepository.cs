@@ -11,8 +11,9 @@ internal sealed class DealRepository(TenantDbContext db) : IDealRepository
 {
     public Task<Deal?> GetAsync(Guid id) =>
         db.Deals
-            .Include(d => d.Lead).ThenInclude(l => l.Contact)
+            .Include(d => d.Lead).ThenInclude(l => l.Contact).ThenInclude(c => c.Referral).ThenInclude(r => r!.ExternalReferrer)
             .Include(d => d.Lead).ThenInclude(l => l.Parcel)
+            .Include(d => d.Contact).ThenInclude(c => c.Referral).ThenInclude(r => r!.ExternalReferrer)
             .Include(d => d.Parcel).ThenInclude(parcel => parcel.Owner)
             .Include(d => d.Payments)
             .FirstOrDefaultAsync(d => d.Id == id);
@@ -72,8 +73,9 @@ internal sealed class DealRepository(TenantDbContext db) : IDealRepository
 
     public async Task<IReadOnlyList<Deal>> ListFullyPaidMissingCommissionAsync() =>
         await db.Deals.AsNoTracking()
-            .Include(deal => deal.Lead).ThenInclude(lead => lead.Contact)
+            .Include(deal => deal.Lead).ThenInclude(lead => lead.Contact).ThenInclude(c => c.Referral).ThenInclude(r => r!.ExternalReferrer)
             .Include(deal => deal.Lead).ThenInclude(lead => lead.Parcel)
+            .Include(deal => deal.Contact).ThenInclude(c => c.Referral).ThenInclude(r => r!.ExternalReferrer)
             .Where(deal => deal.Status == DealStatus.FullyPaid
                 && deal.ConfirmedAtUtc != null
                 && !db.Commissions.Any(commission => commission.DealId == deal.Id))

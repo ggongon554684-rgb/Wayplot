@@ -9,13 +9,24 @@ namespace WayPlot.infrastructure.Repositories.DataCollection;
 internal sealed class ParcelRepository(TenantDbContext db) : IParcelRepository
 {
     public Task<Parcel?> GetAsync(Guid id) =>
-        db.Parcels.Include(p => p.Owner).FirstOrDefaultAsync(p => p.Id == id);
+        db.Parcels
+            .Include(p => p.Owner)
+            .Include(p => p.ParcelUtilities).ThenInclude(pu => pu.Utility)
+            .FirstOrDefaultAsync(p => p.Id == id);
 
     public async Task<IReadOnlyList<Parcel>> ListAsync() =>
-        await db.Parcels.AsNoTracking().Include(p => p.Owner).OrderBy(p => p.Label).ToListAsync();
+        await db.Parcels.AsNoTracking()
+            .Include(p => p.Owner)
+            .Include(p => p.ParcelUtilities).ThenInclude(pu => pu.Utility)
+            .OrderBy(p => p.Label)
+            .ToListAsync();
 
     public async Task<IReadOnlyList<Parcel>> ListVisibleToAsync(TenantDataScope scope) =>
-        await ApplyParcelScope(db.Parcels.AsNoTracking().Include(parcel => parcel.Owner), scope)
+        await ApplyParcelScope(
+                db.Parcels.AsNoTracking()
+                    .Include(parcel => parcel.Owner)
+                    .Include(parcel => parcel.ParcelUtilities).ThenInclude(pu => pu.Utility),
+                scope)
             .OrderBy(parcel => parcel.Label)
             .ToListAsync();
 

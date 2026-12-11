@@ -26,6 +26,12 @@ public interface ICommissionRepository
     void Add(Commission commission);
 }
 
+public interface ICommissionRuleRepository
+{
+    Task<IReadOnlyList<CommissionRuleVersionRecord>> ListVersionsAsync();
+    void AddVersion(CommissionRuleVersionRecord version);
+}
+
 public interface IReferralBonusRepository
 {
     Task<ReferralBonus?> GetAsync(Guid id);

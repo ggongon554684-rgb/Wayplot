@@ -45,8 +45,7 @@ public sealed class CommissionService(
             return ServiceResult<CommissionRulesSnapshot>.Fail("Only a Tenant Admin can view commission rules.");
 
         await using var uow = uowFactory.Create();
-        if (!TryReadRules(await uow.Settings.GetForDisplayAsync(RulesSettingKey), out var snapshot))
-            return ServiceResult<CommissionRulesSnapshot>.Fail("Commission rule history could not be read. No changes were made.");
+        var snapshot = ReadRules(await uow.CommissionRules.ListVersionsAsync());
 
         // Show the fallback as version 0 so the dialog is populated and the first save writes version 1.
         if (snapshot.Current is null)
@@ -68,19 +67,17 @@ public sealed class CommissionService(
             return ServiceResult<CommissionRulesSnapshot>.Fail(validation);
 
         await using var uow = uowFactory.Create();
-        // Read the setting as a tracked entity so its Version token is sent on update.
-        // GetForDisplayAsync is no-tracking and would lose the concurrency token.
-        var setting = await uow.Settings.GetByKeyAsync(RulesSettingKey);
-        if (!TryReadRules(setting, out var current))
-            return ServiceResult<CommissionRulesSnapshot>.Fail("Commission rule history could not be read. No changes were made.");
+        var current = ReadRules(await uow.CommissionRules.ListVersionsAsync());
         if (request.ExpectedVersion != (current.Current?.Version ?? 0))
             return ServiceResult<CommissionRulesSnapshot>.Fail("Commission rules changed concurrently. Reload and try again.");
         var overrideValidation = await ValidateOverridesAsync(uow, request.Overrides);
         if (overrideValidation is not null)
             return ServiceResult<CommissionRulesSnapshot>.Fail(overrideValidation);
 
+        var nextVersionNumber = (current.Current?.Version ?? 0) + 1;
+        var overrides = request.Overrides?.ToList() ?? [];
         var version = new CommissionRulesVersion(
-            (current.Current?.Version ?? 0) + 1,
+            nextVersionNumber,
             clock.UtcNow,
             user.UserName,
             request.CommissionType,
@@ -91,18 +88,49 @@ public sealed class CommissionService(
             request.ReferralType,
             request.ReferralAmount,
             request.PayableTiming,
-            request.Overrides?.ToList() ?? []);
+            overrides);
         var history = current.History.Append(version).ToList();
-        var value = JsonSerializer.Serialize(new RulesHistoryData(history), RuleJsonOptions);
 
-        if (setting is null)
+        var record = new CommissionRuleVersionRecord
         {
-            uow.Settings.Add(new Setting { Key = RulesSettingKey, Value = value });
-        }
-        else
+            RuleVersion = nextVersionNumber,
+            ChangedAtUtc = version.ChangedAtUtc,
+            ChangedBy = version.ChangedBy,
+            CommissionType = version.CommissionType,
+            CommissionAmount = version.CommissionAmount,
+            AgentSharePercent = version.AgentSharePercent,
+            CompanySharePercent = version.CompanySharePercent,
+            BranchManagerSharePercent = version.BranchManagerSharePercent,
+            ReferralType = version.ReferralType,
+            ReferralAmount = version.ReferralAmount,
+            PayableTiming = version.PayableTiming
+        };
+        foreach (var item in overrides)
         {
-            setting.Value = value;
+            if (item.Scope == CommissionOverrideScope.Agent)
+            {
+                record.AgentOverrides.Add(new CommissionRuleAgentOverride
+                {
+                    RuleVersionId = record.Id,
+                    RuleVersion = record,
+                    StaffId = item.TargetId,
+                    CalculationType = item.Type,
+                    Amount = item.Amount
+                });
+            }
+            else if (item.Scope == CommissionOverrideScope.Parcel)
+            {
+                record.ParcelOverrides.Add(new CommissionRuleParcelOverride
+                {
+                    RuleVersionId = record.Id,
+                    RuleVersion = record,
+                    ParcelId = item.TargetId,
+                    CalculationType = item.Type,
+                    Amount = item.Amount
+                });
+            }
         }
+        uow.CommissionRules.AddVersion(record);
 
         try
         {
@@ -146,26 +174,32 @@ public sealed class CommissionService(
             .Distinct()
             .ToArray();
         var staff = await uow.Staff.ListByIdsAsync(staffIds);
-        var staffNames = staff.ToDictionary(member => member.Id, member => member.FullName);
+        var staffById = staff.ToDictionary(member => member.Id);
 
         var items = commissions.Select(item =>
         {
-            var recipientName = item.RecipientRole == CompanyRecipientRole
+            var isCompany = item.RecipientKind == CommissionRecipientKind.Company;
+            var staffMember = item.RecipientStaff
+                ?? (item.RecipientStaffId is { } recipientId && staffById.TryGetValue(recipientId, out var loaded)
+                    ? loaded
+                    : null);
+            var recipientName = isCompany
                 ? "Company"
-                : item.RecipientStaffId is { } recipientId && staffNames.TryGetValue(recipientId, out var name)
-                    ? name
-                    : "Unassigned";
+                : staffMember?.FullName ?? "Unassigned";
+            var recipientRole = isCompany
+                ? CompanyRecipientRole
+                : staffMember?.Role ?? Roles.Agent;
             return ToPayoutItem(
                 item.Id, item.DealId, PayoutKind.Commission,
                 item.Deal.Lead.Contact.FullName, item.Deal.Lead.Parcel.Label,
-                recipientName, item.RecipientRole, item.Amount, item.Status,
-                item.CreatedAtUtc, item.PaidAtUtc, item.BranchId, item.Deal, payableTiming);
+                recipientName, recipientRole, item.Amount, item.Status,
+                item.CreatedAtUtc, item.PaidAtUtc, item.Deal.BranchId, item.Deal, payableTiming);
         }).Concat(bonuses.Select(item =>
             ToPayoutItem(
                 item.Id, item.DealId, PayoutKind.ReferralBonus,
                 item.Deal.Lead.Contact.FullName, item.Deal.Lead.Parcel.Label,
                 item.ReferrerName, "Referral", item.Amount, item.Status,
-                item.CreatedAtUtc, item.PaidAtUtc, item.BranchId, item.Deal, payableTiming)))
+                item.CreatedAtUtc, item.PaidAtUtc, item.Deal.BranchId, item.Deal, payableTiming)))
             .OrderByDescending(item => item.CreatedAtUtc)
             .ThenByDescending(item => item.Id)
             .ToList();
@@ -187,9 +221,7 @@ public sealed class CommissionService(
         if (commissionExists && bonusExists)
             return ServiceResult<bool>.Success(true);
 
-        if (!TryReadRules(await uow.Settings.GetForDisplayAsync(RulesSettingKey), out var rules))
-            return ServiceResult<bool>.Fail("Commission rule history could not be read. No changes were made.");
-
+        var rules = ReadRules(await uow.CommissionRules.ListVersionsAsync());
         return await AddMissingPayoutsAsync(
             uow, deal, PayoutRules(rules), commissionExists, bonusExists);
     }
@@ -218,8 +250,7 @@ public sealed class CommissionService(
         if (deals.Count == 0)
             return ServiceResult<bool>.Success(true);
 
-        if (!TryReadRules(await uow.Settings.GetForDisplayAsync(RulesSettingKey), out var rules))
-            return ServiceResult<bool>.Fail("Commission rule history could not be read. No changes were made.");
+        var rules = ReadRules(await uow.CommissionRules.ListVersionsAsync());
         var current = PayoutRules(rules);
 
         foreach (var deal in deals)
@@ -282,13 +313,13 @@ public sealed class CommissionService(
             var companyAmount = total - agentAmount - managerAmount;
 
             if (agentAmount > 0)
-                uow.Commissions.Add(NewCommission(deal, deal.AgentStaffId, Roles.Agent, agentAmount,
+                uow.Commissions.Add(NewCommission(deal, CommissionRecipientKind.Staff, deal.AgentStaffId, agentAmount,
                     commissionType, commissionAmount));
             if (managerAmount > 0 && branchManager is not null)
-                uow.Commissions.Add(NewCommission(deal, branchManager.Id, Roles.BranchManager, managerAmount,
+                uow.Commissions.Add(NewCommission(deal, CommissionRecipientKind.Staff, branchManager.Id, managerAmount,
                     commissionType, commissionAmount));
             if (companyAmount > 0)
-                uow.Commissions.Add(NewCommission(deal, null, CompanyRecipientRole, companyAmount,
+                uow.Commissions.Add(NewCommission(deal, CommissionRecipientKind.Company, null, companyAmount,
                     commissionType, commissionAmount));
         }
 
@@ -305,41 +336,60 @@ public sealed class CommissionService(
             uow.ReferralBonuses.Add(new ReferralBonus
             {
                 DealId = deal.Id,
-                ReferrerContactId = contact.ReferrerContactId,
-                ReferrerStaffId = contact.ReferrerStaffId,
+                ReferrerKind = referrer.Kind,
+                ReferrerContactId = referrer.ContactId,
+                ReferrerStaffId = referrer.StaffId,
+                ExternalReferrerId = referrer.ExternalReferrerId,
                 ReferrerName = referrer.Name!,
                 Amount = amount,
-                Status = CommissionStatus.Pending,
-                BranchId = deal.BranchId
+                Status = CommissionStatus.Pending
             });
         }
 
         return ServiceResult<bool>.Success(true);
     }
 
-    private async Task<(string? Name, string? Error)> ResolveReferrerAsync(
+    private sealed record ResolvedReferrer(
+        ReferrerKind Kind,
+        Guid? ContactId,
+        Guid? StaffId,
+        Guid? ExternalReferrerId,
+        string? Name,
+        string? Error);
+
+    private async Task<ResolvedReferrer> ResolveReferrerAsync(
         ITenantUnitOfWork uow, Contact contact)
     {
-        if (contact.ReferrerContactId is { } contactId)
+        var referral = contact.Referral;
+        if (referral is null || referral.IsDeleted)
+            return new(ReferrerKind.External, null, null, null, null,
+                "The lead's referrer has no name; correct the contact before confirming Closed.");
+
+        if (referral.Kind == ReferrerKind.Contact && referral.ReferrerContactId is { } contactId)
         {
             var referrer = await uow.Contacts.GetAsync(contactId);
             return referrer is null
-                ? (null, "The lead's referrer contact is no longer available; correct the contact before confirming Closed.")
-                : (referrer.FullName, null);
+                ? new(ReferrerKind.Contact, null, null, null, null,
+                    "The lead's referrer contact is no longer available; correct the contact before confirming Closed.")
+                : new(ReferrerKind.Contact, contactId, null, null, referrer.FullName, null);
         }
 
-        if (contact.ReferrerStaffId is { } staffId)
+        if (referral.Kind == ReferrerKind.Staff && referral.ReferrerStaffId is { } staffId)
         {
             var staff = await uow.Staff.ListByIdsAsync([staffId]);
             var referrer = staff.SingleOrDefault(member => member.Id == staffId && member.IsActive);
             return referrer is null
-                ? (null, "The lead's referrer staff member is inactive or unavailable; correct the contact before confirming Closed.")
-                : (referrer.FullName, null);
+                ? new(ReferrerKind.Staff, null, null, null, null,
+                    "The lead's referrer staff member is inactive or unavailable; correct the contact before confirming Closed.")
+                : new(ReferrerKind.Staff, null, staffId, null, referrer.FullName, null);
         }
 
-        return string.IsNullOrWhiteSpace(contact.ReferrerName)
-            ? (null, "The lead's referrer has no name; correct the contact before confirming Closed.")
-            : (contact.ReferrerName.Trim(), null);
+        var external = referral.ExternalReferrer
+            ?? (referral.ExternalReferrerId is { } extId ? await uow.ExternalReferrers.GetAsync(extId) : null);
+        return external is null || string.IsNullOrWhiteSpace(external.FullName)
+            ? new(ReferrerKind.External, null, null, null, null,
+                "The lead's referrer has no name; correct the contact before confirming Closed.")
+            : new(ReferrerKind.External, null, null, external.Id, external.FullName.Trim(), null);
     }
 
     private async Task<ServiceResult<bool>> ChangeStatusAsync(PayoutKind kind, Guid payoutId, bool markPaid)
@@ -472,8 +522,13 @@ public sealed class CommissionService(
         DefaultReferralAmount,
         CommissionPayableTiming.AfterDownPayment);
 
-    private async Task<CommissionPayableTiming> GetPayableTimingAsync(ITenantUnitOfWork uow) =>
-        ReadPayableTiming(await uow.Settings.GetForDisplayAsync(RulesSettingKey));
+    private async Task<CommissionPayableTiming> GetPayableTimingAsync(ITenantUnitOfWork uow)
+    {
+        var versions = await uow.CommissionRules.ListVersionsAsync();
+        return versions.Count == 0
+            ? CommissionPayableTiming.AfterDownPayment
+            : versions.OrderBy(v => v.RuleVersion).Last().PayableTiming;
+    }
 
     private static CommissionPayableTiming ReadPayableTiming(Setting? setting)
     {
@@ -510,18 +565,17 @@ public sealed class CommissionService(
     }
 
     private static Commission NewCommission(
-        Deal deal, Guid? recipientStaffId, string recipientRole,
+        Deal deal, CommissionRecipientKind recipientKind, Guid? recipientStaffId,
         decimal amount,
         CommissionCalculationType commissionType, decimal commissionAmount) =>
         new()
         {
             DealId = deal.Id,
+            RecipientKind = recipientKind,
             RecipientStaffId = recipientStaffId,
-            RecipientRole = recipientRole,
             Rate = commissionType == CommissionCalculationType.Percent ? commissionAmount : null,
             Amount = amount,
-            Status = CommissionStatus.Pending,
-            BranchId = deal.BranchId
+            Status = CommissionStatus.Pending
         };
 
     private static decimal CalculateAmount(
@@ -531,9 +585,7 @@ public sealed class CommissionService(
             : amount;
 
     private static bool HasReferrer(Contact contact) =>
-        contact.ReferrerContactId is not null || contact.ReferrerStaffId is not null
-        || !string.IsNullOrWhiteSpace(contact.ReferrerName)
-        || !string.IsNullOrWhiteSpace(contact.ReferrerPhone);
+        contact.Referral is { IsDeleted: false };
 
     private static bool UpdateEndedStatus(Commission commission)
     {
@@ -625,6 +677,41 @@ public sealed class CommissionService(
             rule.Scope == CommissionOverrideScope.Agent && rule.TargetId == agentStaffId)
         ?? rules.Overrides?.FirstOrDefault(rule =>
             rule.Scope == CommissionOverrideScope.Parcel && rule.TargetId == parcelId);
+
+    private static CommissionRulesSnapshot ReadRules(IReadOnlyList<CommissionRuleVersionRecord> versions)
+    {
+        if (versions.Count == 0)
+            return new CommissionRulesSnapshot(null, Array.Empty<CommissionRulesVersion>());
+
+        var history = versions
+            .OrderBy(record => record.RuleVersion)
+            .Select(record =>
+            {
+                var overrides = record.AgentOverrides
+                    .Where(o => !o.IsDeleted)
+                    .Select(o => new CommissionRuleOverride(CommissionOverrideScope.Agent, o.StaffId, o.CalculationType, o.Amount))
+                    .Concat(record.ParcelOverrides
+                        .Where(o => !o.IsDeleted)
+                        .Select(o => new CommissionRuleOverride(CommissionOverrideScope.Parcel, o.ParcelId, o.CalculationType, o.Amount)))
+                    .ToList();
+                return new CommissionRulesVersion(
+                    record.RuleVersion,
+                    record.ChangedAtUtc,
+                    record.ChangedBy,
+                    record.CommissionType,
+                    record.CommissionAmount,
+                    record.AgentSharePercent,
+                    record.CompanySharePercent,
+                    record.BranchManagerSharePercent,
+                    record.ReferralType,
+                    record.ReferralAmount,
+                    record.PayableTiming,
+                    overrides);
+            })
+            .ToList();
+
+        return new CommissionRulesSnapshot(history.LastOrDefault(), history);
+    }
 
     private static bool TryReadRules(Setting? setting, out CommissionRulesSnapshot snapshot)
     {

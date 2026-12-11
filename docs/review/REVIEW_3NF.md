@@ -611,4 +611,38 @@ Because this was a strictly read-only audit with no database connection and no l
 1. **Live data cleanliness is unconfirmed:** Whether existing local or cloud tenant/master databases contain divergent `Tenants` vs `Subscriptions` values, orphan `BranchId` / `ReferrerContactId` / `ReviewedByUserId` / `ArchivedByStaffId` IDs, contradictory `ServiceCases` links, duplicate `Pending` registration emails, duplicate `Outbox.ChangeId`, or mismatched `Documents.Type` vs target rows could not be queried. Every backfill plan above starts with a non-destructive preflight query.
 2. **Migration deployment state on cloud DBs is unconfirmed:** Whether `docs/sql/service_cases.sql`, `docs/sql/campaign_redesign.sql`, and `docs/sql/master_super_admin.sql` have been applied to live databases cannot be verified from source alone.
 3. **Database collation per tenant is unconfirmed:** Filtered unique indexes (`UX_Contact_Email`, `UX_Parcel_Label`, `IX_Plans_Name`) assume case-insensitive SQL Server collations (`S1_ContactEmailUnique.cs:15-16`); actual live collations were not inspected.
-4. **Future sync worker expectations are unconfirmed:** No runtime outbox writer/consumer exists in the codebase yet (`Outbox` is only referenced in `TenantDbContext`, `Db1DatabaseInspector`, and `TenantSeeder.cs:247`), so sync impact is assessed from the schema contract (`BaseEntity`, `OutboxEntry`, and `WayPlot_CRM_Documentation_v3txt.txt:194-201`).
+4. **Future sync worker expectations are unconfirmed:** No runtime outbox writer/consumer exists in the codebase yet (`Outbox` is only referenced in `TenantDbContext`, `Db1DatabaseInspector`, and `TenantSeeder.cs:247`), so sync impact is assessed from the schema contract (`SyncEntity`/`BaseEntity`, `OutboxEntry`, and `WayPlot_CRM_Documentation_v3txt.txt:194-201`).
+
+---
+
+## 10. Implementation Status — Practical 3NF Normalization (`copilot/3nf-fixes`)
+
+Implemented in two EF Core migrations with deterministic, history-preserving `sp_executesql` backfills and idempotent SQL scripts:
+- **Master migration:** `20261211141025_NormalizeMasterSchema` -> `docs/sql/master_3nf.sql`
+- **Tenant migration:** `20261211141029_NormalizeTenantSchema3NF` -> `docs/sql/tenant_3nf.sql` (`TenantMigrator.ExpectedLastMigration` pinned)
+
+### Modeled Table Counts After Run 3NF
+| Database | Before Run 3NF | After Run 3NF | Delta |
+| --- | ---: | ---: | ---: |
+| **Master (`MasterDbContext`)** | 11 | **11** | **0** *(columns & constraints normalized)* |
+| **Tenant (`TenantDbContext`)** | 25 | **35** | **+10** *(4 M:N junctions + 6 normalized tables)* |
+| **Total Modeled Tables** | 36 | **46** | **+10** |
+
+### Finding Resolution Matrix
+| Finding | Status | Concrete Implementation |
+| --- | --- | --- |
+| **M-01** | **Fixed** | Dropped `Tenants.PlanId` and `Tenants.ExpiresAtUtc`; `Subscriptions` is the single source of truth for plan, expiry, and `Suspended` state. `PlatformAdminService`, `AuthController`, `WorkspaceReadOnlyCheck`, `MasterSeeder`, `TenantMigrator`, and `AdminPanelView` updated. |
+| **M-02** | **Fixed** | Dropped dead `AspNetUsers.BranchId`; added `FK_TenantRegistrations_AspNetUsers_ReviewedByUserId` (`Restrict`), `UX_TenantRegistrations_PendingEmail` (`[Status] = N'Pending'`), and `UX_TenantRegistrations_TenantId` (`[TenantId] IS NOT NULL`). |
+| **N-03** | **Fixed** | Added `ExternalReferrers` and 1:1 `ContactReferrals` (`CK_ContactReferrals_ExactlyOneReferrer` incl. non-self check, `UX_ContactReferrals_ContactId`, 3 `Restrict` FKs); dropped 4 referrer columns from `Contacts`. |
+| **N-04** | **Fixed** | Added `ReferrerKind` (text enum), `ExternalReferrerId` FK, `ReferrerContactId` FK, `CK_ReferralBonuses_ExactlyOneReferrer`, and `UX_ReferralBonuses_DealId` (`[IsDeleted] = 0`); kept `ReferrerName` snapshot (**S-09**). |
+| **N-06** | **Fixed** | Added `CampaignFilterParcels` (**M:N**), `CampaignFilterTemperatures`, `Campaigns.AudienceFilterSet`, and `Campaigns.AudienceFilterSource`; dropped `Campaigns.AudienceJson` and derived `Campaigns.RecipientCount`. |
+| **N-08** | **Fixed** | Dropped transitive `LandownerPayouts.OwnerId` (resolved via `Deal -> Parcel -> Owner`). |
+| **N-10** | **Fixed** | Added `Utilities` (`UX_Utilities_Name`) and `ParcelUtilities` (**M:N**, `UX_ParcelUtilities_Parcel_Utility`); dropped 1NF `Parcels.Utilities` string column (`ParcelUtilityNames` parses/formats for DTOs/UI). |
+| **N-11** | **Fixed** | Dropped derived `Documents.StoragePath` and `ParcelPhotos.StoragePath`; added `CK_Documents_TypeMatchesTarget` on `Documents`. |
+| **N-12** | **Fixed** | Added `Commissions.RecipientKind` (`Staff`/`Company`, text enum) + `CK_Commissions_RecipientKind`; dropped transitive `Commissions.RecipientRole` (derived from `RecipientKind` and `Staff.Role`). |
+| **N-15** | **Fixed** | Split `SyncEntity` (no `BranchId`) and `BaseEntity : SyncEntity` (`BranchId`); kept `BranchId` + SQL FK to `Branches.Id` ONLY on the 7 roots (`Staffs`, `Parcels`, `Contacts`, `Leads`, `Deals`, `Campaigns`, `ServiceCases`) and removed bare `BranchId` from all 17 child/workspace tables and all 10 new tables. |
+| **N-17** | **Fixed (targeted)** | Extracted `action-dismissals.v1` -> `ActionDismissals` (`Staff 1:N`, `UX_ActionDismissals_Staff_Signature`); extracted `deals.commission-rules` -> `CommissionRuleVersions` (`UX_CommissionRuleVersions_RuleVersion`) + `CommissionRuleAgentOverrides` (**M:N**) + `CommissionRuleParcelOverrides` (**M:N**). Remaining small/low-cardinality JSON settings deferred. |
+| **N-18** | **Fixed** | Dropped `CampaignAudience.Channel`, `CampaignAudience.ConsentSnapshotAtUtc`, and legacy `UX_CampaignAudience_Campaign_Contact_Channel`; kept `UX_CampaignAudience_Campaign_Contact` and intentional snapshot columns (**S-12**). |
+| **N-19** | **Fixed** | Added Staff FKs (`Restrict`) on `Campaigns.{SubmittedByStaffId, ReviewedByStaffId, MarkedSentByStaffId}` and `ServiceCases.ArchivedByStaffId`; added unique index `UX_Outbox_ChangeId` on `Outbox.ChangeId`. |
+| **N-07** | **Partly fixed** | `ServiceCases.ArchivedByStaffId` FK + index added; polymorphic party/anchor rewrite deferred by user choice. |
+| **N-01, N-02, N-09, N-13, N-16** | **Deferred** | Explicitly skipped in Run 3NF to avoid high code-churn refactors (`Deals.ContactId`/`ParcelId`, `Parties` supertype, `PhoneNormalized`, legacy `Interactions`, `Leads.CloseRequested`). |

@@ -18,6 +18,20 @@ public static class WorkspaceReadOnlyCheck
         DateTime nowUtc,
         CancellationToken cancellationToken = default)
     {
+        var (readOnly, _) = await EvaluateWithTierAsync(master, tenant, nowUtc, cancellationToken);
+        return readOnly;
+    }
+
+    /// <summary>
+    /// Evaluates read-only mode and resolves the tenant's active plan <see cref="Tier"/> from its
+    /// single source of truth on <see cref="Subscription"/>.
+    /// </summary>
+    public static async Task<(bool ReadOnly, Tier? Tier)> EvaluateWithTierAsync(
+        MasterDbContext master,
+        Tenant tenant,
+        DateTime nowUtc,
+        CancellationToken cancellationToken = default)
+    {
         ArgumentNullException.ThrowIfNull(master);
         ArgumentNullException.ThrowIfNull(tenant);
 
@@ -26,14 +40,20 @@ public static class WorkspaceReadOnlyCheck
             .OrderBy(subscription => subscription.Status == SubscriptionStatus.Replaced ? 1 : 0)
             .ThenByDescending(subscription => subscription.StartsAtUtc)
             .ThenByDescending(subscription => subscription.Id)
-            .Select(subscription => new { subscription.Status, subscription.ExpiresAtUtc })
+            .Select(subscription => new
+            {
+                subscription.Status,
+                subscription.ExpiresAtUtc,
+                Tier = (Tier?)subscription.Plan!.Tier
+            })
             .FirstOrDefaultAsync(cancellationToken);
 
-        return TenantReadOnlyPolicy.IsReadOnly(
+        var readOnly = TenantReadOnlyPolicy.IsReadOnly(
             tenant.Status,
-            tenant.ExpiresAtUtc,
             latestSubscription?.Status,
             latestSubscription?.ExpiresAtUtc,
             nowUtc);
+
+        return (readOnly, latestSubscription?.Tier);
     }
 }

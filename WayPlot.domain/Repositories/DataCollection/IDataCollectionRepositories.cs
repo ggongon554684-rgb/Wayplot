@@ -61,3 +61,19 @@ public interface IDuplicateInquiryRepository
 {
     void Add(DuplicateInquiry inquiry);
 }
+
+public interface IUtilityRepository
+{
+    Task<IReadOnlyList<Utility>> ListByNamesAsync(IReadOnlyCollection<string> names);
+    void Add(Utility utility);
+    void AddParcelUtility(ParcelUtility link);
+    void RemoveParcelUtility(ParcelUtility link);
+}
+
+public interface IExternalReferrerRepository
+{
+    Task<ExternalReferrer?> FindByPhoneNormalizedAsync(string phoneNormalized);
+    Task<ExternalReferrer?> GetAsync(Guid id);
+    void Add(ExternalReferrer referrer);
+    void AddContactReferral(ContactReferral referral);
+}

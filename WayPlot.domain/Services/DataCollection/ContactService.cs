@@ -65,12 +65,12 @@ public sealed class ContactService(
             ConsentSms = effectiveRequest.ConsentSms,
             ConsentEmail = effectiveRequest.ConsentEmail,
             ConsentAtUtc = effectiveRequest.ConsentSms || effectiveRequest.ConsentEmail ? now : null,
-            ReferrerContactId = effectiveRequest.ReferrerContactId,
-            ReferrerStaffId = effectiveRequest.ReferrerStaffId,
-            ReferrerName = Clean(effectiveRequest.ReferrerName),
-            ReferrerPhone = Clean(effectiveRequest.ReferrerPhone),
             AssignedStaffId = effectiveRequest.AssignedStaffId
         };
+
+        var applyError = await ApplyReferrerAsync(uow, contact, effectiveRequest);
+        if (applyError is not null)
+            return CaptureResult.Fail(applyError);
 
         uow.Contacts.Add(contact);
         try
@@ -437,7 +437,7 @@ public sealed class ContactService(
         var protectExisting = !isVisible || protectedOtherAgent;
         if (!protectExisting)
         {
-            var referrerResult = ApplyReferrer(existing, request);
+            var referrerResult = await ApplyReferrerAsync(uow, existing, request);
             if (referrerResult is not null)
                 return CaptureResult.Fail(referrerResult);
         }
@@ -537,30 +537,93 @@ public sealed class ContactService(
         return null;
     }
 
-    private static string? ApplyReferrer(Contact contact, CaptureContactRequest request)
+    private static async Task<string?> ApplyReferrerAsync(
+        ITenantUnitOfWork uow, Contact contact, CaptureContactRequest request)
     {
         if (request.ReferrerContactId == contact.Id)
             return "A contact cannot refer themselves.";
 
+        var referrerName = Clean(request.ReferrerName);
+        var referrerPhone = Clean(request.ReferrerPhone);
         if (request.ReferrerContactId is null && request.ReferrerStaffId is null
-            && string.IsNullOrWhiteSpace(request.ReferrerName) && string.IsNullOrWhiteSpace(request.ReferrerPhone))
+            && referrerName is null && referrerPhone is null)
             return null;
 
-        var hasExisting = contact.ReferrerContactId is not null || contact.ReferrerStaffId is not null
-            || !string.IsNullOrWhiteSpace(contact.ReferrerName) || !string.IsNullOrWhiteSpace(contact.ReferrerPhone);
-        if (hasExisting)
+        if (contact.Referral is { IsDeleted: false } existing)
         {
-            var same = contact.ReferrerContactId == request.ReferrerContactId
-                && contact.ReferrerStaffId == request.ReferrerStaffId
-                && string.Equals(contact.ReferrerName, Clean(request.ReferrerName), StringComparison.Ordinal)
-                && string.Equals(contact.ReferrerPhone, Clean(request.ReferrerPhone), StringComparison.Ordinal);
+            bool same;
+            if (request.ReferrerContactId is { } contactId)
+                same = existing.Kind == ReferrerKind.Contact && existing.ReferrerContactId == contactId;
+            else if (request.ReferrerStaffId is { } staffId)
+                same = existing.Kind == ReferrerKind.Staff && existing.ReferrerStaffId == staffId;
+            else
+            {
+                var normalizedPhone = PhoneNormalizer.Normalize(referrerPhone);
+                var ext = existing.ExternalReferrer
+                    ?? (existing.ExternalReferrerId is { } extId ? await uow.ExternalReferrers.GetAsync(extId) : null);
+                same = existing.Kind == ReferrerKind.External
+                    && ext is not null
+                    && string.Equals(ext.FullName, referrerName, StringComparison.Ordinal)
+                    && (string.Equals(ext.Phone, referrerPhone, StringComparison.Ordinal)
+                        || (normalizedPhone is not null && string.Equals(ext.PhoneNormalized, normalizedPhone, StringComparison.Ordinal)));
+            }
+
             return same ? null : "This contact already has a different referrer recorded.";
         }
 
-        contact.ReferrerContactId = request.ReferrerContactId;
-        contact.ReferrerStaffId = request.ReferrerStaffId;
-        contact.ReferrerName = Clean(request.ReferrerName);
-        contact.ReferrerPhone = Clean(request.ReferrerPhone);
+        ContactReferral referral;
+        if (request.ReferrerContactId is { } refContactId)
+        {
+            referral = new ContactReferral
+            {
+                ContactId = contact.Id,
+                Contact = contact,
+                Kind = ReferrerKind.Contact,
+                ReferrerContactId = refContactId
+            };
+        }
+        else if (request.ReferrerStaffId is { } refStaffId)
+        {
+            referral = new ContactReferral
+            {
+                ContactId = contact.Id,
+                Contact = contact,
+                Kind = ReferrerKind.Staff,
+                ReferrerStaffId = refStaffId
+            };
+        }
+        else
+        {
+            var normalizedPhone = PhoneNormalizer.Normalize(referrerPhone)!;
+            var external = await uow.ExternalReferrers.FindByPhoneNormalizedAsync(normalizedPhone);
+            if (external is null)
+            {
+                external = new ExternalReferrer
+                {
+                    FullName = referrerName!,
+                    Phone = referrerPhone!,
+                    PhoneNormalized = normalizedPhone
+                };
+                uow.ExternalReferrers.Add(external);
+            }
+            else if (!string.Equals(external.FullName, referrerName, StringComparison.Ordinal))
+            {
+                external.FullName = referrerName!;
+                external.Phone = referrerPhone!;
+            }
+
+            referral = new ContactReferral
+            {
+                ContactId = contact.Id,
+                Contact = contact,
+                Kind = ReferrerKind.External,
+                ExternalReferrerId = external.Id,
+                ExternalReferrer = external
+            };
+        }
+
+        contact.Referral = referral;
+        uow.ExternalReferrers.AddContactReferral(referral);
         return null;
     }
 

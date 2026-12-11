@@ -18,7 +18,10 @@ internal sealed class CampaignRepository(TenantDbContext db) : ICampaignReposito
             ? db.Campaigns.IgnoreQueryFilters()
             : db.Campaigns;
         return ApplyScope(query.Include(campaign => campaign.Parcel)
-                    .Include(campaign => campaign.Promotions), scope)
+                    .Include(campaign => campaign.Promotions)
+                    .Include(campaign => campaign.FilterParcels)
+                    .Include(campaign => campaign.FilterTemperatures)
+                    .Include(campaign => campaign.Audience), scope)
             .FirstOrDefaultAsync(campaign => campaign.Id == id);
     }
 
@@ -33,7 +36,10 @@ internal sealed class CampaignRepository(TenantDbContext db) : ICampaignReposito
             : db.Campaigns.Where(campaign => campaign.Status != CampaignStatus.Deleted);
         return await ApplyScope(query.AsNoTracking()
                     .Include(campaign => campaign.Parcel)
-                    .Include(campaign => campaign.Promotions),
+                    .Include(campaign => campaign.Promotions)
+                    .Include(campaign => campaign.FilterParcels)
+                    .Include(campaign => campaign.FilterTemperatures)
+                    .Include(campaign => campaign.Audience),
                 scope)
             .OrderByDescending(campaign => campaign.UpdatedAtUtc)
             .Take(500)
@@ -43,8 +49,12 @@ internal sealed class CampaignRepository(TenantDbContext db) : ICampaignReposito
     public async Task<IReadOnlyList<Campaign>> ListByParcelAsync(Guid parcelId, TenantDataScope? scope = null) =>
         await ApplyScope(db.Campaigns.AsNoTracking()
                 .Include(campaign => campaign.Parcel)
-                .Include(campaign => campaign.Promotions), scope)
-            .Where(campaign => campaign.ParcelId == parcelId)
+                .Include(campaign => campaign.Promotions)
+                .Include(campaign => campaign.FilterParcels)
+                .Include(campaign => campaign.FilterTemperatures)
+                .Include(campaign => campaign.Audience), scope)
+            .Where(campaign => campaign.ParcelId == parcelId
+                || campaign.FilterParcels.Any(fp => fp.ParcelId == parcelId))
             .OrderByDescending(campaign => campaign.UpdatedAtUtc)
             .ToListAsync();
 
@@ -80,6 +90,26 @@ internal sealed class CampaignRepository(TenantDbContext db) : ICampaignReposito
     public void AddPromotion(CampaignPromotion promotion) => db.CampaignPromotions.Add(promotion);
 
     public void RemovePromotion(CampaignPromotion promotion) => db.CampaignPromotions.Remove(promotion);
+
+    public async Task<IReadOnlyList<CampaignFilterParcel>> ListFilterParcelsAsync(Guid campaignId) =>
+        await db.CampaignFilterParcels
+            .Where(item => item.CampaignId == campaignId)
+            .OrderBy(item => item.ParcelId)
+            .ToListAsync();
+
+    public void AddFilterParcel(CampaignFilterParcel item) => db.CampaignFilterParcels.Add(item);
+
+    public void RemoveFilterParcel(CampaignFilterParcel item) => db.CampaignFilterParcels.Remove(item);
+
+    public async Task<IReadOnlyList<CampaignFilterTemperature>> ListFilterTemperaturesAsync(Guid campaignId) =>
+        await db.CampaignFilterTemperatures
+            .Where(item => item.CampaignId == campaignId)
+            .OrderBy(item => item.Temperature)
+            .ToListAsync();
+
+    public void AddFilterTemperature(CampaignFilterTemperature item) => db.CampaignFilterTemperatures.Add(item);
+
+    public void RemoveFilterTemperature(CampaignFilterTemperature item) => db.CampaignFilterTemperatures.Remove(item);
 
     public void Add(Campaign campaign) => db.Campaigns.Add(campaign);
 

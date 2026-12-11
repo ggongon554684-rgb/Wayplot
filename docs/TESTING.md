@@ -428,3 +428,19 @@ Shell at the minimum window
   tab and receive `403` on `/api/v1/admin/*`, and confirm `superadmin` remains refused on tenant data.
 - See [SUPER_ADMIN.md](./tests/SUPER_ADMIN.md) for the full checklist, known change-password gap, and
   unverified items.
+
+## Run 3NF — Master and Tenant 3NF normalization
+
+- Run `docs/sql/master_3nf.sql` twice against `WayPlot_Master` and `docs/sql/tenant_3nf.sql` twice
+  against a tenant database to verify idempotency and history-preserving backfill (35 tenant tables,
+  11 Master tables, zero hard-deleted history).
+- Verify Master single source of truth: sign in as a tenant user (tier resolves from `Subscriptions`),
+  suspend and reactivate a tenant in **Admin Panel** (workspace toggles read-only while `Tenants.Status`
+  remains `Active`), and verify Tier C registration provisioning creates branches.
+- Verify normalized tenant flows end-to-end: Parcel utilities (`Utilities`/`ParcelUtilities`),
+  Contact/Staff/External referrers (`ExternalReferrers`/`ContactReferrals`/`ReferralBonuses`),
+  versioned Commission Rules with Agent & Parcel overrides (`CommissionRuleVersions` + override
+  junctions), Campaign multi-parcel/temperature filters (`CampaignFilterParcels`/`CampaignFilterTemperatures`),
+  per-staff Action dismissals (`ActionDismissals`), Landowner payouts without `OwnerId`, and
+  Documents/Photos without `StoragePath`.
+- See [RUN_3NF.md](./tests/RUN_3NF.md) for the full SQL, constraint, and end-to-end checklist.

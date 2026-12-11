@@ -206,7 +206,18 @@ public sealed class Fix2L2Tests
         var leadId = Guid.NewGuid();
         var parcelId = Guid.NewGuid();
         var contactId = Guid.NewGuid();
-        var contact = new Contact { Id = contactId, FullName = "Contact", ReferrerName = referrer };
+        var contact = new Contact { Id = contactId, FullName = "Contact" };
+        if (!string.IsNullOrWhiteSpace(referrer))
+        {
+            var external = new ExternalReferrer { FullName = referrer, Phone = "09170001111", PhoneNormalized = "09170001111" };
+            contact.Referral = new ContactReferral
+            {
+                ContactId = contactId,
+                Kind = ReferrerKind.External,
+                ExternalReferrerId = external.Id,
+                ExternalReferrer = external
+            };
+        }
         var parcel = new Parcel
         {
             Id = parcelId, Label = "Parcel A", Status = ParcelStatus.Reserved,
@@ -261,8 +272,11 @@ public sealed class Fix2L2Tests
         Deal deal, Guid? staffId, string role, decimal amount, CommissionStatus status) =>
         new()
         {
-            Id = Guid.NewGuid(), DealId = deal.Id, Deal = deal, RecipientStaffId = staffId,
-            RecipientRole = role, Amount = amount, Status = status,
+            Id = Guid.NewGuid(), DealId = deal.Id, Deal = deal,
+            RecipientKind = role == "Company" ? CommissionRecipientKind.Company : CommissionRecipientKind.Staff,
+            RecipientStaffId = staffId,
+            RecipientStaff = staffId is { } sid ? new Staff { Id = sid, FullName = "Staff", Role = role } : null,
+            Amount = amount, Status = status,
             CreatedAtUtc = new DateTime(2026, 11, 20, 12, 0, 0, DateTimeKind.Utc)
         };
 
@@ -296,6 +310,7 @@ public sealed class Fix2L2Tests
     private sealed class CommissionStore
     {
         public List<Commission> Commissions { get; } = [];
+        public List<CommissionRuleVersionRecord> RuleVersions { get; } = [];
         public List<ReferralBonus> Bonuses { get; } = [];
         public List<Staff> Staff { get; } = [];
         public List<Setting> Settings { get; } = [];
@@ -313,6 +328,7 @@ public sealed class Fix2L2Tests
     private sealed class CommissionUnitOfWork(CommissionStore store) : ITenantUnitOfWork
     {
         public ICommissionRepository Commissions { get; } = new CommissionRepository(store);
+        public ICommissionRuleRepository CommissionRules { get; } = new CommissionRuleRepository(store);
         public IReferralBonusRepository ReferralBonuses { get; } = new ReferralBonusRepository(store);
         public ICampaignRepository Campaigns => null!;
         public IMessageLogRepository MessageLogs => null!;
@@ -324,10 +340,13 @@ public sealed class Fix2L2Tests
 
         public IOwnerRepository Owners => null!;
         public IParcelRepository Parcels => null!;
+        public IUtilityRepository Utilities => null!;
         public IParcelPhotoRepository ParcelPhotos => null!;
         public IDocumentRepository Documents => null!;
         public IContactRepository Contacts => null!;
+        public IExternalReferrerRepository ExternalReferrers => null!;
         public IBranchRepository Branches => null!;
+        public IActionDismissalRepository ActionDismissals => null!;
         public ILeadRepository Leads => null!;
         public IInteractionRepository Interactions => null!;
         public IDuplicateInquiryRepository DuplicateInquiries => null!;
@@ -358,7 +377,7 @@ public sealed class Fix2L2Tests
             if (recipientStaffId is { } staffId)
                 query = query.Where(item => item.RecipientStaffId == staffId);
             if (!includeCompanyShares)
-                query = query.Where(item => item.RecipientRole != "Company");
+                query = query.Where(item => item.RecipientKind != CommissionRecipientKind.Company);
             return Task.FromResult<IReadOnlyList<Commission>>(query.ToList());
         }
 
@@ -368,6 +387,13 @@ public sealed class Fix2L2Tests
         public Task<bool> ExistsForDealAsync(Guid dealId) =>
             Task.FromResult(store.Commissions.Any(item => item.DealId == dealId));
         public void Add(Commission commission) => store.Commissions.Add(commission);
+    }
+
+    private sealed class CommissionRuleRepository(CommissionStore store) : ICommissionRuleRepository
+    {
+        public Task<IReadOnlyList<CommissionRuleVersionRecord>> ListVersionsAsync() =>
+            Task.FromResult<IReadOnlyList<CommissionRuleVersionRecord>>(store.RuleVersions.ToList());
+        public void AddVersion(CommissionRuleVersionRecord version) => store.RuleVersions.Add(version);
     }
 
     private sealed class ReferralBonusRepository(CommissionStore store) : IReferralBonusRepository

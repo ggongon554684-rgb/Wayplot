@@ -460,3 +460,47 @@ The Actions card says the app prepares the text and records it; it does not send
 - **Master migration:** One strictly additive Master migration `20261211063649_AddTenantRegistrations`
   plus idempotent `docs/sql/master_super_admin.sql`. Tenant migrations and
   `TenantMigrator.ExpectedLastMigration` are untouched.
+
+## Practical 3NF schema normalization (Run 3NF)
+
+- **Master single source of truth (`M-01`, `M-02`):** `Tenants.PlanId`, `Tenants.ExpiresAtUtc`, and
+  `AspNetUsers.BranchId` are dropped. `Subscriptions` is the sole authority for active plan, expiry,
+  and billing suspension (`Active`/`Suspended`/`Expired`/`Replaced`), while `Tenants.Status` records
+  workspace provisioning lifecycle (`Provisioning`, `Active`, `Failed`). `WorkspaceReadOnlyCheck.EvaluateWithTierAsync`
+  computes both read-only mode and plan tier from the current non-`Replaced` `Subscription`.
+  `TenantRegistrations` adds `FK_TenantRegistrations_AspNetUsers_ReviewedByUserId` (`Restrict`),
+  `UX_TenantRegistrations_PendingEmail` (`WHERE [Status] = N'Pending'`), and
+  `UX_TenantRegistrations_TenantId` (`WHERE [TenantId] IS NOT NULL`).
+- **Tenant `BranchId` hierarchy (`N-15`):** `SyncEntity` holds common sync/audit/concurrency columns
+  without `BranchId`; `BaseEntity : SyncEntity` adds `BranchId` strictly for the seven branch-owned
+  roots (`Staffs`, `Parcels`, `Contacts`, `Leads`, `Deals`, `Campaigns`, `ServiceCases`), every one
+  backed by a `Restrict` SQL FK to `Branches.Id`. The 17 child/workspace tables and all 10 new tables
+  inherit `SyncEntity` and resolve branch scope via their owning root.
+- **10 new normalized Tenant tables (25 -> 35 Tenant tables, including 4 M:N junctions):**
+  - `ActionDismissals` (`Staff 1:N`, `UX_ActionDismissals_Staff_Signature`), replacing
+    `Settings['action-dismissals.v1']`.
+  - `CommissionRuleVersions` (`UX_CommissionRuleVersions_RuleVersion`) plus M:N override junctions
+    `CommissionRuleAgentOverrides` (`RuleVersion <-> Staff`) and `CommissionRuleParcelOverrides`
+    (`RuleVersion <-> Parcel`), replacing `Settings['deals.commission-rules']`.
+  - `ExternalReferrers` (`UX_ExternalReferrers_PhoneNormalized`) and 1:1 `ContactReferrals`
+    (`CK_ContactReferrals_ExactlyOneReferrer` including non-self check, `UX_ContactReferrals_ContactId`),
+    replacing the 4 referrer columns on `Contacts`; `ReferralBonuses` adds `ReferrerKind` (text enum),
+    `ReferrerContactId` FK, `ExternalReferrerId` FK, `CK_ReferralBonuses_ExactlyOneReferrer`, and
+    `UX_ReferralBonuses_DealId` while preserving `ReferrerName` as a payout snapshot.
+  - `Utilities` (`UX_Utilities_Name`) and M:N junction `ParcelUtilities` (`Parcel <-> Utility`),
+    replacing 1NF `Parcels.Utilities` text (`ParcelUtilityNames` preserves DTO/UI string compatibility).
+  - `CampaignFilterParcels` (`Campaign <-> Parcel` M:N) and `CampaignFilterTemperatures`, plus
+    `Campaigns.AudienceFilterSet` and `Campaigns.AudienceFilterSource`, replacing `Campaigns.AudienceJson`
+    and derived `Campaigns.RecipientCount`; `CampaignAudience` drops duplicate `Channel`,
+    `ConsentSnapshotAtUtc`, and legacy `UX_CampaignAudience_Campaign_Contact_Channel`.
+- **Additional Tenant cleanup & integrity (`N-08`, `N-11`, `N-12`, `N-19`):** Dropped
+  `LandownerPayouts.OwnerId`, `Documents.StoragePath`, `ParcelPhotos.StoragePath`, and
+  `Commissions.RecipientRole`. Added `Commissions.RecipientKind` (`Staff`/`Company`, text enum) +
+  `CK_Commissions_RecipientKind`, `Documents` `CK_Documents_TypeMatchesTarget`, Staff FKs on
+  `Campaigns.{SubmittedByStaffId, ReviewedByStaffId, MarkedSentByStaffId}` and
+  `ServiceCases.ArchivedByStaffId`, and unique index `UX_Outbox_ChangeId` on `Outbox.ChangeId`.
+- **Migrations & SQL scripts:** Master `20261211141025_NormalizeMasterSchema`
+  (`docs/sql/master_3nf.sql`) and Tenant `20261211141029_NormalizeTenantSchema3NF`
+  (`docs/sql/tenant_3nf.sql`, pinned in `TenantMigrator.ExpectedLastMigration`). Both migrations wrap
+  their history-preserving backfill SQL in `sp_executesql` for batch-safe first-run and idempotent
+  re-run execution without hard-deleting history.

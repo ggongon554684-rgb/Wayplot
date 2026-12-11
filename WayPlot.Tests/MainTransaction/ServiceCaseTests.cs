@@ -554,7 +554,9 @@ public sealed class ServiceCaseTests
         public Action? SaveObserver { get; set; }
         public IOwnerRepository Owners { get; private set; } = null!;
         public IParcelRepository Parcels { get; private set; } = null!;
+        public IUtilityRepository Utilities => null!;
         public IContactRepository Contacts { get; private set; } = null!;
+        public IExternalReferrerRepository ExternalReferrers => null!;
         public IStaffRepository Staff { get; private set; } = null!;
         public IBranchRepository Branches => null!;
         public ILeadRepository Leads { get; private set; } = null!;
@@ -564,11 +566,13 @@ public sealed class ServiceCaseTests
         public IParcelPhotoRepository ParcelPhotos => null!;
         public IDocumentRepository Documents => null!;
         public ISettingRepository Settings => null!;
+        public IActionDismissalRepository ActionDismissals => null!;
         public IInteractionRepository Interactions => null!;
         public IDuplicateInquiryRepository DuplicateInquiries => null!;
         public IPaymentRepository Payments => null!;
         public ILandownerPayoutRepository LandownerPayouts => null!;
         public ICommissionRepository Commissions => null!;
+        public ICommissionRuleRepository CommissionRules => null!;
         public IReferralBonusRepository ReferralBonuses => null!;
         public ICampaignRepository Campaigns => null!;
         public IMessageLogRepository MessageLogs => null!;

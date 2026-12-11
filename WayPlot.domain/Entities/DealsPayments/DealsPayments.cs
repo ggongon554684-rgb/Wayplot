@@ -34,7 +34,7 @@ public class Deal : BaseEntity
     public List<Commission> Commissions { get; set; } = [];
 }
 
-public class Payment : BaseEntity
+public class Payment : SyncEntity
 {
     public Guid DealId { get; set; }
     public Deal Deal { get; set; } = null!;
@@ -49,31 +49,38 @@ public class Payment : BaseEntity
     public Guid? ConfirmedByStaffId { get; set; }
 }
 
-public class Commission : BaseEntity
+public class Commission : SyncEntity
 {
     public Guid DealId { get; set; }
     public Deal Deal { get; set; } = null!;
+    public CommissionRecipientKind RecipientKind { get; set; } = CommissionRecipientKind.Staff;
     public Guid? RecipientStaffId { get; set; }
-    public string RecipientRole { get; set; } = string.Empty;
+    public Staff? RecipientStaff { get; set; }
     public decimal? Rate { get; set; }
     public decimal Amount { get; set; }
     public CommissionStatus Status { get; set; } = CommissionStatus.Pending;
     public DateTime? PaidAtUtc { get; set; }
 }
 
-public class ReferralBonus : BaseEntity
+public class ReferralBonus : SyncEntity
 {
     public Guid DealId { get; set; }
     public Deal Deal { get; set; } = null!;
+    public ReferrerKind ReferrerKind { get; set; } = ReferrerKind.External;
     public Guid? ReferrerContactId { get; set; }
+    public Contact? ReferrerContact { get; set; }
     public Guid? ReferrerStaffId { get; set; }
+    public Staff? ReferrerStaff { get; set; }
+    public Guid? ExternalReferrerId { get; set; }
+    public ExternalReferrer? ExternalReferrer { get; set; }
+    /// <summary>Intentional historical payout snapshot of the referrer's name at deal creation.</summary>
     public string ReferrerName { get; set; } = string.Empty;
     public decimal Amount { get; set; }
     public CommissionStatus Status { get; set; } = CommissionStatus.Pending;
     public DateTime? PaidAtUtc { get; set; }
 }
 
-public class Document : BaseEntity
+public class Document : SyncEntity
 {
     public Guid? DealId { get; set; }
     public Deal? Deal { get; set; }
@@ -81,11 +88,10 @@ public class Document : BaseEntity
     public Parcel? Parcel { get; set; }
     public DocumentType Type { get; set; }
     public string FileName { get; set; } = string.Empty;
-    public string StoragePath { get; set; } = string.Empty;
     public Guid? UploadedByStaffId { get; set; }
 }
 
-public class DocumentData : BaseEntity
+public class DocumentData : SyncEntity
 {
     public Guid DocumentId { get; set; }
     public string ContentType { get; set; } = string.Empty;
@@ -93,14 +99,52 @@ public class DocumentData : BaseEntity
     public byte[] Content { get; set; } = [];
 }
 
-public class LandownerPayout : BaseEntity
+public class LandownerPayout : SyncEntity
 {
     public Guid DealId { get; set; }
     public Deal Deal { get; set; } = null!;
-    public Guid OwnerId { get; set; }
-    public Owner Owner { get; set; } = null!;
     public Guid? RecordedByStaffId { get; set; }
     public decimal Amount { get; set; }
     public DateTime PaidAtUtc { get; set; }
     public string Reference { get; set; } = string.Empty;
+}
+
+/// <summary>One versioned commission rule configuration. Normalized out of Settings JSON.</summary>
+public class CommissionRuleVersionRecord : SyncEntity
+{
+    public int RuleVersion { get; set; }
+    public DateTime ChangedAtUtc { get; set; }
+    public string ChangedBy { get; set; } = string.Empty;
+    public CommissionCalculationType CommissionType { get; set; } = CommissionCalculationType.Percent;
+    public decimal CommissionAmount { get; set; }
+    public decimal AgentSharePercent { get; set; }
+    public decimal CompanySharePercent { get; set; }
+    public decimal BranchManagerSharePercent { get; set; }
+    public CommissionCalculationType ReferralType { get; set; } = CommissionCalculationType.Fixed;
+    public decimal ReferralAmount { get; set; }
+    public CommissionPayableTiming PayableTiming { get; set; } = CommissionPayableTiming.AfterDownPayment;
+    public List<CommissionRuleAgentOverride> AgentOverrides { get; set; } = [];
+    public List<CommissionRuleParcelOverride> ParcelOverrides { get; set; } = [];
+}
+
+/// <summary>Many-to-many junction between <see cref="CommissionRuleVersionRecord"/> and <see cref="Staff"/>.</summary>
+public class CommissionRuleAgentOverride : SyncEntity
+{
+    public Guid RuleVersionId { get; set; }
+    public CommissionRuleVersionRecord? RuleVersion { get; set; }
+    public Guid StaffId { get; set; }
+    public Staff? Staff { get; set; }
+    public CommissionCalculationType CalculationType { get; set; } = CommissionCalculationType.Percent;
+    public decimal Amount { get; set; }
+}
+
+/// <summary>Many-to-many junction between <see cref="CommissionRuleVersionRecord"/> and <see cref="Parcel"/>.</summary>
+public class CommissionRuleParcelOverride : SyncEntity
+{
+    public Guid RuleVersionId { get; set; }
+    public CommissionRuleVersionRecord? RuleVersion { get; set; }
+    public Guid ParcelId { get; set; }
+    public Parcel? Parcel { get; set; }
+    public CommissionCalculationType CalculationType { get; set; } = CommissionCalculationType.Percent;
+    public decimal Amount { get; set; }
 }

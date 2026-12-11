@@ -91,3 +91,9 @@ public enum LeadTemperature { Cold, Warm, Hot }
 
 /// <summary>Where a public tenant registration stands. Appended only; stored as text.</summary>
 public enum TenantRegistrationStatus { Pending, Approved, Rejected }
+
+/// <summary>Discriminates the exclusive referrer target on ContactReferrals and ReferralBonuses. Stored as text.</summary>
+public enum ReferrerKind { Contact, Staff, External }
+
+/// <summary>Discriminates whether a Commission row belongs to a Staff member or to the Company. Stored as text.</summary>
+public enum CommissionRecipientKind { Staff, Company }

@@ -113,7 +113,7 @@ public sealed class BiTests
         var source = Source();
         var approved = new Commission
         {
-            Deal = source.Deals[0], RecipientStaffId = AgentA, RecipientRole = "Agent",
+            Deal = source.Deals[0], RecipientKind = CommissionRecipientKind.Staff, RecipientStaffId = AgentA,
             Amount = 25_000m, Status = CommissionStatus.Approved
         };
         var approvedBonus = new ReferralBonus
@@ -123,7 +123,7 @@ public sealed class BiTests
         };
         var paidAfterApproval = new Commission
         {
-            Deal = source.Deals[0], RecipientStaffId = AgentA, RecipientRole = "Agent",
+            Deal = source.Deals[0], RecipientKind = CommissionRecipientKind.Staff, RecipientStaffId = AgentA,
             Amount = 40_000m, Status = CommissionStatus.Paid, PaidAtUtc = Now.AddDays(-1)
         };
         var withApproved = source with
@@ -658,12 +658,12 @@ public sealed class BiTests
         {
             new()
             {
-                Deal = active, RecipientStaffId = AgentA, RecipientRole = "Agent",
+                Deal = active, RecipientKind = CommissionRecipientKind.Staff, RecipientStaffId = AgentA,
                 Amount = 50_000m, Status = CommissionStatus.Pending
             },
             new()
             {
-                Deal = closedForB, RecipientStaffId = AgentB, RecipientRole = "Agent",
+                Deal = closedForB, RecipientKind = CommissionRecipientKind.Staff, RecipientStaffId = AgentB,
                 Amount = 50_000m, Status = CommissionStatus.Pending
             }
         };

@@ -24,8 +24,16 @@ public class Campaign : BaseEntity
     /// <summary>Email only. Null for SMS.</summary>
     public string? Subject { get; set; }
     public string Body { get; set; } = string.Empty;
-    /// <summary>The audience filter, as JSON. Names and addresses are never stored here.</summary>
-    public string AudienceJson { get; set; } = string.Empty;
+    /// <summary>True once the audience phase has been saved at least once.</summary>
+    public bool AudienceFilterSet { get; set; }
+    /// <summary>Optional lead-source audience filter, normalized out of the old AudienceJson.</summary>
+    public LeadSource? AudienceFilterSource { get; set; }
+    /// <summary>Many-to-many audience filter targeting one or more parcels.</summary>
+    public ICollection<CampaignFilterParcel> FilterParcels { get; set; } = [];
+    /// <summary>Optional lead-temperature audience filter rows.</summary>
+    public ICollection<CampaignFilterTemperature> FilterTemperatures { get; set; } = [];
+    /// <summary>Saved audience snapshot rows for this campaign.</summary>
+    public ICollection<CampaignAudienceMember> Audience { get; set; } = [];
     /// <summary>Why this campaign exists. Required from the first draft, before any audience is chosen.</summary>
     public string Reason { get; set; } = string.Empty;
     /// <summary>The dashboard card a campaign was started from, when it was started from one.</summary>
@@ -62,21 +70,33 @@ public class Campaign : BaseEntity
     public Guid? SubmittedByStaffId { get; set; }
     public DateTime? ReviewedAtUtc { get; set; }
     public Guid? ReviewedByStaffId { get; set; }
-    /// <summary>
-    /// How many recipients the audience held at the last save. <c>SaveCampaignAsync</c> is the only
-    /// writer; submit and export re-check consent but do not change the count.
-    /// </summary>
-    public int RecipientCount { get; set; }
     public DateTime? MarkedSentAtUtc { get; set; }
     public Guid? MarkedSentByStaffId { get; set; }
     public Guid CreatedByStaffId { get; set; }
+}
+
+/// <summary>Many-to-many junction between <see cref="Campaign"/> and <see cref="Parcel"/> for audience targeting.</summary>
+public class CampaignFilterParcel : SyncEntity
+{
+    public Guid CampaignId { get; set; }
+    public Campaign? Campaign { get; set; }
+    public Guid ParcelId { get; set; }
+    public Parcel? Parcel { get; set; }
+}
+
+/// <summary>One selected lead-temperature band in a campaign's audience filter.</summary>
+public class CampaignFilterTemperature : SyncEntity
+{
+    public Guid CampaignId { get; set; }
+    public Campaign? Campaign { get; set; }
+    public LeadTemperature Temperature { get; set; }
 }
 
 /// <summary>
 /// One promotion a campaign includes. A row per label is the normalized form of the old JSON array:
 /// the label is stored once, and a campaign can be read, counted and filtered by promotion in SQL.
 /// </summary>
-public class CampaignPromotion : BaseEntity
+public class CampaignPromotion : SyncEntity
 {
     public Guid CampaignId { get; set; }
     public Campaign? Campaign { get; set; }
@@ -88,14 +108,12 @@ public class CampaignPromotion : BaseEntity
 /// chosen. The row is a snapshot for reporting; every export still re-reads consent, so a person who
 /// withdraws it is never messaged because an old row says yes. Table name: CampaignAudience.
 /// </summary>
-public class CampaignAudienceMember : BaseEntity
+public class CampaignAudienceMember : SyncEntity
 {
     public Guid CampaignId { get; set; }
     public Campaign? Campaign { get; set; }
     public Guid ContactId { get; set; }
     public Contact? Contact { get; set; }
-    public CampaignChannel Channel { get; set; }
-    public DateTime ConsentSnapshotAtUtc { get; set; }
     /// <summary>Consent for each channel at the moment the person was selected, per channel.</summary>
     public bool ConsentSmsAtSelection { get; set; }
     public bool ConsentEmailAtSelection { get; set; }
@@ -113,7 +131,7 @@ public class CampaignAudienceMember : BaseEntity
 /// happened, and it deliberately is not an <see cref="Interaction"/>: a promo is not customer activity,
 /// so it must never touch a lead score or reset the quiet-lead clock.
 /// </summary>
-public class MessageLog : BaseEntity
+public class MessageLog : SyncEntity
 {
     public MessageKind Kind { get; set; }
     public Guid? CampaignId { get; set; }

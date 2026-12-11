@@ -66,7 +66,6 @@ public sealed class TenantResolutionMiddleware(
         }
 
         var tenant = await master.Tenants
-            .Include(candidate => candidate.Plan)
             .AsNoTracking()
             .FirstOrDefaultAsync(candidate => candidate.Id == tenantId, context.RequestAborted);
         if (tenant is null)

@@ -357,12 +357,15 @@ public class ContactApiContractTests
 
         public IOwnerRepository Owners => EmptyOwners;
         public IParcelRepository Parcels => EmptyParcels;
+        public IUtilityRepository Utilities => throw new NotSupportedException();
         public IParcelPhotoRepository ParcelPhotos => throw new NotSupportedException();
         public IDocumentRepository Documents => throw new NotSupportedException();
         public IContactRepository Contacts => contacts;
+        public IExternalReferrerRepository ExternalReferrers => throw new NotSupportedException();
         public IStaffRepository Staff => EmptyStaff;
         public IBranchRepository Branches => throw new NotSupportedException();
         public ISettingRepository Settings => throw new NotSupportedException();
+        public IActionDismissalRepository ActionDismissals => throw new NotSupportedException();
         public ILeadRepository Leads => EmptyLeads;
         public IInteractionRepository Interactions => throw new NotSupportedException();
         public IStageHistoryRepository StageHistories => throw new NotSupportedException();
@@ -371,6 +374,7 @@ public class ContactApiContractTests
         public IPaymentRepository Payments => throw new NotSupportedException();
         public ILandownerPayoutRepository LandownerPayouts => throw new NotSupportedException();
         public ICommissionRepository Commissions => throw new NotSupportedException();
+        public ICommissionRuleRepository CommissionRules => throw new NotSupportedException();
         public IReferralBonusRepository ReferralBonuses => throw new NotSupportedException();
         public ICampaignRepository Campaigns => throw new NotSupportedException();
         public IMessageLogRepository MessageLogs => throw new NotSupportedException();

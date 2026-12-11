@@ -21,7 +21,7 @@ public sealed class TenantMigrator(MasterDbContext master, ITenantDbContextFacto
     private const string StaffProvisioningBoundary = "20261117123239_RunA_StaffBranchesAndIntegrity";
     // Bumped with every tenant migration. It is a discovery check, not a target: a mismatch means the
     // running assembly and the migration folder disagree, which is what this guard exists to catch.
-    private const string ExpectedLastMigration = "20261211034814_CampaignRedesign";
+    private const string ExpectedLastMigration = "20261211141029_NormalizeTenantSchema3NF";
 
     /// <summary>
     /// Number of compiled tenant migrations in this assembly, read without opening a database.
@@ -37,16 +37,26 @@ public sealed class TenantMigrator(MasterDbContext master, ITenantDbContextFacto
     public async Task MigrateAllAsync(CancellationToken ct = default)
     {
         var tenants = await master.Tenants
-            .Include(tenant => tenant.Plan)
             .Where(t => t.Status != TenantStatus.Suspended)
+            .ToListAsync(ct);
+        var subscriptions = await master.Subscriptions
+            .Include(s => s.Plan)
+            .AsNoTracking()
             .ToListAsync(ct);
 
         foreach (var tenant in tenants)
         {
+            var currentSub = SelectCurrentSubscription(subscriptions.Where(s => s.TenantId == tenant.Id));
+            if (currentSub?.Status == SubscriptionStatus.Suspended)
+                continue;
+
+            var tier = currentSub?.Plan?.Tier
+                ?? await ResolveRegistrationTierAsync(tenant.Id, ct);
+
             var progress = new MigrationProgress();
             try
             {
-                await MigrateTenantAsync(tenant, progress, activateOnSuccess: true, ct);
+                await MigrateTenantAsync(tenant, tier, progress, activateOnSuccess: true, ct);
             }
             catch (Exception ex)
             {
@@ -66,17 +76,24 @@ public sealed class TenantMigrator(MasterDbContext master, ITenantDbContextFacto
     public async Task<ServiceResult<bool>> ProvisionAsync(Guid tenantId, CancellationToken ct = default)
     {
         var tenant = await master.Tenants
-            .Include(candidate => candidate.Plan)
             .FirstOrDefaultAsync(candidate => candidate.Id == tenantId, ct);
         if (tenant is null)
             return ServiceResult<bool>.Fail("That tenant was not found in the Master database.");
+
+        var tenantSubs = await master.Subscriptions
+            .Include(s => s.Plan)
+            .AsNoTracking()
+            .Where(s => s.TenantId == tenantId)
+            .ToListAsync(ct);
+        var tier = SelectCurrentSubscription(tenantSubs)?.Plan?.Tier
+            ?? await ResolveRegistrationTierAsync(tenantId, ct);
 
         var progress = new MigrationProgress();
         try
         {
             // Keep TenantStatus.Provisioning until subscription and Tenant Admin login succeed in
             // the final approval transaction; only then does the tenant become Active.
-            await MigrateTenantAsync(tenant, progress, activateOnSuccess: false, ct);
+            await MigrateTenantAsync(tenant, tier, progress, activateOnSuccess: false, ct);
             await master.SaveChangesAsync(ct);
             return ServiceResult<bool>.Success(true,
                 $"Tenant {tenant.Name} is on schema version {tenant.SchemaVersion}.");
@@ -91,8 +108,22 @@ public sealed class TenantMigrator(MasterDbContext master, ITenantDbContextFacto
         }
     }
 
+    private async Task<Tier?> ResolveRegistrationTierAsync(Guid tenantId, CancellationToken ct) =>
+        await master.TenantRegistrations
+            .AsNoTracking()
+            .Where(r => r.TenantId == tenantId)
+            .Select(r => (Tier?)r.Plan!.Tier)
+            .FirstOrDefaultAsync(ct);
+
+    private static Subscription? SelectCurrentSubscription(IEnumerable<Subscription> subscriptions) =>
+        subscriptions
+            .OrderBy(s => s.Status == SubscriptionStatus.Replaced ? 1 : 0)
+            .ThenByDescending(s => s.StartsAtUtc)
+            .ThenByDescending(s => s.Id)
+            .FirstOrDefault();
+
     private async Task MigrateTenantAsync(
-        Tenant tenant, MigrationProgress progress, bool activateOnSuccess, CancellationToken ct)
+        Tenant tenant, Tier? tier, MigrationProgress progress, bool activateOnSuccess, CancellationToken ct)
     {
         progress.Step = "inspect migration state";
         await using var db = factory.Create(TenantConnection.For(tenant));
@@ -158,7 +189,7 @@ public sealed class TenantMigrator(MasterDbContext master, ITenantDbContextFacto
         log.LogInformation("Tenant {Tenant}: {Count} staff provisioned", tenant.Name, staffProvisioned);
 
         progress.Step = "ensure branches";
-        if (tenant.Plan?.Tier == Tier.C)
+        if (tier == Tier.C)
         {
             var branches = await TenantBranchProvisioner.EnsureTierCAsync(db, ct);
             log.LogInformation(

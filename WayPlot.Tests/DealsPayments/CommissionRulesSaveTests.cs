@@ -23,7 +23,7 @@ namespace WayPlot.Tests.DealsPayments;
 public sealed class CommissionRulesSaveTests
 {
     [Fact]
-    public async Task SaveRules_reads_the_setting_for_update_so_the_version_token_is_tracked()
+    public async Task SaveRules_reads_normalized_rule_versions_and_persists_new_version_row()
     {
         var uow = new FakeUnitOfWork();
         var service = CreateService(uow);
@@ -31,7 +31,9 @@ public sealed class CommissionRulesSaveTests
 
         await service.SaveRulesAsync(request);
 
-        Assert.True(uow.Settings.UsedTrackedRead);
+        Assert.True(uow.CommissionRules.ListedVersions);
+        var saved = Assert.Single(uow.CommissionRules.Versions);
+        Assert.Equal(1, saved.RuleVersion);
     }
 
     [Fact]
@@ -46,7 +48,9 @@ public sealed class CommissionRulesSaveTests
         Assert.Equal(1, uow.Saves);
         Assert.NotNull(result.Value?.Current);
         Assert.Equal(1, result.Value.Current!.Version);
-        Assert.Contains("\"Version\":1", uow.Settings.Tracked!.Value, StringComparison.Ordinal);
+        var stored = Assert.Single(uow.CommissionRules.Versions);
+        Assert.Equal(1, stored.RuleVersion);
+        Assert.Equal(500m, stored.ReferralAmount);
     }
 
     [Fact]
@@ -118,20 +122,37 @@ public sealed class CommissionRulesSaveTests
         Assert.Equal("Ana's friend", bonus.ReferrerName);
     }
 
-    private static Deal DealWithReferrer() => new()
+    private static Deal DealWithReferrer()
     {
-        Id = Guid.NewGuid(),
-        LeadId = Guid.NewGuid(),
-        ParcelId = Guid.NewGuid(),
-        ContactId = Guid.NewGuid(),
-        AgentStaffId = Guid.NewGuid(),
-        Price = 1000m,
-        Lead = new Lead
+        var contactId = Guid.NewGuid();
+        var external = new ExternalReferrer { FullName = "Ana's friend", Phone = "09171234567", PhoneNormalized = "09171234567" };
+        var contact = new Contact
         {
-            Contact = new Contact { FullName = "Buyer", ReferrerName = "Ana's friend" },
-            Parcel = new Parcel { Label = "Lot 1" }
-        }
-    };
+            Id = contactId,
+            FullName = "Buyer",
+            Referral = new ContactReferral
+            {
+                ContactId = contactId,
+                Kind = ReferrerKind.External,
+                ExternalReferrerId = external.Id,
+                ExternalReferrer = external
+            }
+        };
+        return new()
+        {
+            Id = Guid.NewGuid(),
+            LeadId = Guid.NewGuid(),
+            ParcelId = Guid.NewGuid(),
+            ContactId = contactId,
+            AgentStaffId = Guid.NewGuid(),
+            Price = 1000m,
+            Lead = new Lead
+            {
+                Contact = contact,
+                Parcel = new Parcel { Label = "Lot 1" }
+            }
+        };
+    }
 
     private static CommissionService CreateService(FakeUnitOfWork uow, bool readOnly = false)
     {
@@ -158,11 +179,13 @@ public sealed class CommissionRulesSaveTests
     {
         public FakeSettingRepository Settings { get; } = new();
         public FakeCommissionRepository Commissions { get; } = new();
+        public FakeCommissionRuleRepository CommissionRules { get; } = new();
         public FakeReferralBonusRepository ReferralBonuses { get; } = new();
         public int Saves { get; private set; }
 
         ISettingRepository ITenantUnitOfWork.Settings => Settings;
         ICommissionRepository ITenantUnitOfWork.Commissions => Commissions;
+        ICommissionRuleRepository ITenantUnitOfWork.CommissionRules => CommissionRules;
         IReferralBonusRepository ITenantUnitOfWork.ReferralBonuses => ReferralBonuses;
         public ICampaignRepository Campaigns => null!;
         public IMessageLogRepository MessageLogs => null!;
@@ -181,11 +204,14 @@ public sealed class CommissionRulesSaveTests
 
         public IOwnerRepository Owners => throw new NotSupportedException();
         public IParcelRepository Parcels => throw new NotSupportedException();
+        public IUtilityRepository Utilities => throw new NotSupportedException();
         public IParcelPhotoRepository ParcelPhotos => throw new NotSupportedException();
         public IDocumentRepository Documents => throw new NotSupportedException();
         public IContactRepository Contacts => throw new NotSupportedException();
+        public IExternalReferrerRepository ExternalReferrers => throw new NotSupportedException();
         public IStaffRepository Staff => throw new NotSupportedException();
         public IBranchRepository Branches => throw new NotSupportedException();
+        public IActionDismissalRepository ActionDismissals => throw new NotSupportedException();
         public ILeadRepository Leads => throw new NotSupportedException();
         public IInteractionRepository Interactions => throw new NotSupportedException();
         public IStageHistoryRepository StageHistories => throw new NotSupportedException();
@@ -193,6 +219,20 @@ public sealed class CommissionRulesSaveTests
         public IDealRepository Deals => throw new NotSupportedException();
         public IPaymentRepository Payments => throw new NotSupportedException();
         public ILandownerPayoutRepository LandownerPayouts => throw new NotSupportedException();
+    }
+
+    private sealed class FakeCommissionRuleRepository : ICommissionRuleRepository
+    {
+        public List<CommissionRuleVersionRecord> Versions { get; } = [];
+        public bool ListedVersions { get; private set; }
+
+        public Task<IReadOnlyList<CommissionRuleVersionRecord>> ListVersionsAsync()
+        {
+            ListedVersions = true;
+            return Task.FromResult<IReadOnlyList<CommissionRuleVersionRecord>>(Versions.ToList());
+        }
+
+        public void AddVersion(CommissionRuleVersionRecord version) => Versions.Add(version);
     }
 
     private sealed class FakeCommissionRepository : ICommissionRepository

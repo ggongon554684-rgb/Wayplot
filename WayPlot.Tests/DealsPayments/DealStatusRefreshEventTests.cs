@@ -194,12 +194,15 @@ public sealed class DealStatusRefreshEventTests
 
         public IOwnerRepository Owners => null!;
         public IParcelRepository Parcels => null!;
+        public IUtilityRepository Utilities => null!;
         public IParcelPhotoRepository ParcelPhotos => null!;
         public IDocumentRepository Documents => null!;
         public IContactRepository Contacts => null!;
+        public IExternalReferrerRepository ExternalReferrers => null!;
         public IStaffRepository Staff => null!;
         public IBranchRepository Branches => throw new NotSupportedException();
         public ISettingRepository Settings => null!;
+        public IActionDismissalRepository ActionDismissals => null!;
         public ILeadRepository Leads => null!;
         public IInteractionRepository Interactions => null!;
         public IStageHistoryRepository StageHistories => null!;
@@ -208,6 +211,7 @@ public sealed class DealStatusRefreshEventTests
         public IPaymentRepository Payments => null!;
         public ILandownerPayoutRepository LandownerPayouts => null!;
         public ICommissionRepository Commissions => null!;
+        public ICommissionRuleRepository CommissionRules => null!;
         public IReferralBonusRepository ReferralBonuses => null!;
         public ICampaignRepository Campaigns => null!;
         public IMessageLogRepository MessageLogs => null!;

@@ -404,7 +404,6 @@ public sealed class DocumentService(
             FileName = fileName,
             UploadedByStaffId = uploadedByStaffId
         };
-        document.StoragePath = $"db:{document.Id}";
         return document;
     }
 

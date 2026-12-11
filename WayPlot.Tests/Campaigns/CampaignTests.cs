@@ -118,7 +118,7 @@ public sealed class CampaignTests
         Assert.True(submitted.Ok, submitted.Message);
         var saved = harness.Campaigns.Rows.Single();
         Assert.Equal(CampaignStatus.PendingApproval, saved.Status);
-        Assert.Equal(1, saved.RecipientCount);
+        Assert.Single(saved.Audience);
     }
 
     [Fact]
@@ -422,7 +422,7 @@ public sealed class CampaignTests
         Assert.Equal("open-leads", campaign.OriginKpiKey);
         Assert.Equal("open-leads:0:Ana Cruz", campaign.OriginRowKey);
         // An empty audience is not "everyone": the audience is chosen in a later step.
-        Assert.Equal(string.Empty, campaign.AudienceJson);
+        Assert.False(campaign.AudienceFilterSet);
         Assert.Empty(harness.Campaigns.Audience);
     }
 
@@ -469,7 +469,7 @@ public sealed class CampaignTests
 
         Assert.True(saved.Ok, saved.Message);
         var campaign = Assert.Single(harness.Campaigns.Rows);
-        Assert.Equal(1, campaign.RecipientCount);
+        Assert.Equal(1, saved.Value!.RecipientCount);
         Assert.Single(harness.Campaigns.Audience);
         Assert.Equal(["Free cleaning", "Price discount"],
             harness.Campaigns.Promotions.Select(row => row.Label));
@@ -506,16 +506,16 @@ public sealed class CampaignTests
         Assert.True(created.Ok, created.Message);
         // A campaign written as a draft has no audience and no count yet.
         Assert.Empty(harness.Campaigns.Audience);
-        Assert.Equal(0, harness.Campaigns.Rows.Single().RecipientCount);
+        Assert.Equal(0, created.Value!.RecipientCount);
 
         var saved = await harness.Service.SaveCampaignAsync(
             Draft(created.Value!.Id, created.Value.Version));
 
         Assert.True(saved.Ok, saved.Message);
         var member = Assert.Single(harness.Campaigns.Audience);
-        Assert.Equal(CampaignChannel.Sms, member.Channel);
-        Assert.Equal(harness.Clock.UtcNow, member.ConsentSnapshotAtUtc);
-        Assert.Equal(1, harness.Campaigns.Rows.Single().RecipientCount);
+        Assert.True(member.ConsentSmsAtSelection);
+        Assert.Equal(harness.Clock.UtcNow, member.SelectedAtUtc);
+        Assert.Equal(1, saved.Value!.RecipientCount);
     }
 
     [Fact]
@@ -715,7 +715,7 @@ public sealed class CampaignTests
                 Body = "Hello from the team",
                 ValidFromUtc = Now.AddDays(-1),
                 ValidToUtc = Now.AddDays(20),
-                AudienceJson = "{}",
+                AudienceFilterSet = true,
                 Status = status,
                 CreatedByStaffId = createdBy,
                 CreatedAtUtc = Now,
@@ -867,7 +867,7 @@ public sealed class CampaignTests
 
         Assert.True(first.Ok, first.Message);
         Assert.Single(harness.Campaigns.Audience);
-        Assert.Equal(1, harness.Campaigns.Rows.Single().RecipientCount);
+        Assert.Equal(1, first.Value!.RecipientCount);
 
         var second = await harness.Service.SaveAudienceAsync(campaign.Id,
             new CampaignAudienceSaveRequest(
@@ -890,7 +890,7 @@ public sealed class CampaignTests
 
         Assert.False(stale.Ok);
         // The refused save stored nothing: the count is the one the draft already had.
-        Assert.Equal(campaign.RecipientCount, harness.Campaigns.Rows.Single().RecipientCount);
+        Assert.Equal(campaign.Audience.Count, harness.Campaigns.Rows.Single().Audience.Count);
     }
 
     [Fact]
@@ -1027,16 +1027,20 @@ public sealed class CampaignTests
         public IStageHistoryRepository StageHistories { get; } = new FakeStageHistoryRepository();
         public IOwnerRepository Owners => null!;
         public IParcelRepository Parcels => parcels;
+        public IUtilityRepository Utilities => null!;
         public IParcelPhotoRepository ParcelPhotos => null!;
         public IDocumentRepository Documents => null!;
+        public IExternalReferrerRepository ExternalReferrers => null!;
         public IStaffRepository Staff => null!;
         public IBranchRepository Branches => null!;
         public ISettingRepository Settings => null!;
+        public IActionDismissalRepository ActionDismissals => null!;
         public IDuplicateInquiryRepository DuplicateInquiries => null!;
         public IDealRepository Deals => deals;
         public IPaymentRepository Payments => null!;
         public ILandownerPayoutRepository LandownerPayouts => null!;
         public ICommissionRepository Commissions => null!;
+        public ICommissionRuleRepository CommissionRules => null!;
         public IReferralBonusRepository ReferralBonuses => null!;
         /// <summary>When true, the save fails the way a database failure would.</summary>
         public bool FailOnSave { get; init; }
@@ -1055,6 +1059,8 @@ public sealed class CampaignTests
             var rows = campaigns?.Rows.ToList();
             var audience = campaigns?.Audience.ToList();
             var promotions = campaigns?.Promotions.ToList();
+            var filterParcels = campaigns?.FilterParcels.ToList();
+            var filterTemps = campaigns?.FilterTemperatures.ToList();
             var logs = (MessageLogs as FakeMessageLogRepository)?.Rows.ToList();
             try
             {
@@ -1067,6 +1073,8 @@ public sealed class CampaignTests
                     if (rows is not null) { campaigns.Rows.Clear(); campaigns.Rows.AddRange(rows); }
                     if (audience is not null) { campaigns.Audience.Clear(); campaigns.Audience.AddRange(audience); }
                     if (promotions is not null) { campaigns.Promotions.Clear(); campaigns.Promotions.AddRange(promotions); }
+                    if (filterParcels is not null) { campaigns.FilterParcels.Clear(); campaigns.FilterParcels.AddRange(filterParcels); }
+                    if (filterTemps is not null) { campaigns.FilterTemperatures.Clear(); campaigns.FilterTemperatures.AddRange(filterTemps); }
                 }
                 if (logs is not null)
                 {
@@ -1097,6 +1105,10 @@ public sealed class CampaignTests
 
         public List<CampaignPromotion> Promotions { get; } = [];
 
+        public List<CampaignFilterParcel> FilterParcels { get; } = [];
+
+        public List<CampaignFilterTemperature> FilterTemperatures { get; } = [];
+
         public Task<IReadOnlyList<CampaignPromotion>> ListPromotionsAsync(Guid campaignId) =>
             Task.FromResult<IReadOnlyList<CampaignPromotion>>(
                 Promotions.Where(row => row.CampaignId == campaignId).ToList());
@@ -1104,6 +1116,22 @@ public sealed class CampaignTests
         public void AddPromotion(CampaignPromotion promotion) => Promotions.Add(promotion);
 
         public void RemovePromotion(CampaignPromotion promotion) => Promotions.Remove(promotion);
+
+        public Task<IReadOnlyList<CampaignFilterParcel>> ListFilterParcelsAsync(Guid campaignId) =>
+            Task.FromResult<IReadOnlyList<CampaignFilterParcel>>(
+                FilterParcels.Where(row => row.CampaignId == campaignId).ToList());
+
+        public void AddFilterParcel(CampaignFilterParcel item) => FilterParcels.Add(item);
+
+        public void RemoveFilterParcel(CampaignFilterParcel item) => FilterParcels.Remove(item);
+
+        public Task<IReadOnlyList<CampaignFilterTemperature>> ListFilterTemperaturesAsync(Guid campaignId) =>
+            Task.FromResult<IReadOnlyList<CampaignFilterTemperature>>(
+                FilterTemperatures.Where(row => row.CampaignId == campaignId).ToList());
+
+        public void AddFilterTemperature(CampaignFilterTemperature item) => FilterTemperatures.Add(item);
+
+        public void RemoveFilterTemperature(CampaignFilterTemperature item) => FilterTemperatures.Remove(item);
 
         public Task<IReadOnlyList<Campaign>> ListDeletedAsync(TenantDataScope? scope = null) =>
             Task.FromResult<IReadOnlyList<Campaign>>(Scope(scope)

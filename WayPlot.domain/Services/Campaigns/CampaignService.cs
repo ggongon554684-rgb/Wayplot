@@ -160,7 +160,7 @@ public sealed class CampaignService(
                 Subject = null,
                 Body = string.Empty,
                 // An empty audience is not "everyone": the audience is chosen in a later step.
-                AudienceJson = string.Empty,
+                AudienceFilterSet = false,
                 OriginKpiKey = Clean(request.OriginKpiKey, 60),
                 OriginRowKey = Clean(request.OriginRowKey, 200),
                 Status = CampaignStatus.Draft
@@ -330,23 +330,71 @@ public sealed class CampaignService(
         ITenantUnitOfWork uow, Campaign campaign, IReadOnlyList<AudienceCandidate> eligible)
     {
         foreach (var existing in await uow.Campaigns.ListAudienceAsync(campaign.Id))
+        {
             uow.Campaigns.RemoveAudience(existing);
+            campaign.Audience.Remove(existing);
+        }
 
         var now = clock.UtcNow;
         foreach (var candidate in eligible)
         {
-            uow.Campaigns.AddAudience(new CampaignAudienceMember
+            var row = new CampaignAudienceMember
             {
                 CampaignId = campaign.Id,
+                Campaign = campaign,
                 ContactId = candidate.ContactId,
-                Channel = campaign.Channel,
-                ConsentSnapshotAtUtc = now,
                 // The snapshot records both flags, so a later reader can tell which consent the
                 // selection relied on instead of guessing from the campaign's channel.
                 ConsentSmsAtSelection = candidate.ConsentSms,
                 ConsentEmailAtSelection = candidate.ConsentEmail,
                 SelectedAtUtc = now
-            });
+            };
+            uow.Campaigns.AddAudience(row);
+            campaign.Audience.Add(row);
+        }
+    }
+
+    /// <summary>Replaces the normalized audience filter rows (parcels, temperatures and source).</summary>
+    private static async Task ReplaceFilterAsync(
+        ITenantUnitOfWork uow, Campaign campaign, CampaignAudienceFilter filter)
+    {
+        campaign.AudienceFilterSet = true;
+        campaign.AudienceFilterSource = filter.Source;
+
+        foreach (var existing in await uow.Campaigns.ListFilterParcelsAsync(campaign.Id))
+        {
+            uow.Campaigns.RemoveFilterParcel(existing);
+            campaign.FilterParcels.Remove(existing);
+        }
+
+        foreach (var parcelId in filter.ParcelIdList.Distinct())
+        {
+            var row = new CampaignFilterParcel
+            {
+                CampaignId = campaign.Id,
+                Campaign = campaign,
+                ParcelId = parcelId
+            };
+            uow.Campaigns.AddFilterParcel(row);
+            campaign.FilterParcels.Add(row);
+        }
+
+        foreach (var existing in await uow.Campaigns.ListFilterTemperaturesAsync(campaign.Id))
+        {
+            uow.Campaigns.RemoveFilterTemperature(existing);
+            campaign.FilterTemperatures.Remove(existing);
+        }
+
+        foreach (var temperature in filter.TemperatureList.Distinct())
+        {
+            var row = new CampaignFilterTemperature
+            {
+                CampaignId = campaign.Id,
+                Campaign = campaign,
+                Temperature = temperature
+            };
+            uow.Campaigns.AddFilterTemperature(row);
+            campaign.FilterTemperatures.Add(row);
         }
     }
 
@@ -435,14 +483,13 @@ public sealed class CampaignService(
                 await ApplyGoalAsync(uow, scope.Value, campaign, draft.Goal, clock.UtcNow);
 
                 var filter = draft.Filter ?? CampaignAudienceFilter.Everyone;
-                campaign.AudienceJson = JsonSerializer.Serialize(filter);
+                await ReplaceFilterAsync(uow, campaign, filter);
                 await ReplacePromotionsAsync(uow, campaign, draft.Promotions);
 
                 var candidates = await CandidatesAsync(uow, scope.Value);
                 var eligible = CampaignAudience.Eligible(
                     candidates, filter, campaign.ParcelId, campaign.Channel);
                 await ReplaceAudienceAsync(uow, campaign, eligible);
-                campaign.RecipientCount = eligible.Count;
 
                 // One save for the campaign, its promotions and its audience: EF sends them in one
                 // transaction, so either all three are stored or none of them is.
@@ -544,12 +591,11 @@ public sealed class CampaignService(
                 }
 
                 var filter = request.Filter ?? CampaignAudienceFilter.Everyone;
-                campaign.AudienceJson = JsonSerializer.Serialize(filter);
+                await ReplaceFilterAsync(uow, campaign, filter);
                 var candidates = await CandidatesAsync(uow, scope.Value);
                 var eligible = CampaignAudience.Eligible(
                     candidates, filter, campaign.ParcelId, campaign.Channel);
                 await ReplaceAudienceAsync(uow, campaign, eligible);
-                campaign.RecipientCount = eligible.Count;
                 await uow.SaveAsync();
 
                 saved = campaign;
@@ -694,11 +740,11 @@ public sealed class CampaignService(
                 return ServiceResult<bool>.Fail(parcelRefusal);
             // A draft started with no audience has never had one chosen, and an empty filter would
             // otherwise mean "everyone". Refuse instead of guessing who the message is for.
-            if (string.IsNullOrWhiteSpace(campaign.AudienceJson))
+            if (!campaign.AudienceFilterSet)
                 return ServiceResult<bool>.Fail("Choose the audience before submitting the campaign.");
             if (campaign.ValidToUtc <= clock.UtcNow)
                 return ServiceResult<bool>.Fail("The offer's last valid day has already passed.");
-            var filter = Deserialize(campaign.AudienceJson);
+            var filter = FilterOf(campaign);
             if (string.IsNullOrWhiteSpace(campaign.Body))
                 return ServiceResult<bool>.Fail("Write the message before submitting it.");
 
@@ -836,7 +882,7 @@ public sealed class CampaignService(
             if (campaign.Status != CampaignStatus.Approved)
                 return ServiceResult<CampaignExport>.Fail("Only an approved campaign can be exported.");
 
-            var filter = Deserialize(campaign.AudienceJson);
+            var filter = FilterOf(campaign);
             var candidates = await CandidatesAsync(uow, scope.Value);
             var eligible = CampaignAudience.Eligible(candidates, filter, campaign.ParcelId, campaign.Channel);
             // The stored audience is a snapshot for the audit trail. The send uses today's consent, so
@@ -1171,7 +1217,7 @@ public sealed class CampaignService(
             var rows = await uow.Campaigns.ListAsync(scope.Value);
             var items = rows
                 .Where(campaign => campaign.ParcelId == parcelId
-                    || Deserialize(campaign.AudienceJson).ParcelIdList.Contains(parcelId))
+                    || campaign.FilterParcels.Any(fp => !fp.IsDeleted && fp.ParcelId == parcelId))
                 .OrderByDescending(campaign => campaign.UpdatedAtUtc)
                 .Select(campaign => new ParcelCampaign(
                     campaign.Name,
@@ -1180,7 +1226,7 @@ public sealed class CampaignService(
                     campaign.ValidFromUtc,
                     campaign.ValidToUtc,
                     campaign.Channel,
-                    campaign.RecipientCount,
+                    ActiveRecipientCount(campaign),
                     campaign.ParcelId == parcelId))
                 .ToList();
             return ServiceResult<IReadOnlyList<ParcelCampaign>>.Success(items);
@@ -1320,7 +1366,7 @@ public sealed class CampaignService(
             or CampaignStatus.Approved or CampaignStatus.Expired;
         return new CampaignListItem(
             campaign.Id, campaign.Name, campaign.Parcel?.Label, campaign.Channel, campaign.Status,
-            campaign.RecipientCount, campaign.ValidFromUtc, campaign.ValidToUtc,
+            ActiveRecipientCount(campaign), campaign.ValidFromUtc, campaign.ValidToUtc,
             campaign.SubmittedAtUtc, campaign.ReviewNote,
             campaign.IsDeleted ? "Archived" : StatusText(campaign.Status), campaign.Version,
             CanWrite && editable && campaign.Status is not (CampaignStatus.Sent or CampaignStatus.Cancelled),
@@ -1359,12 +1405,36 @@ public sealed class CampaignService(
     private static CampaignDetail ToDetail(Campaign campaign) => new(
         campaign.Id, campaign.Name, campaign.ParcelId, campaign.Offer,
         campaign.ValidFromUtc, campaign.ValidToUtc, campaign.Channel, campaign.Subject, campaign.Body,
-        Deserialize(campaign.AudienceJson), campaign.Status, campaign.ReviewNote,
-        campaign.RecipientCount, campaign.Version, PromotionsOf(campaign), campaign.IsDeleted,
+        FilterOf(campaign), campaign.Status, campaign.ReviewNote,
+        ActiveRecipientCount(campaign), campaign.Version, PromotionsOf(campaign), campaign.IsDeleted,
         campaign.Reason, campaign.OriginKpiKey, campaign.OriginRowKey,
         campaign.DeletionReason, campaign.DeletionNote, null,
         GoalOf(campaign), campaign.BaselineSnapshot,
         campaign.DeletedAtUtc, campaign.MetricsSnapshotAtDelete);
+
+    /// <summary>Reconstructs the typed audience filter from normalized filter columns and junction rows.</summary>
+    public static CampaignAudienceFilter FilterOf(Campaign campaign)
+    {
+        var temperatures = campaign.FilterTemperatures
+            .Where(row => !row.IsDeleted)
+            .Select(row => row.Temperature)
+            .Distinct()
+            .ToList();
+        var parcelIds = campaign.FilterParcels
+            .Where(row => !row.IsDeleted)
+            .Select(row => row.ParcelId)
+            .Distinct()
+            .ToList();
+        if (temperatures.Count == 0 && parcelIds.Count == 0 && campaign.AudienceFilterSource is null)
+            return CampaignAudienceFilter.Everyone;
+        return new CampaignAudienceFilter(
+            temperatures.Count > 0 ? temperatures : null,
+            parcelIds.Count > 0 ? parcelIds : null,
+            campaign.AudienceFilterSource);
+    }
+
+    private static int ActiveRecipientCount(Campaign campaign) =>
+        campaign.Audience.Count(member => !member.IsDeleted);
 
     /// <summary>
     /// The checklist is a short list of labels, so blanks, repeats and over-long entries are dropped
@@ -1523,13 +1593,14 @@ public sealed class CampaignService(
                 ? CampaignDeletionReason.NoResponse
                 : null;
 
+        var recipientCount = ActiveRecipientCount(campaign);
         var snapshot =
-            $"Recipients {campaign.RecipientCount}, exported {exported}, sent {sent}, replies {replies}, "
+            $"Recipients {recipientCount}, exported {exported}, sent {sent}, replies {replies}, "
             + $"new leads {leadsAfter}"
             + (parcel is null ? ", no parcel." : $", lot {parcel.Label} is {parcel.Status}.");
 
         return new CampaignDeletionBasis(
-            campaign.Name, StatusText(campaign.Status), campaign.RecipientCount, exported, sent,
+            campaign.Name, StatusText(campaign.Status), recipientCount, exported, sent,
             replies, leadsAfter,
             parcel is null ? "No parcel" : parcel.Status.ToString(),
             suggested, snapshot);

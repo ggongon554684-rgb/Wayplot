@@ -97,6 +97,7 @@ public static class BiCalculator
             .OrderBy(member => member.FullName)
             .ToList();
         var staffNames = staff.ToDictionary(member => member.Id, member => member.FullName);
+        var staffRoles = source.Staff.ToDictionary(member => member.Id, member => member.Role);
         var commissions = source.Commissions
             .Where(commission => agentId is null || commission.Deal is null || commission.Deal.AgentStaffId == agentId)
             .ToList();
@@ -419,11 +420,15 @@ public static class BiCalculator
                 "Commission and referral-bonus rows that are Pending or Approved and not yet paid. Approve or pay them from the Review screen.",
                 Columns("Recipient", "Role", "Client", "Status", "Amount"),
                 pendingCommissions
-                    .Select(commission => new BiDrillRow([
-                        RecipientName(commission.RecipientStaffId, commission.RecipientRole, staffNames),
-                        commission.RecipientRole, ClientName(commission.Deal),
-                        Pretty(commission.Status), Money(commission.Amount)
-                    ]))
+                    .Select(commission =>
+                    {
+                        var role = CommissionRole(commission, staffRoles);
+                        return new BiDrillRow([
+                            RecipientName(commission.RecipientStaffId, role, staffNames),
+                            role, ClientName(commission.Deal),
+                            Pretty(commission.Status), Money(commission.Amount)
+                        ]);
+                    })
                     .Concat(pendingBonuses.Select(bonus => new BiDrillRow([
                         string.IsNullOrWhiteSpace(bonus.ReferrerName) ? "Referral" : bonus.ReferrerName,
                         "Referral bonus", ClientName(bonus.Deal), Pretty(bonus.Status), Money(bonus.Amount)
@@ -459,7 +464,7 @@ public static class BiCalculator
                 "Collections and commissions by period",
                 "One row per confirmed payment and per paid commission in the selected period, placed in the bucket its date falls into.",
                 Columns("Period", "Type", "Reference", "Amount"),
-                TrendRows(buckets, periodPayments, commissions, InBucket)),
+                TrendRows(buckets, periodPayments, commissions, staffRoles, InBucket)),
 
             new("deals-status",
                 "Deals by status",
@@ -837,6 +842,7 @@ public static class BiCalculator
         IReadOnlyList<(string Label, DateTime Start, DateTime End)> buckets,
         IReadOnlyList<(Deal Deal, Payment Payment)> payments,
         IReadOnlyList<Commission> commissions,
+        IReadOnlyDictionary<Guid, string> staffRoles,
         Func<DateTime, DateTime, DateTime, bool> inBucket)
     {
         var rows = new List<BiDrillRow>();
@@ -856,12 +862,20 @@ public static class BiCalculator
             var bucket = BucketIndex(buckets, paid);
             if (bucket < 0) continue;
             rows.Add(new BiDrillRow([
-                buckets[bucket].Label, "Commission paid", commission.RecipientRole, Money(commission.Amount)
+                buckets[bucket].Label, "Commission paid", CommissionRole(commission, staffRoles), Money(commission.Amount)
             ], bucket));
         }
 
         return rows;
     }
+
+    private static string CommissionRole(Commission commission, IReadOnlyDictionary<Guid, string> staffRoles) =>
+        commission.RecipientKind == CommissionRecipientKind.Company
+            ? "Company"
+            : commission.RecipientStaff?.Role
+                ?? (commission.RecipientStaffId is { } id && staffRoles.TryGetValue(id, out var role)
+                    ? role
+                    : Roles.Agent);
 
     private static string ClientName(Deal? deal) =>
         deal?.Lead?.Contact?.FullName ?? deal?.Contact?.FullName ?? "—";

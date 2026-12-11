@@ -18,11 +18,11 @@ internal sealed class ReferralBonusRepository(TenantDbContext db) : IReferralBon
             .Include(bonus => bonus.Deal).ThenInclude(deal => deal.Payments);
 
         if (referrerStaffId is { } staffId && branchId is { } selectedBranchId)
-            query = query.Where(bonus => bonus.ReferrerStaffId == staffId || bonus.BranchId == selectedBranchId);
+            query = query.Where(bonus => bonus.ReferrerStaffId == staffId || bonus.Deal.BranchId == selectedBranchId);
         else if (referrerStaffId is { } selectedStaffId)
             query = query.Where(bonus => bonus.ReferrerStaffId == selectedStaffId);
         else if (branchId is { } selectedOnlyBranchId)
-            query = query.Where(bonus => bonus.BranchId == selectedOnlyBranchId);
+            query = query.Where(bonus => bonus.Deal.BranchId == selectedOnlyBranchId);
 
         return await query
             .OrderByDescending(bonus => bonus.CreatedAtUtc)

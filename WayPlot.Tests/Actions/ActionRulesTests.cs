@@ -235,11 +235,14 @@ public sealed class ActionRulesTests
 
         public IOwnerRepository Owners => throw new NotSupportedException();
         public IParcelRepository Parcels => throw new NotSupportedException();
+        public IUtilityRepository Utilities => throw new NotSupportedException();
         public IParcelPhotoRepository ParcelPhotos => throw new NotSupportedException();
         public IDocumentRepository Documents => throw new NotSupportedException();
         public IContactRepository Contacts => throw new NotSupportedException();
+        public IExternalReferrerRepository ExternalReferrers => throw new NotSupportedException();
         public IStaffRepository Staff => throw new NotSupportedException();
         public IBranchRepository Branches => throw new NotSupportedException();
+        public IActionDismissalRepository ActionDismissals => throw new NotSupportedException();
         public ILeadRepository Leads => throw new NotSupportedException();
         public IInteractionRepository Interactions => throw new NotSupportedException();
         public IStageHistoryRepository StageHistories => throw new NotSupportedException();
@@ -248,6 +251,7 @@ public sealed class ActionRulesTests
         public IPaymentRepository Payments => throw new NotSupportedException();
         public ILandownerPayoutRepository LandownerPayouts => throw new NotSupportedException();
         public ICommissionRepository Commissions => throw new NotSupportedException();
+        public ICommissionRuleRepository CommissionRules => throw new NotSupportedException();
         public IReferralBonusRepository ReferralBonuses => throw new NotSupportedException();
         public ICampaignRepository Campaigns => throw new NotSupportedException();
         public IMessageLogRepository MessageLogs => throw new NotSupportedException();

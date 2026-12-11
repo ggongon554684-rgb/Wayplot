@@ -9,7 +9,8 @@ namespace WayPlot.infrastructure.Repositories.DataCollection;
 internal sealed class ContactRepository(TenantDbContext db) : IContactRepository
 {
     public Task<Contact?> GetAsync(Guid id, TenantDataScope? scope = null) =>
-        ApplyScope(db.Contacts, scope).FirstOrDefaultAsync(c => c.Id == id);
+        ApplyScope(db.Contacts.Include(c => c.Referral).ThenInclude(r => r!.ExternalReferrer), scope)
+            .FirstOrDefaultAsync(c => c.Id == id);
 
     public async Task<IReadOnlyList<Contact>> ListReferralContactsAsync(TenantDataScope? scope = null) =>
         await ApplyScope(db.Contacts.AsNoTracking(), scope)
@@ -19,15 +20,16 @@ internal sealed class ContactRepository(TenantDbContext db) : IContactRepository
 
     public async Task<Contact?> FindByPhoneOrEmailAsync(string? phoneNormalized, string? email)
     {
+        var query = db.Contacts.Include(c => c.Referral).ThenInclude(r => r!.ExternalReferrer);
         // Phone is the stronger match, so it is tried first.
         if (phoneNormalized is not null)
         {
-            var byPhone = await db.Contacts.FirstOrDefaultAsync(c => c.PhoneNormalized == phoneNormalized);
+            var byPhone = await query.FirstOrDefaultAsync(c => c.PhoneNormalized == phoneNormalized);
             if (byPhone is not null) return byPhone;
         }
 
         if (email is not null)
-            return await db.Contacts.FirstOrDefaultAsync(c => c.Email == email);
+            return await query.FirstOrDefaultAsync(c => c.Email == email);
 
         return null;
     }
@@ -42,7 +44,9 @@ internal sealed class ContactRepository(TenantDbContext db) : IContactRepository
         if (phones.Length == 0 && addresses.Length == 0)
             return Array.Empty<Contact>();
 
-        return await ApplyScope(db.Contacts.AsNoTracking(), scope)
+        return await ApplyScope(
+                db.Contacts.AsNoTracking().Include(c => c.Referral).ThenInclude(r => r!.ExternalReferrer),
+                scope)
             .Where(c =>
                 (c.PhoneNormalized != null && phones.Contains(c.PhoneNormalized))
                 || (c.Email != null && addresses.Contains(c.Email)))
@@ -51,7 +55,9 @@ internal sealed class ContactRepository(TenantDbContext db) : IContactRepository
 
     public async Task<IReadOnlyList<Contact>> SearchAsync(string? text, TenantDataScope? scope = null)
     {
-        var query = ApplyScope(db.Contacts.AsNoTracking(), scope);
+        var query = ApplyScope(
+            db.Contacts.AsNoTracking().Include(c => c.Referral).ThenInclude(r => r!.ExternalReferrer),
+            scope);
 
         var term = text?.Trim();
         if (!string.IsNullOrEmpty(term))

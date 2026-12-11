@@ -2,7 +2,7 @@ using WayPlot.domain.Common;
 
 namespace WayPlot.domain.Entities;
 
-public class DuplicateInquiry : BaseEntity
+public class DuplicateInquiry : SyncEntity
 {
     public Guid ContactId { get; set; }
     public Contact Contact { get; set; } = null!;

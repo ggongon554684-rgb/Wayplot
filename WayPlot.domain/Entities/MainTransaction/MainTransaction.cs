@@ -18,7 +18,7 @@ public class Lead : BaseEntity
     public Guid? AssignedStaffId { get; set; }
 }
 
-public class Interaction : BaseEntity
+public class Interaction : SyncEntity
 {
     public Guid LeadId { get; set; }
     public Lead Lead { get; set; } = null!;
@@ -37,7 +37,7 @@ public class Interaction : BaseEntity
 }
 
 /// <summary>Every pipeline move is recorded. Tier B funnel, conversion and days-to-close are computed from this.</summary>
-public class StageHistory : BaseEntity
+public class StageHistory : SyncEntity
 {
     public Guid LeadId { get; set; }
     public Lead Lead { get; set; } = null!;

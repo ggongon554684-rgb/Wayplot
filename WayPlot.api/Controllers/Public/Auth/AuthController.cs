@@ -36,15 +36,16 @@ public class AuthController(UserManager<AppUser> users, MasterDbContext master, 
 
         var tenant = user.TenantId is null
             ? null
-            : await master.Tenants.Include(t => t.Plan).FirstOrDefaultAsync(t => t.Id == user.TenantId, ct);
+            : await master.Tenants.AsNoTracking().FirstOrDefaultAsync(t => t.Id == user.TenantId, ct);
 
         var role = (await users.GetRolesAsync(user)).FirstOrDefault() ?? string.Empty;
         // The same computation the per-request tenant resolution runs, so the two cannot disagree.
-        var readOnly = tenant is not null
-            && await WorkspaceReadOnlyCheck.EvaluateAsync(master, tenant, DateTime.UtcNow, ct);
+        var (readOnly, tier) = tenant is null
+            ? (false, (Tier?)null)
+            : await WorkspaceReadOnlyCheck.EvaluateWithTierAsync(master, tenant, DateTime.UtcNow, ct);
 
         var login = new LoginResult(user.Id, user.UserName!, user.DisplayName, role,
-            tenant?.Id, tenant?.Name, tenant?.Plan?.Tier, tenant?.DatabaseName, readOnly);
+            tenant?.Id, tenant?.Name, tier, tenant?.DatabaseName, readOnly);
         return login with { Token = jwt.Create(login) };
     }
 

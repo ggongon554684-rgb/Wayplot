@@ -13,16 +13,25 @@ public class Staff : BaseEntity
     public bool IsActive { get; set; } = true;
 }
 
-public class Branch : BaseEntity
+public class Branch : SyncEntity
 {
     public string Name { get; set; } = string.Empty;
 }
 
-/// <summary>Per-tenant rules as key/value: scoring points, reminder periods, commission rules. Tier B adds rows, not columns.</summary>
-public class Setting : BaseEntity
+/// <summary>Per-tenant rules as key/value: scoring points, reminder periods, pipeline stages, company profile.</summary>
+public class Setting : SyncEntity
 {
     public string Key { get; set; } = string.Empty;
     public string Value { get; set; } = string.Empty;
+}
+
+/// <summary>One dismissed reminder/action item per staff member. Normalized out of Settings JSON.</summary>
+public class ActionDismissalRecord : SyncEntity
+{
+    public Guid StaffId { get; set; }
+    public Staff? Staff { get; set; }
+    public string Signature { get; set; } = string.Empty;
+    public DateTime DismissedAtUtc { get; set; }
 }
 
 /// <summary>Queue of local changes waiting for the cloud backup. Not syncable itself.</summary>
