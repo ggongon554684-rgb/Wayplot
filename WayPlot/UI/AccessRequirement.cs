@@ -12,6 +12,12 @@ public sealed record AccessRequirement(
     IReadOnlySet<string> AllowedRoles,
     Func<ITenantFeatures, bool>? FeatureEnabled = null)
 {
+    /// <summary>
+    /// A platform screen: Super Admin only, and no tenant tier is required. Every other module
+    /// stays hidden for Super Admin.
+    /// </summary>
+    public bool PlatformOnly { get; init; }
+
     /// <summary>An empty role set means every role is allowed.</summary>
     public static AccessRequirement Create(
         Tier requiredTier,

@@ -2,7 +2,9 @@ namespace WayPlot.domain.Common;
 
 public enum Tier { A = 1, B = 2, C = 3 }
 public enum TenantStatus { Provisioning, Active, Suspended, Failed }
-public enum SubscriptionStatus { Active, Suspended, Expired }
+/// <summary><see cref="Replaced"/> is appended so a closed-out subscription keeps its row and
+/// every stored text value keeps its meaning.</summary>
+public enum SubscriptionStatus { Active, Suspended, Expired, Replaced }
 public enum SyncStatus { Pending, Synced, Conflict }
 public enum ParcelStatus { Available, Reserved, Sold, Leased }
 public enum ContactType { Customer, Landowner, Client }
@@ -84,3 +86,6 @@ public enum CampaignDeletionReason
 
 /// <summary>Tier B lead-scoring band. Computed on read and never stored, so it needs no column.</summary>
 public enum LeadTemperature { Cold, Warm, Hot }
+
+/// <summary>Where a public tenant registration stands. Appended only; stored as text.</summary>
+public enum TenantRegistrationStatus { Pending, Approved, Rejected }

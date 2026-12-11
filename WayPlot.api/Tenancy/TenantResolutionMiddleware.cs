@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
+using WayPlot.domain.Common;
 using WayPlot.domain.Interfaces;
 using WayPlot.infrastructure.Data;
 using WayPlot.infrastructure.Tenancy;
@@ -25,6 +26,31 @@ public sealed class TenantResolutionMiddleware(
         if (context.User.Identity?.IsAuthenticated != true)
         {
             // Anonymous endpoints (login, staff creation) carry no tenant context.
+            await next(context);
+            return;
+        }
+
+        // Platform staff have no tenant and no tenant database. The Admin Panel reads Master rows
+        // only, so this request is resolved with an empty tenant and never opens a tenant database.
+        if (string.Equals(
+                context.User.FindFirstValue(TenantRequestIdentity.RoleClaim),
+                Roles.SuperAdmin,
+                StringComparison.Ordinal))
+        {
+            if (!Guid.TryParse(context.User.FindFirstValue(TenantRequestIdentity.SubjectClaim), out var platformUserId))
+            {
+                await RejectAsync(context, "The token is missing a usable user.");
+                return;
+            }
+
+            user.Apply(new TenantRequestIdentity(
+                platformUserId,
+                context.User.FindFirstValue(TenantRequestIdentity.NameClaim) ?? string.Empty,
+                Guid.Empty,
+                null,
+                Roles.SuperAdmin,
+                null,
+                false));
             await next(context);
             return;
         }

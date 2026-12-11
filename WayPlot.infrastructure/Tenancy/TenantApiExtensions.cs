@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
@@ -12,6 +13,7 @@ using WayPlot.domain.Services.Campaigns;
 using WayPlot.domain.Services.DataCollection;
 using WayPlot.domain.Services.Intelligence;
 using WayPlot.domain.Services.MainTransaction;
+using WayPlot.domain.Services.Platform;
 using WayPlot.infrastructure.Data;
 using WayPlot.infrastructure.Events;
 using WayPlot.infrastructure.Messaging;
@@ -113,6 +115,20 @@ public static class TenantApiExtensions
         // Phase 2e: Parcel photos.
         services.AddScoped<ParcelPhotoService>();
         services.AddScoped<IParcelPhotoService>(sp => sp.GetRequiredService<ParcelPhotoService>());
+
+        // Run SA1: the Admin Panel. Master only: no tenant database is opened by these services,
+        // and every method except the public registration refuses every role but Super Admin.
+        services.AddScoped<IPlatformUnitOfWorkFactory, MasterPlatformUnitOfWorkFactory>();
+        services.AddScoped<ITenantProvisioner, TenantProvisioner>();
+        services.AddScoped<ITenantLoginProvisioner, MasterTenantLoginProvisioner>();
+        services.AddScoped<IPlatformAdminService>(sp => new PlatformAdminService(
+            sp.GetRequiredService<IPlatformUnitOfWorkFactory>(),
+            sp.GetRequiredService<ITenantProvisioner>(),
+            sp.GetRequiredService<ITenantLoginProvisioner>(),
+            sp.GetRequiredService<ICurrentUser>(),
+            sp.GetRequiredService<IClock>(),
+            sp.GetRequiredService<IConfiguration>()["Tenancy:ServerName"] ?? "(localdb)\\MSSQLLocalDB",
+            TenantMigrator.LatestSchemaVersion));
 
         // TenantMigrator runs at startup, in its own scope, before any request exists. It keeps the
         // identity startup has always used: the (still empty) SessionContext singleton, not a

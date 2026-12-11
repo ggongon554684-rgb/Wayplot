@@ -22,7 +22,8 @@ public static class WorkspaceReadOnlyCheck
 
         var latestSubscription = await master.Subscriptions.AsNoTracking()
             .Where(subscription => subscription.TenantId == tenant.Id)
-            .OrderByDescending(subscription => subscription.StartsAtUtc)
+            .OrderBy(subscription => subscription.Status == SubscriptionStatus.Replaced ? 1 : 0)
+            .ThenByDescending(subscription => subscription.StartsAtUtc)
             .ThenByDescending(subscription => subscription.Id)
             .Select(subscription => new { subscription.Status, subscription.ExpiresAtUtc })
             .FirstOrDefaultAsync(cancellationToken);

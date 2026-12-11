@@ -15,7 +15,7 @@ public sealed class ShellVisibilityCharacterizationTests
     private static readonly string[] ModuleOrder =
     [
         "parcel-map", "contacts", "pipeline-summary", "deals", "commissions", "intelligence",
-        "my-performance", "actions", "campaigns", "team", "review"
+        "my-performance", "actions", "campaigns", "team", "review", "admin-panel"
     ];
 
     public static TheoryData<string, Tier?> RoleAndTierCases()
@@ -100,10 +100,10 @@ public sealed class ShellVisibilityCharacterizationTests
                 Assert.Equal(ModuleVisibility.Muted, item.State);
                 Assert.Equal(ModuleAccess.FeatureDisabledReason, item.Reason);
             }
-            else if (item.Key == "my-performance")
+            else if (item.Key is "my-performance" or "admin-panel")
             {
-                // The Agent's own dashboard: role denial comes before the plan check, so a Tenant Admin
-                // sees it hidden for its role, never muted for a feature.
+                // Role-denied screens: role denial comes before the plan check, so a Tenant Admin
+                // sees them hidden for its role, never muted for a feature.
                 Assert.Equal(ModuleVisibility.Hidden, item.State);
                 Assert.Equal(ModuleAccess.RoleDeniedReason, item.Reason);
             }
@@ -140,8 +140,6 @@ public sealed class ShellVisibilityCharacterizationTests
     }
 
     [Theory]
-    [InlineData(Roles.SuperAdmin, Tier.A, MainShellPresenter.SuperAdminWorkspaceMessage)]
-    [InlineData(Roles.SuperAdmin, null, MainShellPresenter.SuperAdminWorkspaceMessage)]
     [InlineData(Roles.TenantAdmin, null, MainShellPresenter.NullTierWorkspaceMessage)]
     [InlineData(Roles.BranchManager, null, MainShellPresenter.NullTierWorkspaceMessage)]
     [InlineData(Roles.Agent, null, MainShellPresenter.NullTierWorkspaceMessage)]
@@ -152,6 +150,25 @@ public sealed class ShellVisibilityCharacterizationTests
 
         Assert.All(items, item => Assert.Equal(ModuleVisibility.Hidden, item.State));
         Assert.Equal(expected, presenter.AllHiddenMessage(items));
+    }
+
+    [Theory]
+    [InlineData(Tier.A)]
+    [InlineData(null)]
+    public void Super_admin_sees_only_the_admin_panel_and_hides_every_tenant_module(Tier? tier)
+    {
+        var presenter = ShellTestData.Presenter(Roles.SuperAdmin, tier, new FakeTenantFeatures());
+        var items = presenter.BuildShellItems();
+
+        var visible = Assert.Single(items, item => item.State == ModuleVisibility.Visible);
+        Assert.Equal("admin-panel", visible.Key);
+        Assert.Null(visible.Reason);
+        Assert.Null(presenter.AllHiddenMessage(items));
+        Assert.All(items.Where(item => item.Key != "admin-panel"), item =>
+        {
+            Assert.Equal(ModuleVisibility.Hidden, item.State);
+            Assert.Equal(ModuleAccess.SuperAdminReason, item.Reason);
+        });
     }
 
     [Fact]
@@ -167,7 +184,11 @@ public sealed class ShellVisibilityCharacterizationTests
 
     private static Dictionary<string, ModuleVisibility> ExpectedStates(string role, Tier? tier)
     {
-        if (tier is null || role == Roles.SuperAdmin)
+        if (role == Roles.SuperAdmin)
+            return ModuleOrder.ToDictionary(key => key,
+                key => key == "admin-panel" ? ModuleVisibility.Visible : ModuleVisibility.Hidden);
+
+        if (tier is null)
             return ModuleOrder.ToDictionary(key => key, _ => ModuleVisibility.Hidden);
 
         // The Tier B screens (intelligence, My performance and actions) are the only ones whose
@@ -179,7 +200,7 @@ public sealed class ShellVisibilityCharacterizationTests
         return role switch
         {
             Roles.TenantAdmin => ModuleOrder.ToDictionary(key => key, key =>
-                key == "my-performance" ? ModuleVisibility.Hidden
+                key is "my-performance" or "admin-panel" ? ModuleVisibility.Hidden
                 : key is "intelligence" or "actions" or "campaigns" ? tiered
                 : ModuleVisibility.Visible),
             Roles.BranchManager => new Dictionary<string, ModuleVisibility>
@@ -194,7 +215,8 @@ public sealed class ShellVisibilityCharacterizationTests
                 ["actions"] = tiered,
                 ["campaigns"] = tiered,
                 ["team"] = ModuleVisibility.Hidden,
-                ["review"] = ModuleVisibility.Hidden
+                ["review"] = ModuleVisibility.Hidden,
+                ["admin-panel"] = ModuleVisibility.Hidden
             },
             Roles.Agent => new Dictionary<string, ModuleVisibility>
             {
@@ -208,7 +230,8 @@ public sealed class ShellVisibilityCharacterizationTests
                 ["actions"] = tiered,
                 ["campaigns"] = tiered,
                 ["team"] = ModuleVisibility.Hidden,
-                ["review"] = ModuleVisibility.Hidden
+                ["review"] = ModuleVisibility.Hidden,
+                ["admin-panel"] = ModuleVisibility.Hidden
             },
             _ => throw new ArgumentOutOfRangeException(nameof(role), role, "Unknown role")
         };

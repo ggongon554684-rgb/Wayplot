@@ -404,3 +404,27 @@ Shell at the minimum window
 - Check a Branch Manager sees every write button muted and a Super Admin reaches no campaign data.
 - See [CAMPAIGN_REDESIGN.md](./tests/CAMPAIGN_REDESIGN.md) for the full checklist and the unverified
   items.
+
+## Run SA1 — Super Admin panel
+
+- Apply `20261211063649_AddTenantRegistrations` (or run `docs/sql/master_super_admin.sql` twice to verify
+  idempotency) against the Master database; verify the tenant migration chain is untouched.
+- From `LoginForm`, open **Register your business**, confirm active plans load anonymously, submit a
+  registration with a payment reference, confirm duplicate pending submissions for the same email return
+  the generic refusal, and confirm the 6th submission within 10 minutes is rate-limited (`429`).
+- Sign in as `superadmin`. Confirm only **Admin Panel** is visible (no tenant tabs, no tenant database
+  opened, no Company profile in Account).
+- Approve a pending registration after confirming the payment reference and paid months (1, 3, 6, or
+  12). Confirm the tenant database is provisioned with no demo data, the temporary Tenant Admin password
+  is shown once in `CredentialsDialog`, and the new Tenant Admin can sign in.
+- Exercise a provisioning failure and verify the tenant stays `Failed` while the registration stays
+  `Pending` with `ProvisioningNote`, then run **Retry provisioning...** and confirm it reuses the same
+  database. Reject another registration with a required reason and verify nothing is created.
+- Create, edit, and deactivate a plan; verify unique plan names and that deactivating hides the plan
+  from new registrations without affecting existing tenants.
+- Renew, upgrade/downgrade (`Replaced` history, one active subscription, tier on next sign-in), suspend
+  with a reason (workspace becomes read-only at sign-in), and reactivate a tenant.
+- Check the **Overview** tab figures against Master tables only, verify tenant roles see no Admin Panel
+  tab and receive `403` on `/api/v1/admin/*`, and confirm `superadmin` remains refused on tenant data.
+- See [SUPER_ADMIN.md](./tests/SUPER_ADMIN.md) for the full checklist, known change-password gap, and
+  unverified items.

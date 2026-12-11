@@ -89,6 +89,29 @@ public sealed class ModuleAccessTests
         Assert.Equal(ModuleAccess.RoleDeniedReason, result.Reason);
     }
 
+    [Fact]
+    public void Platform_only_module_is_visible_to_superadmin_even_with_null_tier()
+    {
+        var descriptor = Descriptor(allowedRole: Roles.SuperAdmin).WithPlatformOnly();
+        var result = ModuleAccess.Evaluate(descriptor, User(Roles.SuperAdmin, null), new FakeTenantFeatures());
+
+        Assert.Equal(ModuleVisibility.Visible, result.Visibility);
+        Assert.Null(result.Reason);
+    }
+
+    [Theory]
+    [InlineData(Roles.TenantAdmin)]
+    [InlineData(Roles.BranchManager)]
+    [InlineData(Roles.Agent)]
+    public void Platform_only_module_is_hidden_for_every_tenant_role(string role)
+    {
+        var descriptor = Descriptor(allowedRole: Roles.SuperAdmin).WithPlatformOnly();
+        var result = ModuleAccess.Evaluate(descriptor, User(role, Tier.C), new FakeTenantFeatures());
+
+        Assert.Equal(ModuleVisibility.Hidden, result.Visibility);
+        Assert.Equal(ModuleAccess.RoleDeniedReason, result.Reason);
+    }
+
     private static AppModuleDescriptor Descriptor(
         Tier requiredTier = Tier.A,
         string allowedRole = Roles.TenantAdmin,

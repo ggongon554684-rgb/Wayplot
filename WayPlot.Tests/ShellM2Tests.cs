@@ -13,7 +13,7 @@ namespace WayPlot.Tests;
 public sealed class ShellM2Tests
 {
     private static readonly IReadOnlyDictionary<string, Func<Control>> StubViews =
-        new[] { "parcel-map", "contacts", "pipeline-summary", "deals", "commissions", "team", "review" }
+        new[] { "parcel-map", "contacts", "pipeline-summary", "deals", "commissions", "team", "review", "admin-panel" }
             .ToDictionary(key => key,
                 _ => (Func<Control>)(() => new Panel { Dock = DockStyle.Fill, BackColor = Theme.Surface }));
 

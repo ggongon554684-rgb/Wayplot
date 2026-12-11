@@ -14,6 +14,7 @@ public class MasterDbContext(DbContextOptions<MasterDbContext> options)
     public DbSet<Plan> Plans => Set<Plan>();
     public DbSet<Tenant> Tenants => Set<Tenant>();
     public DbSet<Subscription> Subscriptions => Set<Subscription>();
+    public DbSet<TenantRegistration> TenantRegistrations => Set<TenantRegistration>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder c)
     {
@@ -21,13 +22,19 @@ public class MasterDbContext(DbContextOptions<MasterDbContext> options)
         c.Properties<Tier>().HaveConversion<string>().HaveMaxLength(10);
         c.Properties<TenantStatus>().HaveConversion<string>().HaveMaxLength(30);
         c.Properties<SubscriptionStatus>().HaveConversion<string>().HaveMaxLength(30);
+        c.Properties<TenantRegistrationStatus>().HaveConversion<string>().HaveMaxLength(30);
     }
 
     protected override void OnModelCreating(ModelBuilder b)
     {
         base.OnModelCreating(b);
 
-        b.Entity<Plan>(e => e.Property(p => p.Name).HasMaxLength(50).IsRequired());
+        b.Entity<Plan>(e =>
+        {
+            e.Property(p => p.Name).HasMaxLength(50).IsRequired();
+            // Plan names are unique, so two plans can never share a display name.
+            e.HasIndex(p => p.Name).IsUnique();
+        });
 
         b.Entity<Tenant>(e =>
         {
@@ -43,6 +50,29 @@ public class MasterDbContext(DbContextOptions<MasterDbContext> options)
             e.Property(s => s.PaymentReference).HasMaxLength(100);
             e.HasOne(s => s.Tenant).WithMany().HasForeignKey(s => s.TenantId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(s => s.Plan).WithMany().HasForeignKey(s => s.PlanId).OnDelete(DeleteBehavior.Restrict);
+            e.Property(s => s.SuspendedReason).HasMaxLength(500);
+            // Keep the non-unique TenantId index for history queries (Replaced/Suspended rows),
+            // and add the filtered unique index so the migration is strictly additive.
+            e.HasIndex(s => s.TenantId, "IX_Subscriptions_TenantId");
+            // At most one Active subscription per tenant; a closed row keeps its place as Replaced.
+            e.HasIndex(s => s.TenantId, "UX_Subscriptions_OneActivePerTenant")
+                .IsUnique()
+                .HasFilter("[Status] = N'Active'");
+        });
+
+        b.Entity<TenantRegistration>(e =>
+        {
+            e.Property(r => r.BusinessName).HasMaxLength(120).IsRequired();
+            e.Property(r => r.ContactName).HasMaxLength(120).IsRequired();
+            e.Property(r => r.Email).HasMaxLength(200).IsRequired();
+            e.Property(r => r.Phone).HasMaxLength(30).IsRequired();
+            e.Property(r => r.PaymentReference).HasMaxLength(100).IsRequired();
+            e.Property(r => r.RejectionReason).HasMaxLength(500);
+            e.Property(r => r.ProvisioningNote).HasMaxLength(500);
+            e.HasIndex(r => new { r.Status, r.SubmittedAtUtc });
+            e.HasIndex(r => r.Email);
+            e.HasOne(r => r.Plan).WithMany().HasForeignKey(r => r.PlanId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(r => r.Tenant).WithMany().HasForeignKey(r => r.TenantId).OnDelete(DeleteBehavior.Restrict);
         });
 
         b.Entity<AppUser>(e =>

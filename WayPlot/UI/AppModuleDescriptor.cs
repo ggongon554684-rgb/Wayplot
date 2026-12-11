@@ -52,8 +52,12 @@ public sealed record AppModuleDescriptor
     public Func<Control> Factory { get; init; }
     public Func<ITenantFeatures, bool>? FeatureEnabled { get; init; }
 
+    /// <summary>A platform screen: shown to Super Admin only, and never to a tenant role.</summary>
+    public bool PlatformOnly { get; init; }
+
     /// <summary>The shared requirement shape evaluated by the single gate.</summary>
-    public AccessRequirement Requirement => new(RequiredTier, AllowedRoles, FeatureEnabled);
+    public AccessRequirement Requirement =>
+        new(RequiredTier, AllowedRoles, FeatureEnabled) { PlatformOnly = PlatformOnly };
 
     /// <summary>Convenience constructor. An empty role set means every role is allowed.</summary>
     public static AppModuleDescriptor Create(
@@ -68,6 +72,9 @@ public sealed record AppModuleDescriptor
             allowedRoles.Length == 0 ? new HashSet<string>() : new HashSet<string>(allowedRoles), factory);
 
     public AppModuleDescriptor WithGlyph(string? glyph) => this with { IconGlyph = glyph };
+
+    /// <summary>Marks the module as a Super Admin platform screen.</summary>
+    public AppModuleDescriptor WithPlatformOnly() => this with { PlatformOnly = true };
 
     /// <summary>Adds a plan-feature predicate evaluated by ModuleAccess.Evaluate.</summary>
     public AppModuleDescriptor WithFeature(Func<ITenantFeatures, bool>? featureEnabled) =>

@@ -49,6 +49,12 @@ public static class ModuleAccess
         ArgumentNullException.ThrowIfNull(requirement);
         ArgumentNullException.ThrowIfNull(user);
 
+        // A platform screen is the one module Super Admin sees. A tenant role never sees it.
+        if (requirement.PlatformOnly)
+            return user.Role == Roles.SuperAdmin
+                ? ModuleAccessResult.Visible()
+                : ModuleAccessResult.Hidden(RoleDeniedReason);
+
         if (user.Role == Roles.SuperAdmin)
             return ModuleAccessResult.Hidden(SuperAdminReason);
 

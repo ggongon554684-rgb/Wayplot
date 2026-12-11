@@ -19,8 +19,8 @@ public sealed class AccountDialog : DialogBase
         ForeColor = Theme.TextMuted,
         UseMnemonic = false
     };
-    private readonly StyledButton _openProfile;
-    public AccountDialog(LoginResult account, bool canEditProfile)
+    private readonly StyledButton? _openProfile;
+    public AccountDialog(LoginResult account, bool canEditProfile, bool showCompanyProfile = true)
     {
         Heading = "Account";
         Text = "Account";
@@ -37,24 +37,28 @@ public sealed class AccountDialog : DialogBase
         ]);
         AddSection(details);
 
-        var profile = new FormSection("Company profile");
-        profile.AddRows([
-            new FieldRow(_status) { LabelText = "What it is" }
-        ]);
-        _status.MaximumSize = new Size(LogicalToDeviceUnits(560), 0);
-        _status.Text =
-            "Your workspace's letterhead: company name, contact numbers, email and address. Documents and " +
-            "CSV exports show these details, so a buyer sees one consistent business identity. It belongs " +
-            "to the workspace, not to your login, and every change is versioned.";
-        AddSection(profile);
+        if (showCompanyProfile)
+        {
+            var profile = new FormSection("Company profile");
+            profile.AddRows([
+                new FieldRow(_status) { LabelText = "What it is" }
+            ]);
+            _status.MaximumSize = new Size(LogicalToDeviceUnits(560), 0);
+            _status.Text =
+                "Your workspace's letterhead: company name, contact numbers, email and address. Documents and " +
+                "CSV exports show these details, so a buyer sees one consistent business identity. It belongs " +
+                "to the workspace, not to your login, and every change is versioned.";
+            AddSection(profile);
 
-        _openProfile = AddFooterButton(
-            canEditProfile ? "Edit company profile" : "View company profile", true, DialogResult.None);
-        var close = AddFooterButton("Close", false, DialogResult.Cancel);
-        AcceptButton = _openProfile;
+            _openProfile = AddFooterButton(
+                canEditProfile ? "Edit company profile" : "View company profile", true, DialogResult.None);
+            _openProfile.Click += (_, _) =>
+                AsyncUiEvent.Run(this, OpenProfileAsync, "The company profile could not be opened.");
+        }
+
+        var close = AddFooterButton("Close", !showCompanyProfile, DialogResult.Cancel);
+        AcceptButton = _openProfile ?? close;
         CancelButton = close;
-        _openProfile.Click += (_, _) =>
-            AsyncUiEvent.Run(this, OpenProfileAsync, "The company profile could not be opened.");
         FitToContent();
     }
 

@@ -11,6 +11,7 @@ using WayPlot.domain.Services.Campaigns;
 using WayPlot.domain.Services.DataCollection;
 using WayPlot.domain.Services.Intelligence;
 using WayPlot.domain.Services.MainTransaction;
+using WayPlot.domain.Services.Platform;
 using WayPlot.domain.Services.Admin;
 using WayPlot.UI;
 
@@ -58,6 +59,12 @@ internal static class Program
 
         builder.Services.AddSingleton(new HttpClient { BaseAddress = new Uri(apiUrl) });
         builder.Services.AddSingleton<AuthClient>();
+        builder.Services.AddSingleton<RegistrationClient>();
+        // Run SA1: the Admin Panel always calls WayPlot.api. The desktop never receives or holds
+        // a Master connection string, so there is no direct-database mode and no Api:Use* flag.
+        builder.Services.AddSingleton<ApiPlatformAdminService>();
+        builder.Services.AddSingleton<IPlatformAdminService>(
+            sp => sp.GetRequiredService<ApiPlatformAdminService>());
 
         // Everything the desktop app needs to reach the tenant database. No Master connection string.
         builder.Services.AddWayPlotTenantClient(serverName);
@@ -209,19 +216,25 @@ internal static class Program
                 modules,
                 sp.GetRequiredService<ITenantFeatures>());
             var views = modules.ToDictionary(module => module.Key, module => module.Factory);
-            var shell = new MainShell(presenter, views, sp.GetRequiredService<IActionInboxService>());
+            var isSuperAdmin = login.Role == Roles.SuperAdmin;
+            var shell = new MainShell(
+                presenter,
+                views,
+                isSuperAdmin ? null : sp.GetRequiredService<IActionInboxService>());
 
             // The name in the top bar opens the account; the company profile it links to is the
             // workspace's letterhead, editable by a Tenant Admin and readable by everyone else.
-            var companyProfile = sp.GetRequiredService<ICompanyProfileService>();
+            // Super Admin has no tenant workspace, so no company profile is loaded or shown.
             var canEditProfile = login.Role == Roles.TenantAdmin;
             shell.AccountRequested = () =>
             {
-                using var dialog = new AccountDialog(login, canEditProfile)
+                using var dialog = new AccountDialog(login, canEditProfile, showCompanyProfile: !isSuperAdmin);
+                if (!isSuperAdmin)
                 {
-                    LoadProfile = companyProfile.GetAsync,
-                    SaveProfile = companyProfile.SaveAsync
-                };
+                    var companyProfile = sp.GetRequiredService<ICompanyProfileService>();
+                    dialog.LoadProfile = companyProfile.GetAsync;
+                    dialog.SaveProfile = companyProfile.SaveAsync;
+                }
                 dialog.ShowDialog(shell);
             };
             return shell;

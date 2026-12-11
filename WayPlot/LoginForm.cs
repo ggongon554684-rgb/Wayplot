@@ -1,3 +1,4 @@
+using WayPlot.domain.Common;
 using WayPlot.domain.Contracts;
 using WayPlot.infrastructure.Data.Seed;
 using WayPlot.infrastructure.Tenancy;
@@ -20,9 +21,11 @@ public partial class LoginForm : DialogBase
     private readonly Func<LoginResult, MainShell> _shellFactory;
     private readonly IDealService _dealService;
     private readonly ILogger<LoginForm> _logger;
+    private readonly RegistrationClient? _registrationClient;
 
     public LoginForm(AuthClient auth, SessionStarter sessionStarter, TenantSeeder seeder,
-        Func<LoginResult, MainShell> shellFactory, IDealService dealService, ILogger<LoginForm> logger)
+        Func<LoginResult, MainShell> shellFactory, IDealService dealService, ILogger<LoginForm> logger,
+        RegistrationClient? registrationClient = null)
     {
         _auth = auth;
         _sessionStarter = sessionStarter;
@@ -30,6 +33,7 @@ public partial class LoginForm : DialogBase
         _shellFactory = shellFactory;
         _dealService = dealService;
         _logger = logger;
+        _registrationClient = registrationClient;
 
         Text = "WayPlot CRM";
         Heading = "Sign in";
@@ -81,14 +85,29 @@ public partial class LoginForm : DialogBase
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
-            RowCount = 2,
+            RowCount = 3,
             BackColor = Theme.Surface
         };
         cardBody.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
         cardBody.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         cardBody.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        cardBody.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        lnkRegister = new LinkLabel
+        {
+            Name = "lnkRegister",
+            AutoSize = true,
+            Text = "Register your business",
+            Font = Theme.Body,
+            ForeColor = Theme.Primary,
+            LinkColor = Theme.Primary,
+            ActiveLinkColor = Theme.PrimaryDark,
+            UseMnemonic = false,
+            Margin = new Padding(0, LogicalToDeviceUnits(Theme.SpaceSm), 0, 0)
+        };
+        lnkRegister.LinkClicked += (_, _) => OpenRegistration();
         cardBody.Controls.Add(section, 0, 0);
         cardBody.Controls.Add(lblMessage, 0, 1);
+        cardBody.Controls.Add(lnkRegister, 0, 2);
         card.Content.Controls.Add(cardBody);
 
         // The Fill card is added first so the Left brand panel docks first and claims its
@@ -130,19 +149,22 @@ public partial class LoginForm : DialogBase
                 return;
             }
 
-            lblMessage.Text = "Preparing your workspace...";
-            var seeded = await _seeder.SeedAsync(login.TenantName);
-            if (!seeded.Ok)
-                MessageBox.Show(this, seeded.Message, "WayPlot CRM", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-
-            _ = Task.Run(async () =>
+            if (login.Role != Roles.SuperAdmin)
             {
-                try { await _dealService.RefreshDealStatusesAsync(); }
-                catch (Exception ex)
+                lblMessage.Text = "Preparing your workspace...";
+                var seeded = await _seeder.SeedAsync(login.TenantName);
+                if (!seeded.Ok)
+                    MessageBox.Show(this, seeded.Message, "WayPlot CRM", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+
+                _ = Task.Run(async () =>
                 {
-                    _logger.LogWarning(ex, "Could not refresh deal statuses after sign-in for tenant {TenantId}.", login.TenantId);
-                }
-            });
+                    try { await _dealService.RefreshDealStatusesAsync(); }
+                    catch (Exception ex)
+                    {
+                        _logger.LogWarning(ex, "Could not refresh deal statuses after sign-in for tenant {TenantId}.", login.TenantId);
+                    }
+                });
+            }
 
             txtPass.Clear();
             OpenShell(login);
@@ -164,6 +186,12 @@ public partial class LoginForm : DialogBase
             if (!IsDisposed)
                 btnSignIn.Enabled = true;
         }
+    }
+
+    private void OpenRegistration()
+    {
+        using var dialog = new RegisterBusinessDialog(_registrationClient);
+        dialog.ShowDialog(this);
     }
 
     private void OpenShell(LoginResult login)

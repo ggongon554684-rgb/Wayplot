@@ -8,6 +8,7 @@ using WayPlot.domain.Services.Admin;
 using WayPlot.domain.Services.DataCollection;
 using WayPlot.domain.Services.Intelligence;
 using WayPlot.domain.Services.MainTransaction;
+using WayPlot.domain.Services.Platform;
 using WayPlot.infrastructure;
 using WayPlot.Presenters;
 using WayPlot.UI;
@@ -224,6 +225,17 @@ public static class AppModules
                     return view;
                 },
                 Roles.TenantAdmin)
-            .WithFeature(features => features.AdminReview && features.DealsPayments)
+            .WithFeature(features => features.AdminReview && features.DealsPayments),
+
+        AppModuleDescriptor.Create(
+                "admin-panel", "Admin Panel", NavSection.Admin, 30, Tier.A,
+                () =>
+                {
+                    var view = new AdminPanelView();
+                    view.Service = services.GetRequiredService<IPlatformAdminService>();
+                    return view;
+                },
+                Roles.SuperAdmin)
+            .WithPlatformOnly()
     ];
 }

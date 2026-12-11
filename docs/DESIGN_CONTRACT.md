@@ -400,3 +400,63 @@ The Actions card says the app prepares the text and records it; it does not send
   editor.
 - One additive migration `20261210144257_Phase4CampaignDeletion`, the
   `TenantMigrator.ExpectedLastMigration` bump, and the idempotent `docs/sql/phase4.sql`.
+
+## Super Admin panel (Run SA1)
+
+- **Master entities & enums:** New Master entity `TenantRegistration` (`Id`, `BusinessName`,
+  `ContactName`, `Email`, `Phone`, `PlanId`, `PaymentReference`, `Status`, `SubmittedAtUtc`,
+  `ReviewedByUserId?`, `ReviewedAtUtc?`, `RejectionReason?`, `TenantId?`, `ProvisioningNote?`).
+  `TenantRegistrationStatus` (`Pending`, `Approved`, `Rejected`) is stored as text (`nvarchar(30)`).
+  `SubscriptionStatus.Replaced` is appended last (stored as text); `Subscription.SuspendedReason`
+  (`nvarchar(500)`) records suspension reasons.
+- **Public registration:** `IPlatformAdminService.ListRegistrationPlansAsync()` and
+  `RegisterAsync(TenantRegistrationRequest)` are anonymous, exposed by `RegistrationsController`
+  (`api/v1/registrations`) with ASP.NET's built-in per-IP fixed-window rate limiter (`registration`:
+  5 requests / 10 minutes, queue 0, HTTP `429`). `RegistrationRules.Validate` validates lengths,
+  email/phone format, non-empty payment reference text (proof image upload deferred), and an active
+  plan. Duplicate `Pending` registrations for the same email return `RegistrationRules.DuplicateMessage`
+  without revealing other registrations.
+- **Approval, provisioning, retry, and rejection:** `ApproveAsync(ApproveRegistrationRequest)` requires
+  `Roles.SuperAdmin`, `PaymentConfirmed = true`, matching `PaymentReference`, and `PaidMonths` in
+  `{1, 3, 6, 12}`. It executes in order:
+  1. Creates `Tenant` (`Provisioning`) with a validated SQL identifier `DatabaseName`
+     (`TenantProvisioningRules.DatabaseName` / `IsValidDatabaseName`) and configured `Tenancy:ServerName`.
+  2. Provisions that single tenant via `ITenantProvisioner` (`TenantMigrator.ProvisionAsync`), reusing
+     `MigrateTenantAsync` and `ExpectedLastMigration` without seeding demo data and keeping `Status =
+     Provisioning` until completion.
+  3. Runs one Master transaction (`IPlatformUnitOfWork.ExecuteInTransactionAsync` sharing the
+     request-scoped `MasterDbContext` with Identity): inserts the `Active` `Subscription` and mirrors
+     `ExpiresAtUtc` onto `Tenant`, creates the `TenantAdmin` login (`ITenantLoginProvisioner` /
+     `MasterTenantLoginProvisioner`) with a 16-character cryptographically random temporary password
+     returned once and never stored in plain text, sets `Tenant.Status = Active`, and sets
+     `TenantRegistration.Status = Approved`.
+  Failures roll back the transaction (clearing the EF change tracker), mark `Tenant.Status = Failed`,
+  and keep `TenantRegistration.Status = Pending` with `ProvisioningNote` so `RetryProvisioningAsync`
+  reuses the same tenant and database. `RejectAsync` requires a reason (max 500) and creates nothing.
+  **Known gap:** no change-password path exists yet to rotate the temporary password.
+- **Plans:** `SavePlanAsync(PlanSaveRequest)` validates unique name (max 50, enforced by unique index
+  `IX_Plans_Name`), `Tier`, `MonthlyPrice >= 0`, and `IsActive`. Deactivating a plan blocks new
+  registrations and plan changes from picking it without affecting existing tenants.
+- **Subscriptions & read-only:** `RenewAsync` extends an active or expired subscription and mirrors
+  `ExpiresAtUtc` to `Tenant`. `ChangePlanAsync` marks the current subscription `Replaced` (flushing
+  the `UPDATE` before inserting the new row inside one transaction so `UX_Subscriptions_OneActivePerTenant`
+  is respected), never deletes subscriptions, and updates `Tenant.PlanId` (new tier applies at next
+  sign-in; downgrades retain tenant data). `SuspendAsync` requires a reason (max 500) and sets both
+  tenant and subscription to `Suspended` with `SuspendedReason`; `ReactivateAsync` restores both to
+  `Active` and clears `SuspendedReason`. `WorkspaceReadOnlyCheck.EvaluateAsync` orders non-`Replaced`
+  subscriptions ahead of `Replaced` history rows and delegates to `TenantReadOnlyPolicy.IsReadOnly`.
+- **Platform overview:** `GetOverviewAsync()` reads Master tables only: counts by `TenantStatus` and
+  `Tier`, pending registrations, active unexpired subscriptions, monthly recurring revenue (sum of
+  active unexpired subscriptions' plan prices), subscriptions expiring within
+  `PlatformOverviewRules.ExpiringWindowDays` (30), failed provisioning, and tenants below
+  `TenantMigrator.LatestSchemaVersion`.
+- **Authorization & desktop isolation:** `AdminPanelController` (`api/v1/admin`) requires
+  `[Authorize(Roles = Roles.SuperAdmin)]` and every Admin Panel service method refuses tenant roles.
+  `TenantAccessPolicy` continues to refuse `SuperAdmin` on all tenant data. Desktop registers one
+  `admin-panel` module (`WithPlatformOnly()`, visible only to `SuperAdmin`) backed exclusively by
+  `ApiPlatformAdminService` (no direct-DB mode, no `Api:Use*Api` flag, no Master connection string).
+  `LoginForm` adds a **Register your business** link opening Designer-based `RegisterBusinessDialog`.
+  `SessionStarter` starts `SuperAdmin` sessions without opening a tenant database.
+- **Master migration:** One strictly additive Master migration `20261211063649_AddTenantRegistrations`
+  plus idempotent `docs/sql/master_super_admin.sql`. Tenant migrations and
+  `TenantMigrator.ExpectedLastMigration` are untouched.

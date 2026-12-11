@@ -1,4 +1,6 @@
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.RateLimiting;
 using WayPlot.api.Auth;
 using WayPlot.api.Tenancy;
 using WayPlot.domain.Contracts;
@@ -27,6 +29,23 @@ builder.Services
     });
 builder.Services.AddAuthorization();
 
+// One built-in limiter for the anonymous registration endpoint: five requests per address every
+// ten minutes. No queue, so a refusal is immediate.
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("registration", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 5,
+                Window = TimeSpan.FromMinutes(10),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+});
+
 builder.Services.AddWayPlotInfrastructure(builder.Configuration.GetConnectionString("Master")!);
 
 // Request-scoped tenant graph for [Authorize] endpoints. The desktop client's singleton graph is
@@ -51,6 +70,7 @@ using (var scope = app.Services.CreateScope())
 app.UseAuthentication();
 app.UseMiddleware<TenantResolutionMiddleware>();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 app.MapControllers();
 app.Run();

@@ -1,4 +1,4 @@
-﻿#nullable disable
+#nullable disable
 using WayPlot.UI;
 
 namespace WayPlot
@@ -11,6 +11,7 @@ namespace WayPlot
         private TextBox txtPass;
         private StyledButton btnSignIn;
         private Label lblMessage;
+        private LinkLabel lnkRegister;
 
         protected override void Dispose(bool disposing)
         {

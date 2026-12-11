@@ -9,6 +9,7 @@ using WayPlot.domain.Services.Admin;
 using WayPlot.domain.Services.DataCollection;
 using WayPlot.domain.Services.Intelligence;
 using WayPlot.domain.Services.MainTransaction;
+using WayPlot.domain.Services.Platform;
 using WayPlot.UI;
 using WayPlot.Views;
 using Xunit;
@@ -51,16 +52,17 @@ public sealed class StructuralSmokeTests
     {
         var keys = Screens.Value.Select(item => item.Key).ToHashSet(StringComparer.Ordinal);
         foreach (var expected in new[] { "parcel-map", "contacts", "pipeline-summary", "deals",
-                     "commissions", "intelligence", "team", "review" })
+                     "commissions", "intelligence", "team", "review", "admin-panel" })
             Assert.Contains(expected, keys);
 
         var names = Dialogs.Value.Select(type => type.Name).ToHashSet(StringComparer.Ordinal);
-        foreach (var expected in new[] { "LoginForm", "AddLeadDialog", "ContactDialog", "ContactImportDialog",
-                     "DocumentsDialog", "PipelineStagesDialog", "CommissionRulesDialog", "CompanyProfileDialog",
-                     "TerminateDealDialog", "ChangePriceDialog", "ConfirmClosedDialog", "AttachLeadDialog",
-                     "CreateDealDialog", "LandownerPayoutsDialog", "LeadFileDialog", "LogInteractionDialog",
-                     "OwnerDialog", "ParcelDialog", "MoveStageDialog", "PhotoViewerDialog",
-                     "RecordLandownerPayoutDialog", "ReassignDialog", "RecordPaymentDialog",
+        foreach (var expected in new[] { "LoginForm", "RegisterBusinessDialog", "ApproveRegistrationDialog",
+                     "SubscriptionDialog", "PlanDialog", "CredentialsDialog", "AddLeadDialog", "ContactDialog",
+                     "ContactImportDialog", "DocumentsDialog", "PipelineStagesDialog", "CommissionRulesDialog",
+                     "CompanyProfileDialog", "TerminateDealDialog", "ChangePriceDialog", "ConfirmClosedDialog",
+                     "AttachLeadDialog", "CreateDealDialog", "LandownerPayoutsDialog", "LeadFileDialog",
+                     "LogInteractionDialog", "OwnerDialog", "ParcelDialog", "MoveStageDialog",
+                     "PhotoViewerDialog", "RecordLandownerPayoutDialog", "ReassignDialog", "RecordPaymentDialog",
                      "ReturnPaymentDialog", "SwitchLotDialog", "ServiceCaseDialog",
                      "ConfirmationDialog", "ReasonDialog" })
             Assert.Contains(expected, names);
@@ -371,7 +373,8 @@ public sealed class StructuralSmokeTests
             typeof(WayPlot.domain.Services.Actions.ActionInboxService),
             typeof(WayPlot.domain.Services.Campaigns.CampaignService),
             typeof(WayPlot.domain.Services.Campaigns.MessageService),
-            typeof(WayPlot.domain.Services.Campaigns.CampaignScoringRules)
+            typeof(WayPlot.domain.Services.Campaigns.CampaignScoringRules),
+            typeof(PlatformAdminService)
         })
             services[type] = RuntimeHelpers.GetUninitializedObject(type);
         // Presenters resolve the interfaces, so the same stand-in answers both names.
@@ -399,6 +402,7 @@ public sealed class StructuralSmokeTests
         services[typeof(WayPlot.domain.Services.Campaigns.ICampaignService)] =
             services[typeof(WayPlot.domain.Services.Campaigns.CampaignService)];
         services[typeof(IParcelPhotoService)] = services[typeof(ParcelPhotoService)];
+        services[typeof(IPlatformAdminService)] = services[typeof(PlatformAdminService)];
         return new DictionaryServices(services);
     }
 
