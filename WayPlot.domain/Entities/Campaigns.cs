@@ -46,7 +46,10 @@ public class Campaign : BaseEntity
     public Guid? SubmittedByStaffId { get; set; }
     public DateTime? ReviewedAtUtc { get; set; }
     public Guid? ReviewedByStaffId { get; set; }
-    /// <summary>How many recipients the audience held when the campaign was submitted.</summary>
+    /// <summary>
+    /// How many recipients the audience held at the last save. <c>SaveCampaignAsync</c> is the only
+    /// writer; submit and export re-check consent but do not change the count.
+    /// </summary>
     public int RecipientCount { get; set; }
     public DateTime? MarkedSentAtUtc { get; set; }
     public Guid? MarkedSentByStaffId { get; set; }
