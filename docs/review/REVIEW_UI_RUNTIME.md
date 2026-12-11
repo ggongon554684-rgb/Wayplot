@@ -1,4 +1,4 @@
-﻿# UI RUNTIME code review
+# UI RUNTIME code review
 
 Reviewed commit: `3fc82a1` (working tree contained uncommitted changes; review reflects the files as inspected)
 
@@ -8,14 +8,14 @@ Reviewed commit: `3fc82a1` (working tree contained uncommitted changes; review r
 
 **Evidence**
 
-[PipelineView.cs](../../WayPlot/Views/PipelineView.cs), `OnLoad`:
+[PipelineView.cs](../../WayPlot/Views/Shared/MainTransaction/PipelineView.cs), `OnLoad`:
 
 > 61: `protected override async void OnLoad(EventArgs e)`
 > 65: `if (_presenter is not null && !DesignMode)`
 > 67: `await LoadFiltersAsync();`
 > 68: `await ReloadAsync();`
 
-[PipelinePresenter.cs](../../WayPlot/Presenters/PipelinePresenter.cs), `LoadAsync`:
+[PipelinePresenter.cs](../../WayPlot/Presenters/Shared/MainTransaction/PipelinePresenter.cs), `LoadAsync`:
 
 > 35: `public async Task LoadAsync(PipelineFilter filter)`
 > 40: `var result = await leads.GetPipelineBoardAsync(filter);`

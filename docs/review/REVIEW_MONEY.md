@@ -1,4 +1,4 @@
-﻿# MONEY code review
+# MONEY code review
 
 Reviewed commit: `3fc82a1`
 
@@ -8,7 +8,7 @@ Reviewed commit: `3fc82a1`
 
 **Evidence**
 
-[CommissionService.cs](../../WayPlot.domain/Services/MainTransaction/CommissionService.cs), `PaidBlockedReason`:
+[CommissionService.cs](../../WayPlot.domain/Services/DealsPayments/CommissionService.cs), `PaidBlockedReason`:
 
 > 403: `if (payableTiming == CommissionPayableTiming.AfterDownPayment && deal.DownPayment > 0)`
 > 405: `var confirmed = deal.Payments`

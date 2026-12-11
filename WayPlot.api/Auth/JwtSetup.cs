@@ -2,8 +2,9 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
 using Microsoft.IdentityModel.Tokens;
-using WayPlot.domain.Contracts;
 using WayPlot.infrastructure.Tenancy;
+using WayPlot.domain.Common;
+using WayPlot.domain.Contracts.Common;
 
 namespace WayPlot.api.Auth;
 

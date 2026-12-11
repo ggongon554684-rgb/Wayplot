@@ -3,6 +3,9 @@ using WayPlot.domain.Entities;
 using WayPlot.domain.Repositories;
 using WayPlot.domain.Services.DataCollection;
 using WayPlot.domain.Services.MainTransaction;
+using WayPlot.domain.Common.Exceptions;
+using WayPlot.domain.Common.Security;
+using WayPlot.domain.Services.DealsPayments;
 
 namespace WayPlot.domain.Services.Actions;
 

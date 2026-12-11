@@ -2,10 +2,15 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Security;
 using WayPlot.domain.Common;
-using WayPlot.domain.Contracts;
 using WayPlot.UI;
+using WayPlot.domain.Contracts.DealsPayments;
+using WayPlot.domain.Entities;
+using WayPlot.UI.Controls;
+using WayPlot.UI.Dialogs;
+using WayPlot.UI.Forms;
+using WayPlot.UI.Infrastructure;
 
-namespace WayPlot.Views;
+namespace WayPlot.Views.Shared.Common;
 
 public partial class DocumentsDialog : DialogBase
 {

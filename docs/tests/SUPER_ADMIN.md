@@ -55,7 +55,7 @@ Status: implemented on `copilot/super-admin`, uncommitted and unstaged. The app 
 
 ## Automated checks
 
-Added `WayPlot.Tests/PlatformAdminTests.cs` (fake Master repositories, fake provisioner, fake login provisioner) and updated `ModuleAccessTests.cs`, `ShellVisibilityCharacterizationTests.cs`, `ShellM2Tests.cs`, and `StructuralSmokeTests.cs`:
+Added `WayPlot.Tests/Platform/PlatformAdminTests.cs` (fake Master repositories, fake provisioner, fake login provisioner) and updated `WayPlot.Tests/UI/ModuleAccessTests.cs`, `WayPlot.Tests/UI/ShellVisibilityCharacterizationTests.cs`, `WayPlot.Tests/UI/ShellM2Tests.cs`, and `WayPlot.Tests/UI/StructuralSmokeTests.cs`:
 
 - Registration validation, active-plan enforcement, and generic duplicate pending refusal.
 - Approval order (Provisioning -> single-tenant provision -> Subscription + TenantAdmin login -> Active -> Approved).

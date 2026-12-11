@@ -1,9 +1,16 @@
 using System.ComponentModel;
 using WayPlot.domain.Common;
-using WayPlot.domain.Contracts;
 using WayPlot.UI;
+using WayPlot.domain.Contracts.Admin;
+using WayPlot.domain.Contracts.Common;
+using WayPlot.domain.Entities;
+using WayPlot.domain.Master;
+using WayPlot.UI.Controls;
+using WayPlot.UI.Dialogs;
+using WayPlot.UI.Forms;
+using WayPlot.UI.Infrastructure;
 
-namespace WayPlot.Views;
+namespace WayPlot.Views.Shared.Common;
 
 /// <summary>
 /// The signed-in account behind the name in the top bar. It explains what the company profile is

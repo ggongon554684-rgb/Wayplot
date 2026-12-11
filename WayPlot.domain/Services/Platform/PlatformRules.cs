@@ -1,8 +1,9 @@
 using System.Text;
 using System.Text.RegularExpressions;
 using WayPlot.domain.Common;
-using WayPlot.domain.Contracts;
 using WayPlot.domain.Master;
+using WayPlot.domain.Contracts.Platform;
+using WayPlot.domain.Entities;
 
 namespace WayPlot.domain.Services.Platform;
 

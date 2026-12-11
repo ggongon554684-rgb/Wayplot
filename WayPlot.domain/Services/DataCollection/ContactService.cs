@@ -1,11 +1,15 @@
-﻿using System.Net.Mail;
+using System.Net.Mail;
 using WayPlot.domain.Common;
-using WayPlot.domain.Contracts;
 using WayPlot.domain.Entities;
 using WayPlot.domain.Events;
 using WayPlot.domain.Interfaces;
 using WayPlot.domain.Repositories;
-using CaptureResult = WayPlot.domain.Common.ServiceResult<WayPlot.domain.Contracts.CaptureContactResult>;
+using CaptureResult = WayPlot.domain.Common.ServiceResult<WayPlot.domain.Contracts.DataCollection.CaptureContactResult>;
+using WayPlot.domain.Common.Diagnostics;
+using WayPlot.domain.Common.Exceptions;
+using WayPlot.domain.Common.Security;
+using WayPlot.domain.Contracts.DataCollection;
+using WayPlot.domain.Contracts.DealsPayments;
 
 namespace WayPlot.domain.Services.DataCollection;
 

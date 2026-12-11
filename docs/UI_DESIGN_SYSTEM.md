@@ -17,7 +17,7 @@ with `EmitCompilerGeneratedFiles=true` produced
 `Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);` (line 26 of the generated file).
 The normal solution build then succeeded with 0 warnings and 0 errors.
 
-## 2. Tokens (`WayPlot/UI/Theme.cs`) — M1 navy/white bento
+## 2. Tokens (`WayPlot/UI/Theme/Theme.cs`) — M1 navy/white bento
 
 | Token | Value | Use |
 |---|---|---|
@@ -144,7 +144,7 @@ the reason "Plan information is unavailable." rather than being guessed.
 `Surface`, `TextPrimary` and `TextMuted` already existed in Phase 1 and are reused rather than
 redeclared. New features use these names, never raw hex.
 
-## 7. StatusStyleRegistry (`WayPlot/UI/StatusStyleRegistry.cs`)
+## 7. StatusStyleRegistry (`WayPlot/UI/Theme/StatusStyleRegistry.cs`)
 
 `Register(category, value, colour)` adds or replaces a mapping; `Resolve(category, value)`
 returns the colour or `Theme.TextMuted` for an unknown category/value. Lookup is

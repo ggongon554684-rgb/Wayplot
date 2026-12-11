@@ -55,7 +55,7 @@ card and row keys as one started from the table.
 
 ## 3. MVC split: the Campaigns screen rules left the view
 
-New `WayPlot/Presenters/Admin/Campaigns/CampaignsScreenState.cs`:
+New `WayPlot/Presenters/Shared/Campaigns/CampaignsScreenState.cs`:
 
 - `CampaignFilter` — `Active`, `Finished`, `Cancelled`, `Archived` (moved out of the view).
 - `CampaignButtonState(Visible, Enabled, Reason)`.
@@ -81,21 +81,21 @@ Rules kept exactly as before, plus the Phase 4 delete rule:
 
 Created:
 
-- `WayPlot/Presenters/Admin/Campaigns/CampaignsScreenState.cs`
-- `WayPlot.Tests/CampaignsScreenStateTests.cs`
+- `WayPlot/Presenters/Shared/Campaigns/CampaignsScreenState.cs`
+- `WayPlot.Tests/Campaigns/CampaignsScreenStateTests.cs`
 - `docs/tests/PHASE_4B_CAMPAIGN_FLOW.md`
 
 Modified:
 
 - `WayPlot.domain/Services/Campaigns/CampaignService.cs` — `Validate` allows an empty draft body.
-- `WayPlot/Presenters/Admin/Campaigns/CampaignsPresenter.cs` — `SaveAsync` creates the draft, saves
+- `WayPlot/Presenters/Shared/Campaigns/CampaignsPresenter.cs` — `SaveAsync` creates the draft, saves
   it, then stores the audience snapshot.
-- `WayPlot/Views/Admin/Campaigns/CampaignsView.cs` — `ApplyAvailability` and `MatchesSelectedFilter`
+- `WayPlot/Views/Shared/Campaigns/CampaignsView.cs` — `ApplyAvailability` and `MatchesSelectedFilter`
   use the new presentation class; local filter enum removed.
-- `WayPlot/Views/Admin/Campaigns/CampaignDialog.cs` — `Save` no longer requires the message.
-- `WayPlot/Views/Admin/BusinessIntelligence/BiChartDetailDialog.cs` — `Create campaign from this`,
+- `WayPlot/Views/Shared/Campaigns/CampaignDialog.cs` — `Save` no longer requires the message.
+- `WayPlot/Views/Shared/BusinessIntelligence/BiChartDetailDialog.cs` — `Create campaign from this`,
   `RequestedCampaign`, `ShowChart(..., canCreateCampaign)`.
-- `WayPlot/Views/Admin/BusinessIntelligence/BusinessIntelligenceView.cs` — passes the seed from the
+- `WayPlot/Views/Shared/BusinessIntelligence/BusinessIntelligenceView.cs` — passes the seed from the
   enlarged chart.
 - `docs/DESIGN_CONTRACT.md` — one sentence on the draft body rule.
 

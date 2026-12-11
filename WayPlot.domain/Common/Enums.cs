@@ -1,3 +1,5 @@
+using WayPlot.domain.Entities;
+
 namespace WayPlot.domain.Common;
 
 public enum Tier { A = 1, B = 2, C = 3 }

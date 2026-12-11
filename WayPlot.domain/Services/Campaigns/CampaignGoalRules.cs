@@ -1,6 +1,6 @@
 using WayPlot.domain.Common;
-using WayPlot.domain.Contracts;
 using WayPlot.domain.Entities;
+using WayPlot.domain.Contracts.Campaigns;
 
 namespace WayPlot.domain.Services.Campaigns;
 

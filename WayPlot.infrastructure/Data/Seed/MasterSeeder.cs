@@ -4,6 +4,8 @@ using Microsoft.Extensions.DependencyInjection;
 using WayPlot.domain.Common;
 using WayPlot.domain.Master;
 using WayPlot.infrastructure.Identity;
+using WayPlot.domain.Common.Security;
+using WayPlot.domain.Entities;
 
 namespace WayPlot.infrastructure.Data.Seed;
 

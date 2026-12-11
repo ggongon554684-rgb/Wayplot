@@ -1,8 +1,10 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using WayPlot.domain.Common;
-using WayPlot.domain.Contracts;
-using WayPlot.domain.Services.Intelligence;
+using WayPlot.domain.Common.Security;
+using WayPlot.domain.Contracts.BusinessIntelligence;
+using WayPlot.domain.Contracts.Common;
+using WayPlot.domain.Services.BusinessIntelligence;
 
 namespace WayPlot.api.Controllers.Shared.BusinessIntelligence;
 

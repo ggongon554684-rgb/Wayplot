@@ -19,7 +19,7 @@ and parcels, and the owner sees roll-up figures. Five use cases sit in the map:
 
 ## What the code already has
 
-- `Branch` entity with `Name` only (`WayPlot.domain/Entities/Platform.cs`).
+- `Branch` entity with `Name` only (`WayPlot.domain/Entities/Admin/TenantWorkspace.cs`).
 - `Staff.BranchId`, and the Team screen can move a staff member to another branch when the plan has
   `Branching` (`StaffService.ChangeBranchAsync`).
 - `ITenantFeatures.Branching` is true from `Tier.C` and gates the branch controls that exist.

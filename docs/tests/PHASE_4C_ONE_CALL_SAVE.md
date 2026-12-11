@@ -59,20 +59,20 @@ Created:
 
 Modified:
 
-- `WayPlot.domain/Entities/Campaigns.cs` — `PromotionsJson` removed; `Promotions` collection and the
+- `WayPlot.domain/Entities/Campaigns/Campaigns.cs` — `PromotionsJson` removed; `Promotions` collection and the
   `CampaignPromotion` entity added.
 - `WayPlot.domain/Services/Campaigns/CampaignService.cs` — `SaveCampaignAsync`,
   `ReplacePromotionsAsync`, `PromotionsOf`; the JSON helpers are gone.
 - `WayPlot.domain/Services/Campaigns/ICampaignService.cs` — `SaveCampaignAsync`.
-- `WayPlot.domain/Repositories/Repositories.cs` — promotions read/add/remove.
+- `WayPlot.domain/Repositories/Campaigns/ICampaignRepositories.cs` — promotions read/add/remove.
 - `WayPlot.infrastructure/Data/TenantDbContext.cs` — `CampaignPromotions` set, configuration, index.
-- `WayPlot.infrastructure/Repositories/CampaignRepositories.cs` — promotions, and `Include` on the
+- `WayPlot.infrastructure/Repositories/Campaigns/CampaignRepositories.cs` — promotions, and `Include` on the
   campaign reads.
 - `WayPlot.infrastructure/Tenancy/TenantMigrator.cs` — expected last migration.
-- `WayPlot/ApiCampaignService.cs` — `SaveCampaignAsync` route.
+- `WayPlot/Api/Campaigns/ApiCampaignService.cs` — `SaveCampaignAsync` route.
 - `WayPlot.api/Controllers/Shared/Campaigns/CampaignsController.cs` — `POST save`.
-- `WayPlot/Presenters/Admin/Campaigns/CampaignsPresenter.cs` — one call.
-- `WayPlot.Tests/CampaignTests.cs` — promotion fakes, a failing save, the transaction rollback in the
+- `WayPlot/Presenters/Shared/Campaigns/CampaignsPresenter.cs` — one call.
+- `WayPlot.Tests/Campaigns/CampaignTests.cs` — promotion fakes, a failing save, the transaction rollback in the
   fake unit of work, and two new tests.
 
 ## Methods added

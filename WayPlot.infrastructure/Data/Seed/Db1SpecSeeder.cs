@@ -1,13 +1,15 @@
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using WayPlot.domain.Common;
-using WayPlot.domain.Contracts;
 using WayPlot.domain.Entities;
 using WayPlot.domain.Interfaces;
 using WayPlot.domain.Services.DataCollection;
 using WayPlot.domain.Services.MainTransaction;
-using WayPlot.infrastructure.Data;
 using WayPlot.infrastructure.Tenancy;
+using WayPlot.domain.Contracts.DealsPayments;
+using WayPlot.domain.Contracts.MainTransaction;
+using WayPlot.domain.Master;
+using WayPlot.domain.Services.DealsPayments;
 
 namespace WayPlot.infrastructure.Data.Seed;
 

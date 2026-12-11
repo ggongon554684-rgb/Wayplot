@@ -1,66 +1,4 @@
-# WayPlot — project tree and layer map
-
-Multi-tenant desktop CRM for land and real estate businesses, on .NET 10. Staff sign in; customers
-and landowners are records and never log in. The desktop app can talk to the database directly or
-through `WayPlot.api`.
-
-This file lists every file Git tracks, grouped by folder. `bin/`, `obj/` and other generated files are
-not tracked and are not shown.
-
-## The four projects
-
-| Project | Kind | What lives here |
-| --- | --- | --- |
-| `WayPlot.domain` | class library | Entities, contracts, service rules, repository interfaces, pure helpers (scoring, schedules, audience, BI calculator). No UI, no database code. |
-| `WayPlot.infrastructure` | class library | EF Core `TenantDbContext` and `MasterDbContext`, repositories, migrations, seeding, the tenant migrator, and the API-backed service implementations. |
-| `WayPlot.api` | ASP.NET Core | Thin controllers per area (`api/v1/...`), JWT auth, request-scoped tenant session, `ServiceResult` envelope. |
-| `WayPlot` | WinForms | Shell, screens, dialog boxes, presenters, the shared design system, and the API clients. |
-| `WayPlot.Tests` | xUnit | Headless tests for rules, layouts and API mapping. |
-
-## How one request flows
-
-WinForms screen → presenter → `I<Area>Service`
-(`WayPlot.domain/Services/<Area>/`) → unit of work (`ExecuteInTransactionAsync`, Version token) →
-EF repositories → tenant database.
-
-When the API is switched on for an area, the same interface is implemented in `WayPlot/Api*Service.cs`
-and calls Go to `WayPlot.api/Controllers/<Area>/`, which calls the same domain service in-process.
-
-## Where the rules live
-
-- Role and scope checks: `TenantAccessPolicy` (used by every service, never by a view).
-- Service results: `ServiceResult<T>` with `Ok`, `Message`, `Value`.
-- Business rules: `WayPlot.domain/Services/**` only.
-- Presentation decisions (which button, which reason): `WayPlot/Presenters/**`, for example
-  `CampaignsScreenState`.
-- Shared UI tokens and controls: `WayPlot/UI/**`.
-- Contract text: `docs/DESIGN_CONTRACT.md`.
-
-## Folder map
-
-| Folder | Purpose |
-| --- | --- |
-| `WayPlot.domain/Common` | `BaseEntity`, enums, clock, result types. |
-| `WayPlot.domain/Contracts` | DTOs and request records per area. |
-| `WayPlot.domain/Entities` | Tables as classes. |
-| `WayPlot.domain/Services` | One folder per area: Contacts, Deals, Campaigns, Intelligence, and so on. |
-| `WayPlot.domain/Repositories` | Interfaces the unit of work exposes. |
-| `WayPlot.infrastructure/Data` | DbContexts, model configuration, design-time factories, seed data. |
-| `WayPlot.infrastructure/Migrations` | Master and tenant migrations. Tenant migrations are applied by `TenantMigrator`. |
-| `WayPlot.infrastructure/Repositories` | EF implementations of the repository interfaces. |
-| `WayPlot.infrastructure/Tenancy` | Tenant resolution, connection, migration, API service shims. |
-| `WayPlot.api/Controllers` | One folder per area, grouped by tenant tier. |
-| `WayPlot/Views` | Screens and dialogs, with their designer files. |
-| `WayPlot/Presenters` | Screen logic that must not sit in a view. |
-| `WayPlot/UI` | Theme, controls, helpers shared by every screen. |
-| `WayPlot.Tests` | Tests, named after the rule or screen they cover. |
-| `docs` | Contract, design system, reviews, checklists and SQL scripts. |
-| `docs/tests` | One checklist per run. |
-| `docs/sql` | Idempotent scripts for schema changes and data checks. |
-
-## File tree
-
-+-- .github/
+# WayPlot — pro+-- .github/
 |   \-- copilot-instructions.md
 +-- docs/
 |   +-- review/
@@ -70,12 +8,16 @@ and calls Go to `WayPlot.api/Controllers/<Area>/`, which calls the same domain s
 |   |   +-- REVIEW_DATA_AND_STARTUP.md
 |   |   +-- REVIEW_MONEY.md
 |   |   +-- REVIEW_SPEC_CONFORMANCE.md
-|   |   \-- REVIEW_UI_RUNTIME.md
+|   |   +-- REVIEW_UI_RUNTIME.md
+|   |   \-- TREE1_PLAN.md
 |   +-- sql/
+|   |   +-- campaign_redesign.sql
 |   |   +-- l1_checks.sql
 |   |   +-- l2_checks.sql
+|   |   +-- master_super_admin.sql
 |   |   +-- phase4.sql
 |   |   +-- phase4c_promotions.sql
+|   |   +-- phase5.sql
 |   |   +-- run_a_checks.sql
 |   |   +-- run_a_staff_fk_script.sql
 |   |   +-- s1_email_checks.sql
@@ -91,6 +33,7 @@ and calls Go to `WayPlot.api/Controllers/<Area>/`, which calls the same domain s
 |   |   +-- API_PASS_2D_LIVE.md
 |   |   +-- API_PASS_2E_LIVE.md
 |   |   +-- API_PASS_B_LIVE.md
+|   |   +-- CAMPAIGN_REDESIGN.md
 |   |   +-- DB1.md
 |   |   +-- FIX1.md
 |   |   +-- FIX2.md
@@ -107,20 +50,25 @@ and calls Go to `WayPlot.api/Controllers/<Area>/`, which calls the same domain s
 |   |   +-- PHASE_4_CAMPAIGNS.md
 |   |   +-- PHASE_4B_CAMPAIGN_FLOW.md
 |   |   +-- PHASE_4C_ONE_CALL_SAVE.md
+|   |   +-- PHASE_4D_ONE_AUDIENCE_WRITER.md
+|   |   +-- PHASE_5_3NF.md
 |   |   +-- PIPELINE-SUMMARY.md
 |   |   +-- S1.md
 |   |   +-- SERVICE_CASES.md
+|   |   +-- SUPER_ADMIN.md
 |   |   \-- T1.md
 |   +-- DB_RESET.md
 |   +-- DESIGN_CONTRACT.md
 |   +-- FIX_ROUND_2.md
 |   +-- GIT_SECRET_CLEANUP.md
 |   +-- GIT_STATUS.md
+|   +-- PROJECT_TREE.md
 |   +-- SCHEMA_AUDIT.md
 |   +-- SCHEMA_FIX_PROMPT.md
 |   +-- SEED_DATA_SPEC.md
 |   +-- TESTING.md
 |   +-- TIER_A_STATUS.md
+|   +-- TIER_C_LAYOUT.md
 |   +-- UI_DESIGN_SYSTEM.md
 |   +-- UI_EXTENSION_GUIDE.md
 |   +-- UI_INVENTORY.md
@@ -131,6 +79,39 @@ and calls Go to `WayPlot.api/Controllers/<Area>/`, which calls the same domain s
 |   +-- diagnose-interaction-directions.sql
 |   \-- reset-db.ps1
 +-- WayPlot/
+|   +-- Api/
+|   |   +-- Actions/
+|   |   |   +-- ApiActionInboxService.cs
+|   |   |   \-- ApiActionRulesService.cs
+|   |   +-- Admin/
+|   |   |   +-- ApiCompanyProfileService.cs
+|   |   |   +-- ApiPipelineConfigService.cs
+|   |   |   \-- ApiStaffService.cs
+|   |   +-- Auth/
+|   |   |   \-- AuthClient.cs
+|   |   +-- BusinessIntelligence/
+|   |   |   +-- ApiBusinessIntelligenceService.cs
+|   |   |   \-- ApiLeadScoringRulesService.cs
+|   |   +-- Campaigns/
+|   |   |   +-- ApiCampaignService.cs
+|   |   |   \-- ApiMessageService.cs
+|   |   +-- DataCollection/
+|   |   |   +-- ApiContactService.cs
+|   |   |   +-- ApiParcelPhotoService.cs
+|   |   |   \-- ApiParcelService.cs
+|   |   +-- DealsPayments/
+|   |   |   +-- ApiCommissionService.cs
+|   |   |   +-- ApiDealService.cs
+|   |   |   +-- ApiDocumentService.cs
+|   |   |   \-- ApiLandownerPayoutService.cs
+|   |   +-- MainTransaction/
+|   |   |   +-- ApiInteractionService.cs
+|   |   |   +-- ApiLeadService.cs
+|   |   |   \-- ApiServiceCaseService.cs
+|   |   +-- Platform/
+|   |   |   +-- ApiPlatformAdminService.cs
+|   |   |   \-- RegistrationClient.cs
+|   |   \-- ApiCall.cs
 |   +-- assets/
 |   |   +-- leaflet/
 |   |   |   +-- images/
@@ -148,116 +129,137 @@ and calls Go to `WayPlot.api/Controllers/<Area>/`, which calls the same domain s
 |   |       \-- map.js
 |   +-- Presenters/
 |   |   +-- Admin/
-|   |   |   +-- AdminReview/
-|   |   |   |   \-- AdminReviewPresenter.cs
+|   |   |   \-- Admin/
+|   |   |       +-- AdminReviewPresenter.cs
+|   |   |       \-- TeamAdminPresenter.cs
+|   |   +-- Shared/
+|   |   |   +-- Actions/
+|   |   |   |   \-- ActionInboxPresenter.cs
 |   |   |   +-- BusinessIntelligence/
 |   |   |   |   \-- BusinessIntelligencePresenter.cs
 |   |   |   +-- Campaigns/
 |   |   |   |   +-- CampaignsPresenter.cs
 |   |   |   |   \-- CampaignsScreenState.cs
-|   |   |   \-- Team/
-|   |   |       \-- TeamAdminPresenter.cs
-|   |   +-- Shared/
-|   |   |   +-- Commissions/
-|   |   |   |   \-- CommissionsPresenter.cs
-|   |   |   +-- Contacts/
-|   |   |   |   \-- ContactsPresenter.cs
-|   |   |   +-- Deals/
-|   |   |   |   \-- DealsPresenter.cs
-|   |   |   +-- Parcels/
+|   |   |   +-- DataCollection/
+|   |   |   |   +-- ContactsPresenter.cs
 |   |   |   |   +-- ParcelGeoJsonBuilder.cs
 |   |   |   |   \-- ParcelMapPresenter.cs
-|   |   |   \-- Pipeline/
+|   |   |   +-- DealsPayments/
+|   |   |   |   +-- CommissionsPresenter.cs
+|   |   |   |   \-- DealsPresenter.cs
+|   |   |   \-- MainTransaction/
 |   |   |       +-- PipelinePresenter.cs
 |   |   |       \-- PipelineSummaryPresenter.cs
-|   |   +-- Staff/
-|   |   |   \-- ActionInbox/
-|   |   |       \-- ActionInboxPresenter.cs
-|   |   +-- MainShellPresenter.cs
-|   |   \-- StaffRolePolicy.cs
+|   |   \-- Shell/
+|   |       +-- MainShellPresenter.cs
+|   |       \-- StaffRolePolicy.cs
+|   +-- Shell/
+|   |   +-- AppModules.cs
+|   |   \-- AppScreenExtensions.cs
+|   +-- Support/
+|   |   \-- PhotoProcessor.cs
 |   +-- UI/
-|   |   +-- AccessRequirement.cs
-|   |   +-- AppLog.cs
-|   |   +-- AppModuleDescriptor.cs
-|   |   +-- AsyncUiEvent.cs
-|   |   +-- AvatarBadge.cs
-|   |   +-- BentoGrid.cs
-|   |   +-- BiChartControl.cs
-|   |   +-- BiKpiCard.cs
-|   |   +-- ButtonKind.cs
-|   |   +-- Card.cs
-|   |   +-- CommissionPresentation.cs
-|   |   +-- ConfirmationDialog.cs
-|   |   +-- ContactDetailPresentation.cs
-|   |   +-- ContactsDetailPresentation.cs
-|   |   +-- ContactsListState.cs
-|   |   +-- DealActionPresentation.cs
-|   |   +-- DealCardControl.cs
-|   |   +-- DealCardControl.Designer.cs
-|   |   +-- DetailSection.cs
-|   |   +-- DialogBase.cs
-|   |   +-- DocumentTempFiles.cs
-|   |   +-- FieldRow.cs
-|   |   +-- FilterCardLayout.cs
-|   |   +-- FlatSplitContainer.cs
-|   |   +-- FormHelpers.cs
-|   |   +-- FormSection.cs
-|   |   +-- HeatRankList.cs
-|   |   +-- InquiryHeatMap.cs
-|   |   +-- IParcelMapControl.cs
-|   |   +-- IScreenView.cs
-|   |   +-- LeadCardControl.cs
-|   |   +-- LeadCardControl.Designer.cs
-|   |   +-- LeadStagePresentation.cs
-|   |   +-- LeafletMapControl.cs
-|   |   +-- LeafletMapControl.Designer.cs
-|   |   +-- ListScreenLayout.cs
-|   |   +-- MapTileOptions.cs
-|   |   +-- MenuLifetime.cs
-|   |   +-- ModuleAccess.cs
-|   |   +-- MoneyBarControl.cs
-|   |   +-- MoneyBarControl.Designer.cs
-|   |   +-- NavSidebar.cs
-|   |   +-- OrderedSlotPanel.cs
-|   |   +-- ParcelColors.cs
-|   |   +-- ParcelMapPresentation.cs
-|   |   +-- ParcelPickerControl.cs
-|   |   +-- ParcelPickerControl.Designer.cs
-|   |   +-- PipelineColumnControl.cs
-|   |   +-- PipelineColumnControl.Designer.cs
-|   |   +-- PipelineSummaryPresentation.cs
-|   |   +-- PipelineSummaryState.cs
-|   |   +-- ReasonDialog.cs
-|   |   +-- RecipientCardControl.cs
-|   |   +-- ReminderBell.cs
-|   |   +-- ReminderPopup.cs
-|   |   +-- ReminderText.cs
-|   |   +-- RoundedPanel.cs
-|   |   +-- ScreenExtensionContribution.cs
-|   |   +-- ScreenExtensions.cs
-|   |   +-- SlotKeys.cs
-|   |   +-- StateOverlay.cs
-|   |   +-- StatTile.cs
-|   |   +-- StatusChip.cs
-|   |   +-- StatusPill.cs
-|   |   +-- StatusStyleRegistry.cs
-|   |   +-- StyledButton.cs
-|   |   +-- SummaryTile.cs
-|   |   +-- Theme.cs
-|   |   \-- ValidationRules.cs
+|   |   +-- Access/
+|   |   |   +-- AccessRequirement.cs
+|   |   |   +-- AppModuleDescriptor.cs
+|   |   |   +-- ModuleAccess.cs
+|   |   |   +-- ScreenExtensionContribution.cs
+|   |   |   +-- ScreenExtensions.cs
+|   |   |   \-- SlotKeys.cs
+|   |   +-- Controls/
+|   |   |   +-- AvatarBadge.cs
+|   |   |   +-- BentoGrid.cs
+|   |   |   +-- BiChartControl.cs
+|   |   |   +-- BiKpiCard.cs
+|   |   |   +-- Card.cs
+|   |   |   +-- DealCardControl.cs
+|   |   |   +-- DealCardControl.Designer.cs
+|   |   |   +-- DetailSection.cs
+|   |   |   +-- FlatSplitContainer.cs
+|   |   |   +-- FormSection.cs
+|   |   |   +-- HeatRankList.cs
+|   |   |   +-- InquiryHeatMap.cs
+|   |   |   +-- LeadCardControl.cs
+|   |   |   +-- LeadCardControl.Designer.cs
+|   |   |   +-- MoneyBarControl.cs
+|   |   |   +-- MoneyBarControl.Designer.cs
+|   |   |   +-- NavSidebar.cs
+|   |   |   +-- ParcelPickerControl.cs
+|   |   |   +-- ParcelPickerControl.Designer.cs
+|   |   |   +-- PipelineColumnControl.cs
+|   |   |   +-- PipelineColumnControl.Designer.cs
+|   |   |   +-- RecipientCardControl.cs
+|   |   |   +-- ReminderBell.cs
+|   |   |   +-- ReminderPopup.cs
+|   |   |   +-- RoundedPanel.cs
+|   |   |   +-- StatTile.cs
+|   |   |   +-- StatusChip.cs
+|   |   |   +-- StatusPill.cs
+|   |   |   +-- StyledButton.cs
+|   |   |   \-- SummaryTile.cs
+|   |   +-- Dialogs/
+|   |   |   +-- ConfirmationDialog.cs
+|   |   |   +-- DialogBase.cs
+|   |   |   \-- ReasonDialog.cs
+|   |   +-- Forms/
+|   |   |   +-- FieldRow.cs
+|   |   |   +-- FormHelpers.cs
+|   |   |   \-- ValidationRules.cs
+|   |   +-- Infrastructure/
+|   |   |   +-- AppLog.cs
+|   |   |   +-- AsyncUiEvent.cs
+|   |   |   +-- DocumentTempFiles.cs
+|   |   |   +-- IScreenView.cs
+|   |   |   \-- MenuLifetime.cs
+|   |   +-- Layout/
+|   |   |   +-- FilterCardLayout.cs
+|   |   |   +-- ListScreenLayout.cs
+|   |   |   +-- OrderedSlotPanel.cs
+|   |   |   \-- StateOverlay.cs
+|   |   +-- Maps/
+|   |   |   +-- IParcelMapControl.cs
+|   |   |   +-- LeafletMapControl.cs
+|   |   |   +-- LeafletMapControl.Designer.cs
+|   |   |   +-- MapTileOptions.cs
+|   |   |   \-- ParcelMapPresentation.cs
+|   |   +-- Presentation/
+|   |   |   +-- CommissionPresentation.cs
+|   |   |   +-- ContactDetailPresentation.cs
+|   |   |   +-- ContactsDetailPresentation.cs
+|   |   |   +-- ContactsListState.cs
+|   |   |   +-- DealActionPresentation.cs
+|   |   |   +-- LeadStagePresentation.cs
+|   |   |   +-- PipelineSummaryPresentation.cs
+|   |   |   +-- PipelineSummaryState.cs
+|   |   |   \-- ReminderText.cs
+|   |   \-- Theme/
+|   |       +-- ButtonKind.cs
+|   |       +-- ParcelColors.cs
+|   |       +-- StatusStyleRegistry.cs
+|   |       \-- Theme.cs
 |   +-- Views/
 |   |   +-- Admin/
+|   |   |   \-- Admin/
+|   |   |       +-- AdminReviewView.cs
+|   |   |       +-- AdminReviewView.Designer.cs
+|   |   |       +-- StaffAccountDialog.cs
+|   |   |       +-- TeamAdminView.cs
+|   |   |       \-- TeamAdminView.Designer.cs
+|   |   +-- Auth/
+|   |   |   +-- LoginForm.cs
+|   |   |   +-- LoginForm.Designer.cs
+|   |   |   \-- LoginForm.resx
+|   |   +-- Public/
+|   |   |   \-- Registration/
+|   |   |       +-- RegisterBusinessDialog.cs
+|   |   |       \-- RegisterBusinessDialog.Designer.cs
+|   |   +-- Shared/
 |   |   |   +-- Actions/
 |   |   |   |   +-- ActionRulesDialog.cs
 |   |   |   |   +-- ActionRulesDialog.Designer.cs
 |   |   |   |   +-- ActionRulesDialog.resx
 |   |   |   |   +-- ActionsView.cs
-|   |   |   |   +-- ActionsView.Designer.cs
-|   |   |   |   +-- LeadScoringRulesDialog.cs
-|   |   |   |   \-- LeadScoringRulesDialog.Designer.cs
-|   |   |   +-- AdminReview/
-|   |   |   |   +-- AdminReviewView.cs
-|   |   |   |   \-- AdminReviewView.Designer.cs
+|   |   |   |   \-- ActionsView.Designer.cs
 |   |   |   +-- BusinessIntelligence/
 |   |   |   |   +-- BiChartDetailDialog.cs
 |   |   |   |   +-- BiChartDetailDialog.Designer.cs
@@ -266,33 +268,21 @@ and calls Go to `WayPlot.api/Controllers/<Area>/`, which calls the same domain s
 |   |   |   |   +-- BusinessIntelligenceView.cs
 |   |   |   |   \-- BusinessIntelligenceView.Designer.cs
 |   |   |   +-- Campaigns/
+|   |   |   |   +-- CampaignAudienceDialog.cs
 |   |   |   |   +-- CampaignDeletionDialog.cs
 |   |   |   |   +-- CampaignDialog.cs
 |   |   |   |   +-- CampaignDialog.Designer.cs
 |   |   |   |   +-- CampaignsView.cs
 |   |   |   |   \-- CampaignsView.Designer.cs
-|   |   |   +-- Commissions/
-|   |   |   |   +-- CommissionRulesDialog.cs
-|   |   |   |   \-- CommissionRulesDialog.Designer.cs
-|   |   |   +-- Company/
-|   |   |   |   +-- CompanyProfileDialog.cs
-|   |   |   |   \-- CompanyProfileDialog.Designer.cs
-|   |   |   \-- Team/
-|   |   |       +-- StaffAccountDialog.cs
-|   |   |       +-- TeamAdminView.cs
-|   |   |       \-- TeamAdminView.Designer.cs
-|   |   +-- Shared/
-|   |   |   +-- Commissions/
-|   |   |   |   +-- CommissionsView.cs
-|   |   |   |   +-- CommissionsView.Designer.cs
-|   |   |   |   \-- CommissionsView.resx
 |   |   |   +-- Common/
 |   |   |   |   +-- AccountDialog.cs
+|   |   |   |   +-- CompanyProfileDialog.cs
+|   |   |   |   +-- CompanyProfileDialog.Designer.cs
 |   |   |   |   +-- DocumentsDialog.cs
-|   |   |   |   +-- DocumentsDialog.Designer.cs
-|   |   |   |   +-- ReassignDialog.cs
-|   |   |   |   \-- ReassignDialog.Designer.cs
-|   |   |   +-- Contacts/
+|   |   |   |   \-- DocumentsDialog.Designer.cs
+|   |   |   +-- DataCollection/
+|   |   |   |   +-- ChangePriceDialog.cs
+|   |   |   |   +-- ChangePriceDialog.Designer.cs
 |   |   |   |   +-- ContactDialog.cs
 |   |   |   |   +-- ContactDialog.Designer.cs
 |   |   |   |   +-- ContactDialog.resx
@@ -302,10 +292,23 @@ and calls Go to `WayPlot.api/Controllers/<Area>/`, which calls the same domain s
 |   |   |   |   +-- ContactsView.cs
 |   |   |   |   +-- ContactsView.Designer.cs
 |   |   |   |   +-- ContactsView.resx
-|   |   |   |   +-- LogInteractionDialog.cs
-|   |   |   |   +-- LogInteractionDialog.Designer.cs
-|   |   |   |   \-- LogInteractionDialog.resx
-|   |   |   +-- Deals/
+|   |   |   |   +-- OwnerDialog.cs
+|   |   |   |   +-- OwnerDialog.Designer.cs
+|   |   |   |   +-- ParcelDialog.cs
+|   |   |   |   +-- ParcelDialog.Designer.cs
+|   |   |   |   +-- ParcelMapView.cs
+|   |   |   |   +-- ParcelMapView.Designer.cs
+|   |   |   |   +-- ParcelMapView.resx
+|   |   |   |   +-- PhotoViewerDialog.cs
+|   |   |   |   +-- PhotoViewerDialog.Designer.cs
+|   |   |   |   +-- ReassignDialog.cs
+|   |   |   |   \-- ReassignDialog.Designer.cs
+|   |   |   +-- DealsPayments/
+|   |   |   |   +-- CommissionRulesDialog.cs
+|   |   |   |   +-- CommissionRulesDialog.Designer.cs
+|   |   |   |   +-- CommissionsView.cs
+|   |   |   |   +-- CommissionsView.Designer.cs
+|   |   |   |   +-- CommissionsView.resx
 |   |   |   |   +-- ConfirmClosedDialog.cs
 |   |   |   |   +-- ConfirmClosedDialog.Designer.cs
 |   |   |   |   +-- CreateDealDialog.cs
@@ -322,73 +325,41 @@ and calls Go to `WayPlot.api/Controllers/<Area>/`, which calls the same domain s
 |   |   |   |   +-- ReturnPaymentDialog.Designer.cs
 |   |   |   |   +-- TerminateDealDialog.cs
 |   |   |   |   \-- TerminateDealDialog.Designer.cs
-|   |   |   +-- Leads/
-|   |   |   |   +-- AddLeadDialog.cs
-|   |   |   |   +-- AddLeadDialog.Designer.cs
-|   |   |   |   +-- AttachLeadDialog.cs
-|   |   |   |   +-- AttachLeadDialog.Designer.cs
-|   |   |   |   +-- AttachLeadDialog.resx
-|   |   |   |   +-- LeadFileDialog.cs
-|   |   |   |   +-- LeadFileDialog.Designer.cs
-|   |   |   |   +-- MoveStageDialog.cs
-|   |   |   |   +-- MoveStageDialog.Designer.cs
-|   |   |   |   +-- SwitchLotDialog.cs
-|   |   |   |   \-- SwitchLotDialog.Designer.cs
-|   |   |   +-- Parcels/
-|   |   |   |   +-- ChangePriceDialog.cs
-|   |   |   |   +-- ChangePriceDialog.Designer.cs
-|   |   |   |   +-- OwnerDialog.cs
-|   |   |   |   +-- OwnerDialog.Designer.cs
-|   |   |   |   +-- ParcelDialog.cs
-|   |   |   |   +-- ParcelDialog.Designer.cs
-|   |   |   |   +-- ParcelMapView.cs
-|   |   |   |   +-- ParcelMapView.Designer.cs
-|   |   |   |   +-- ParcelMapView.resx
-|   |   |   |   +-- PhotoViewerDialog.cs
-|   |   |   |   \-- PhotoViewerDialog.Designer.cs
-|   |   |   +-- Pipeline/
-|   |   |   |   +-- PipelineStagesDialog.cs
-|   |   |   |   +-- PipelineStagesDialog.Designer.cs
-|   |   |   |   +-- PipelineSummaryView.cs
-|   |   |   |   +-- PipelineSummaryView.Designer.cs
-|   |   |   |   +-- PipelineView.cs
-|   |   |   |   \-- PipelineView.Designer.cs
-|   |   |   \-- ServiceCases/
+|   |   |   \-- MainTransaction/
+|   |   |       +-- AddLeadDialog.cs
+|   |   |       +-- AddLeadDialog.Designer.cs
+|   |   |       +-- AttachLeadDialog.cs
+|   |   |       +-- AttachLeadDialog.Designer.cs
+|   |   |       +-- AttachLeadDialog.resx
+|   |   |       +-- LeadFileDialog.cs
+|   |   |       +-- LeadFileDialog.Designer.cs
+|   |   |       +-- LeadScoringRulesDialog.cs
+|   |   |       +-- LeadScoringRulesDialog.Designer.cs
+|   |   |       +-- LogInteractionDialog.cs
+|   |   |       +-- LogInteractionDialog.Designer.cs
+|   |   |       +-- LogInteractionDialog.resx
+|   |   |       +-- MoveStageDialog.cs
+|   |   |       +-- MoveStageDialog.Designer.cs
+|   |   |       +-- PipelineStagesDialog.cs
+|   |   |       +-- PipelineStagesDialog.Designer.cs
+|   |   |       +-- PipelineSummaryView.cs
+|   |   |       +-- PipelineSummaryView.Designer.cs
+|   |   |       +-- PipelineView.cs
+|   |   |       +-- PipelineView.Designer.cs
 |   |   |       +-- ServiceCaseDialog.cs
-|   |   |       \-- ServiceCaseDialog.Designer.cs
-|   |   +-- ComingNextView.resx
-|   |   +-- LeadsView.resx
-|   |   +-- MainShell.cs
-|   |   +-- MainShell.Designer.cs
-|   |   \-- MainShell.resx
-|   +-- ApiActionInboxService.cs
-|   +-- ApiActionRulesService.cs
-|   +-- ApiBusinessIntelligenceService.cs
-|   +-- ApiCall.cs
-|   +-- ApiCampaignService.cs
-|   +-- ApiCommissionService.cs
-|   +-- ApiCompanyProfileService.cs
-|   +-- ApiContactService.cs
-|   +-- ApiDealService.cs
-|   +-- ApiDocumentService.cs
-|   +-- ApiInteractionService.cs
-|   +-- ApiLandownerPayoutService.cs
-|   +-- ApiLeadScoringRulesService.cs
-|   +-- ApiLeadService.cs
-|   +-- ApiMessageService.cs
-|   +-- ApiParcelPhotoService.cs
-|   +-- ApiParcelService.cs
-|   +-- ApiPipelineConfigService.cs
-|   +-- ApiServiceCaseService.cs
-|   +-- ApiStaffService.cs
-|   +-- AppModules.cs
-|   +-- AppScreenExtensions.cs
+|   |   |       +-- ServiceCaseDialog.Designer.cs
+|   |   |       +-- SwitchLotDialog.cs
+|   |   |       \-- SwitchLotDialog.Designer.cs
+|   |   +-- Shell/
+|   |   |   +-- MainShell.cs
+|   |   |   +-- MainShell.Designer.cs
+|   |   |   \-- MainShell.resx
+|   |   \-- SuperAdmin/
+|   |       \-- AdminPanel/
+|   |           +-- AdminPanelDialogs.cs
+|   |           +-- AdminPanelView.cs
+|   |           \-- AdminPanelView.Designer.cs
 |   +-- appsettings.json
-|   +-- AuthClient.cs
-|   +-- LoginForm.cs
-|   +-- LoginForm.Designer.cs
-|   +-- LoginForm.resx
-|   +-- PhotoProcessor.cs
 |   +-- Program.cs
 |   +-- WayPlot.csproj
 |   \-- WayPlot.slnx
@@ -397,39 +368,40 @@ and calls Go to `WayPlot.api/Controllers/<Area>/`, which calls the same domain s
 |   |   \-- JwtSetup.cs
 |   +-- Controllers/
 |   |   +-- Admin/
-|   |   |   +-- Payouts/
+|   |   |   +-- DealsPayments/
 |   |   |   |   \-- LandownerPayoutsController.cs
-|   |   |   +-- Pipeline/
-|   |   |   |   \-- PipelineConfigController.cs
-|   |   |   \-- Team/
-|   |   |       \-- StaffController.cs
+|   |   |   \-- MainTransaction/
+|   |   |       \-- PipelineConfigController.cs
+|   |   +-- Public/
+|   |   |   +-- Auth/
+|   |   |   |   \-- AuthController.cs
+|   |   |   \-- Registration/
+|   |   |       \-- RegistrationsController.cs
 |   |   +-- Shared/
+|   |   |   +-- Actions/
+|   |   |   |   \-- ActionsController.cs
+|   |   |   +-- Admin/
+|   |   |   |   +-- CompanyProfileController.cs
+|   |   |   |   \-- StaffController.cs
 |   |   |   +-- BusinessIntelligence/
 |   |   |   |   \-- BusinessIntelligenceController.cs
 |   |   |   +-- Campaigns/
 |   |   |   |   \-- CampaignsController.cs
-|   |   |   +-- Commissions/
-|   |   |   |   \-- CommissionsController.cs
-|   |   |   +-- CompanyProfile/
-|   |   |   |   \-- CompanyProfileController.cs
-|   |   |   +-- Deals/
-|   |   |   |   \-- DealsController.cs
-|   |   |   +-- Documents/
+|   |   |   +-- DataCollection/
+|   |   |   |   +-- ContactsController.cs
+|   |   |   |   +-- ParcelPhotosController.cs
+|   |   |   |   \-- ParcelsController.cs
+|   |   |   +-- DealsPayments/
+|   |   |   |   +-- CommissionsController.cs
+|   |   |   |   +-- DealsController.cs
 |   |   |   |   \-- DocumentsController.cs
-|   |   |   +-- Interactions/
-|   |   |   |   \-- InteractionsController.cs
-|   |   |   +-- Leads/
-|   |   |   |   \-- LeadsController.cs
-|   |   |   +-- Parcels/
-|   |   |   |   \-- ParcelPhotosController.cs
-|   |   |   +-- ServiceCases/
-|   |   |   |   \-- ServiceCasesController.cs
-|   |   |   +-- ContactsController.cs
-|   |   |   \-- ParcelsController.cs
-|   |   +-- Staff/
-|   |   |   \-- ActionInbox/
-|   |   |       \-- ActionsController.cs
-|   |   \-- AuthController.cs
+|   |   |   \-- MainTransaction/
+|   |   |       +-- InteractionsController.cs
+|   |   |       +-- LeadsController.cs
+|   |   |       \-- ServiceCasesController.cs
+|   |   \-- SuperAdmin/
+|   |       \-- AdminPanel/
+|   |           \-- AdminPanelController.cs
 |   +-- Properties/
 |   |   \-- launchSettings.json
 |   +-- Tenancy/
@@ -442,50 +414,74 @@ and calls Go to `WayPlot.api/Controllers/<Area>/`, which calls the same domain s
 |   \-- WayPlot.api.http
 +-- WayPlot.domain/
 |   +-- Common/
-|   |   +-- ActiveDealConflictException.cs
+|   |   +-- Diagnostics/
+|   |   |   +-- SensitiveValueRedactor.cs
+|   |   |   \-- TimingLog.cs
+|   |   +-- Exceptions/
+|   |   |   +-- ActiveDealConflictException.cs
+|   |   |   +-- CampaignConcurrencyConflictException.cs
+|   |   |   +-- ContactDuplicateConflictException.cs
+|   |   |   +-- DealLifecycleConcurrencyConflictException.cs
+|   |   |   +-- DocumentConcurrencyConflictException.cs
+|   |   |   +-- ParcelConcurrencyConflictException.cs
+|   |   |   +-- ParcelLabelConflictException.cs
+|   |   |   +-- ReceiptNumberConflictException.cs
+|   |   |   +-- ServiceCaseConcurrencyConflictException.cs
+|   |   |   \-- SettingConcurrencyConflictException.cs
+|   |   +-- Security/
+|   |   |   +-- Roles.cs
+|   |   |   +-- TenantAccessPolicy.cs
+|   |   |   \-- TenantReadOnlyPolicy.cs
 |   |   +-- BaseEntity.cs
-|   |   +-- CampaignConcurrencyConflictException.cs
-|   |   +-- ContactDuplicateConflictDetector.cs
-|   |   +-- ContactDuplicateConflictException.cs
-|   |   +-- DealLifecycleConcurrencyConflictException.cs
-|   |   +-- DocumentConcurrencyConflictException.cs
 |   |   +-- Enums.cs
-|   |   +-- ParcelConcurrencyConflictException.cs
-|   |   +-- ParcelLabelConflictException.cs
-|   |   +-- ReceiptNumberConflictException.cs
-|   |   +-- Roles.cs
 |   |   +-- RuleResult.cs
-|   |   +-- SensitiveValueRedactor.cs
-|   |   +-- ServiceCaseConcurrencyConflictException.cs
-|   |   +-- ServiceResult.cs
-|   |   +-- SettingConcurrencyConflictException.cs
-|   |   +-- TenantReadOnlyPolicy.cs
-|   |   \-- TimingLog.cs
+|   |   \-- ServiceResult.cs
 |   +-- Contracts/
-|   |   +-- ActionsAndCampaignApiContracts.cs
-|   |   +-- AdminApiContracts.cs
-|   |   +-- ApiEnvelope.cs
-|   |   +-- AuthContracts.cs
-|   |   +-- BiContracts.cs
-|   |   +-- CampaignContracts.cs
-|   |   +-- CommissionContracts.cs
-|   |   +-- CompanyProfileContracts.cs
-|   |   +-- ContactListItem.cs
-|   |   +-- DataCollectionContracts.cs
-|   |   +-- DealApiContracts.cs
-|   |   +-- DealContracts.cs
-|   |   +-- FoundationsContracts.cs
-|   |   +-- LeadApiContracts.cs
-|   |   +-- ParcelPhotoApiContracts.cs
-|   |   \-- PipelineStageContracts.cs
+|   |   +-- Actions/
+|   |   |   \-- ActionApiContracts.cs
+|   |   +-- Admin/
+|   |   |   +-- AdminApiContracts.cs
+|   |   |   +-- CompanyProfileContracts.cs
+|   |   |   \-- StaffContracts.cs
+|   |   +-- BusinessIntelligence/
+|   |   |   \-- BiContracts.cs
+|   |   +-- Campaigns/
+|   |   |   +-- CampaignApiContracts.cs
+|   |   |   \-- CampaignContracts.cs
+|   |   +-- Common/
+|   |   |   +-- ApiEnvelope.cs
+|   |   |   \-- AuthContracts.cs
+|   |   +-- DataCollection/
+|   |   |   +-- ContactListItem.cs
+|   |   |   +-- DataCollectionContracts.cs
+|   |   |   +-- ParcelPhotoApiContracts.cs
+|   |   |   \-- PeopleContracts.cs
+|   |   +-- DealsPayments/
+|   |   |   +-- CommissionContracts.cs
+|   |   |   +-- DealApiContracts.cs
+|   |   |   +-- DealContracts.cs
+|   |   |   +-- DealSummaryContracts.cs
+|   |   |   \-- DocumentContracts.cs
+|   |   +-- MainTransaction/
+|   |   |   +-- LeadAndInteractionContracts.cs
+|   |   |   +-- LeadApiContracts.cs
+|   |   |   +-- PipelineAndServiceCaseContracts.cs
+|   |   |   \-- PipelineStageContracts.cs
+|   |   \-- Platform/
+|   |       \-- PlatformAdminContracts.cs
 |   +-- Entities/
-|   |   +-- Campaigns.cs
-|   |   +-- DataCollection.cs
-|   |   +-- DealsPayments.cs
-|   |   +-- DuplicateInquiry.cs
-|   |   +-- MainTransaction.cs
-|   |   +-- Platform.cs
-|   |   \-- ServiceCase.cs
+|   |   +-- Admin/
+|   |   |   \-- TenantWorkspace.cs
+|   |   +-- Campaigns/
+|   |   |   \-- Campaigns.cs
+|   |   +-- DataCollection/
+|   |   |   +-- DataCollection.cs
+|   |   |   \-- DuplicateInquiry.cs
+|   |   +-- DealsPayments/
+|   |   |   \-- DealsPayments.cs
+|   |   \-- MainTransaction/
+|   |       +-- MainTransaction.cs
+|   |       \-- ServiceCase.cs
 |   +-- Events/
 |   |   \-- Events.cs
 |   +-- Interfaces/
@@ -494,9 +490,21 @@ and calls Go to `WayPlot.api/Controllers/<Area>/`, which calls the same domain s
 |   +-- Master/
 |   |   \-- MasterEntities.cs
 |   +-- Repositories/
-|   |   +-- IBusinessIntelligenceQueries.cs
-|   |   +-- ITenantUnitOfWork.cs
-|   |   \-- Repositories.cs
+|   |   +-- Admin/
+|   |   |   \-- IAdminRepositories.cs
+|   |   +-- BusinessIntelligence/
+|   |   |   \-- IBusinessIntelligenceQueries.cs
+|   |   +-- Campaigns/
+|   |   |   \-- ICampaignRepositories.cs
+|   |   +-- DataCollection/
+|   |   |   \-- IDataCollectionRepositories.cs
+|   |   +-- DealsPayments/
+|   |   |   \-- IDealsPaymentsRepositories.cs
+|   |   +-- MainTransaction/
+|   |   |   \-- IMainTransactionRepositories.cs
+|   |   +-- Platform/
+|   |   |   \-- IPlatformUnitOfWork.cs
+|   |   \-- ITenantUnitOfWork.cs
 |   +-- Services/
 |   |   +-- Actions/
 |   |   |   +-- ActionInbox.cs
@@ -512,36 +520,7 @@ and calls Go to `WayPlot.api/Controllers/<Area>/`, which calls the same domain s
 |   |   |   +-- PipelineConfigService.cs
 |   |   |   +-- StaffService.cs
 |   |   |   \-- TenantFeatures.cs
-|   |   +-- Campaigns/
-|   |   |   +-- CampaignAudience.cs
-|   |   |   +-- CampaignScoringRules.cs
-|   |   |   +-- CampaignService.cs
-|   |   |   +-- ICampaignService.cs
-|   |   |   +-- IMessageService.cs
-|   |   |   \-- MessageService.cs
-|   |   +-- DataCollection/
-|   |   |   +-- ContactImportService.cs
-|   |   |   +-- ContactService.cs
-|   |   |   +-- DocumentService.cs
-|   |   |   +-- IContactService.cs
-|   |   |   +-- IDocumentService.cs
-|   |   |   +-- IInteractionService.cs
-|   |   |   +-- ILeadService.cs
-|   |   |   +-- InteractionService.cs
-|   |   |   +-- IParcelPhotoService.cs
-|   |   |   +-- IParcelService.cs
-|   |   |   +-- IServiceCaseService.cs
-|   |   |   +-- LeadService.cs
-|   |   |   +-- ParcelArchiveRules.cs
-|   |   |   +-- ParcelGeometry.cs
-|   |   |   +-- ParcelPhotoService.cs
-|   |   |   +-- ParcelService.cs
-|   |   |   +-- PhoneNormalizer.cs
-|   |   |   +-- QuickLogPresets.cs
-|   |   |   +-- ServiceCaseArchiveRules.cs
-|   |   |   +-- ServiceCaseService.cs
-|   |   |   \-- TenantAccessPolicy.cs
-|   |   +-- Intelligence/
+|   |   +-- BusinessIntelligence/
 |   |   |   +-- BiCalculator.cs
 |   |   |   +-- BiRangeRules.cs
 |   |   |   +-- BiReportCsv.cs
@@ -552,16 +531,52 @@ and calls Go to `WayPlot.api/Controllers/<Area>/`, which calls the same domain s
 |   |   |   +-- LeadScoring.cs
 |   |   |   +-- LeadScoringRulesService.cs
 |   |   |   \-- ParcelRegion.cs
-|   |   \-- MainTransaction/
-|   |       +-- CommissionService.cs
-|   |       +-- DealScheduleBuilder.cs
-|   |       +-- DealService.cs
-|   |       +-- ICommissionService.cs
-|   |       +-- IDealService.cs
-|   |       +-- ILandownerPayoutService.cs
-|   |       +-- LandownerPayoutRules.cs
-|   |       +-- LandownerPayoutService.cs
-|   |       \-- PipelineRules.cs
+|   |   +-- Campaigns/
+|   |   |   +-- CampaignAudience.cs
+|   |   |   +-- CampaignGoalRules.cs
+|   |   |   +-- CampaignOrigin.cs
+|   |   |   +-- CampaignScoringRules.cs
+|   |   |   +-- CampaignService.cs
+|   |   |   +-- ICampaignService.cs
+|   |   |   +-- IMessageService.cs
+|   |   |   \-- MessageService.cs
+|   |   +-- DataCollection/
+|   |   |   +-- ContactDuplicateConflictDetector.cs
+|   |   |   +-- ContactImportService.cs
+|   |   |   +-- ContactService.cs
+|   |   |   +-- IContactService.cs
+|   |   |   +-- IParcelPhotoService.cs
+|   |   |   +-- IParcelService.cs
+|   |   |   +-- ParcelArchiveRules.cs
+|   |   |   +-- ParcelGeometry.cs
+|   |   |   +-- ParcelPhotoService.cs
+|   |   |   +-- ParcelService.cs
+|   |   |   \-- PhoneNormalizer.cs
+|   |   +-- DealsPayments/
+|   |   |   +-- CommissionService.cs
+|   |   |   +-- DealScheduleBuilder.cs
+|   |   |   +-- DealService.cs
+|   |   |   +-- DocumentService.cs
+|   |   |   +-- ICommissionService.cs
+|   |   |   +-- IDealService.cs
+|   |   |   +-- IDocumentService.cs
+|   |   |   +-- ILandownerPayoutService.cs
+|   |   |   +-- LandownerPayoutRules.cs
+|   |   |   \-- LandownerPayoutService.cs
+|   |   +-- MainTransaction/
+|   |   |   +-- IInteractionService.cs
+|   |   |   +-- ILeadService.cs
+|   |   |   +-- InteractionService.cs
+|   |   |   +-- IServiceCaseService.cs
+|   |   |   +-- LeadService.cs
+|   |   |   +-- PipelineRules.cs
+|   |   |   +-- QuickLogPresets.cs
+|   |   |   +-- ServiceCaseArchiveRules.cs
+|   |   |   \-- ServiceCaseService.cs
+|   |   \-- Platform/
+|   |       +-- IPlatformAdminService.cs
+|   |       +-- PlatformAdminService.cs
+|   |       \-- PlatformRules.cs
 |   \-- WayPlot.domain.csproj
 +-- WayPlot.infrastructure/
 |   +-- Common/
@@ -589,6 +604,8 @@ and calls Go to `WayPlot.api/Controllers/<Area>/`, which calls the same domain s
 |   |   +-- Master/
 |   |   |   +-- 20261116101907_Init_Master.cs
 |   |   |   +-- 20261116101907_Init_Master.Designer.cs
+|   |   |   +-- 20261211063649_AddTenantRegistrations.cs
+|   |   |   +-- 20261211063649_AddTenantRegistrations.Designer.cs
 |   |   |   \-- MasterDbContextModelSnapshot.cs
 |   |   \-- Tenant/
 |   |       +-- 20261116101911_Init_Tenant.cs
@@ -622,94 +639,136 @@ and calls Go to `WayPlot.api/Controllers/<Area>/`, which calls the same domain s
 |   |       +-- 20261210144257_Phase4CampaignDeletion.Designer.cs
 |   |       +-- 20261210151558_Phase4cCampaignPromotions.cs
 |   |       +-- 20261210151558_Phase4cCampaignPromotions.Designer.cs
+|   |       +-- 20261210153514_Phase5MessageLogKindTarget.cs
+|   |       +-- 20261210153514_Phase5MessageLogKindTarget.Designer.cs
+|   |       +-- 20261211034814_CampaignRedesign.cs
+|   |       +-- 20261211034814_CampaignRedesign.Designer.cs
 |   |       \-- TenantDbContextModelSnapshot.cs
 |   +-- Repositories/
-|   |   +-- BusinessIntelligenceQueries.cs
-|   |   +-- CampaignRepositories.cs
-|   |   +-- EfRepositories.cs
+|   |   +-- Admin/
+|   |   |   +-- BranchRepository.cs
+|   |   |   +-- SettingRepository.cs
+|   |   |   \-- StaffRepository.cs
+|   |   +-- BusinessIntelligence/
+|   |   |   \-- BusinessIntelligenceQueries.cs
+|   |   +-- Campaigns/
+|   |   |   \-- CampaignRepositories.cs
+|   |   +-- DataCollection/
+|   |   |   +-- ContactRepository.cs
+|   |   |   +-- DuplicateInquiryRepository.cs
+|   |   |   +-- OwnerRepository.cs
+|   |   |   +-- ParcelPhotoRepository.cs
+|   |   |   \-- ParcelRepository.cs
+|   |   +-- DealsPayments/
+|   |   |   +-- CommissionRepository.cs
+|   |   |   +-- DealRepository.cs
+|   |   |   +-- DocumentRepository.cs
+|   |   |   +-- LandownerPayoutRepository.cs
+|   |   |   +-- PaymentRepository.cs
+|   |   |   \-- ReferralBonusRepository.cs
+|   |   +-- MainTransaction/
+|   |   |   +-- InteractionRepository.cs
+|   |   |   +-- LeadRepository.cs
+|   |   |   +-- ServiceCaseRepository.cs
+|   |   |   \-- StageHistoryRepository.cs
+|   |   +-- MasterPlatformUnitOfWork.cs
 |   |   \-- TenantUnitOfWork.cs
 |   +-- Tenancy/
 |   |   +-- ConfiguredPipelineStageProvider.cs
+|   |   +-- MasterTenantLoginProvisioner.cs
 |   |   +-- SessionContext.cs
 |   |   +-- SessionStarter.cs
 |   |   +-- TenantApiExtensions.cs
+|   |   +-- TenantClientExtensions.cs
 |   |   +-- TenantConnection.cs
 |   |   +-- TenantDbContextFactory.cs
 |   |   +-- TenantMigrator.cs
 |   |   +-- TenantRequestIdentity.cs
 |   |   \-- TenantSession.cs
 |   +-- DependencyInjection.cs
-|   +-- TenantClientExtensions.cs
 |   \-- WayPlot.infrastructure.csproj
 +-- WayPlot.Tests/
-|   +-- ActionDismissTests.cs
-|   +-- ActionInboxTests.cs
-|   +-- ActionRulesTests.cs
-|   +-- ApiJsonSetConverterTests.cs
-|   +-- ApprovedContactVisibilityTests.cs
-|   +-- BiAnalysisAndRangeTests.cs
-|   +-- BiReportCsvTests.cs
-|   +-- BiTests.cs
-|   +-- BusinessIntelligenceActionsCampaignsApiTests.cs
-|   +-- BusinessIntelligenceScopeTests.cs
-|   +-- CampaignsScreenStateTests.cs
-|   +-- CampaignsViewLayoutTests.cs
-|   +-- CampaignTests.cs
-|   +-- ClosedLeadSaleRuleTests.cs
-|   +-- CommissionPresentationTests.cs
-|   +-- CommissionRulesSaveTests.cs
-|   +-- CommissionRulesSerializationTests.cs
-|   +-- CommissionSlotHostTests.cs
-|   +-- CommissionViewTests.cs
-|   +-- ContactApiContractTests.cs
-|   +-- ContactDetailPresentationTests.cs
-|   +-- ContactDuplicateConflictDetectorTests.cs
-|   +-- ContactsM3Tests.cs
-|   +-- ContactsScreenTests.cs
-|   +-- Db1InvariantTests.cs
-|   +-- DealActionPresentationTests.cs
-|   +-- DealMoneyRulesTests.cs
-|   +-- DealsCommissionsPayoutsDocumentsApiTests.cs
-|   +-- DealSlotHostTests.cs
-|   +-- DealsM6Tests.cs
-|   +-- DealStatusRefreshEventTests.cs
-|   +-- DocumentFileRulesTests.cs
-|   +-- FieldRowTests.cs
-|   +-- Fix1UiTests.cs
-|   +-- Fix2L1Tests.cs
-|   +-- Fix2L2Tests.cs
-|   +-- Fix2L3Tests.cs
-|   +-- Fix2L4Tests.cs
-|   +-- Fix3UiTests.cs
-|   +-- InteractionDirectionTests.cs
-|   +-- LandownerPayoutRulesTests.cs
-|   +-- LeadScoringRulesTests.cs
-|   +-- LeadScoringTests.cs
-|   +-- LeadsPipelineInteractionsServiceCasesApiTests.cs
-|   +-- M8DialogTests.cs
-|   +-- ModuleAccessTests.cs
-|   +-- ParcelApiContractTests.cs
-|   +-- ParcelMapTests.cs
-|   +-- ParcelPhotosApiTests.cs
-|   +-- PipelineStageConfigurationTests.cs
-|   +-- PipelineSummaryTests.cs
-|   +-- ReminderBellTests.cs
-|   +-- ReminderPopupTests.cs
-|   +-- ScreenExtensionHostTests.cs
-|   +-- ScreenExtensionTests.cs
-|   +-- SensitiveValueRedactorTests.cs
-|   +-- ServiceCaseTests.cs
-|   +-- ShellExtensionSlotTests.cs
-|   +-- ShellM2Tests.cs
-|   +-- ShellTestDoubles.cs
-|   +-- ShellVisibilityCharacterizationTests.cs
-|   +-- StaffRolePolicyTests.cs
-|   +-- StatusStyleRegistryTests.cs
-|   +-- StructuralSmokeTests.cs
-|   +-- TeamStaffCompanyProfileApiTests.cs
-|   +-- TenantFeaturesTests.cs
-|   +-- TenantReadOnlyPolicyTests.cs
-|   +-- ValidationRulesTests.cs
+|   +-- Actions/
+|   |   +-- ActionDismissTests.cs
+|   |   +-- ActionInboxTests.cs
+|   |   +-- ActionRulesTests.cs
+|   |   +-- ReminderBellTests.cs
+|   |   \-- ReminderPopupTests.cs
+|   +-- Admin/
+|   |   +-- StaffRolePolicyTests.cs
+|   |   +-- TeamStaffCompanyProfileApiTests.cs
+|   |   \-- TenantFeaturesTests.cs
+|   +-- BusinessIntelligence/
+|   |   +-- BiAnalysisAndRangeTests.cs
+|   |   +-- BiReportCsvTests.cs
+|   |   +-- BiTests.cs
+|   |   +-- BusinessIntelligenceActionsCampaignsApiTests.cs
+|   |   +-- BusinessIntelligenceScopeTests.cs
+|   |   +-- LeadScoringRulesTests.cs
+|   |   \-- LeadScoringTests.cs
+|   +-- Campaigns/
+|   |   +-- CampaignOriginTests.cs
+|   |   +-- CampaignsScreenStateTests.cs
+|   |   +-- CampaignsViewLayoutTests.cs
+|   |   +-- CampaignTests.cs
+|   |   \-- MessageLogConstraintTests.cs
+|   +-- Common/
+|   |   +-- ApiJsonSetConverterTests.cs
+|   |   +-- Db1InvariantTests.cs
+|   |   +-- SensitiveValueRedactorTests.cs
+|   |   \-- TenantReadOnlyPolicyTests.cs
+|   +-- DataCollection/
+|   |   +-- ApprovedContactVisibilityTests.cs
+|   |   +-- ContactApiContractTests.cs
+|   |   +-- ContactDetailPresentationTests.cs
+|   |   +-- ContactDuplicateConflictDetectorTests.cs
+|   |   +-- ContactsM3Tests.cs
+|   |   +-- ContactsScreenTests.cs
+|   |   +-- ParcelApiContractTests.cs
+|   |   +-- ParcelMapTests.cs
+|   |   \-- ParcelPhotosApiTests.cs
+|   +-- DealsPayments/
+|   |   +-- CommissionPresentationTests.cs
+|   |   +-- CommissionRulesSaveTests.cs
+|   |   +-- CommissionRulesSerializationTests.cs
+|   |   +-- CommissionSlotHostTests.cs
+|   |   +-- CommissionViewTests.cs
+|   |   +-- DealActionPresentationTests.cs
+|   |   +-- DealMoneyRulesTests.cs
+|   |   +-- DealsCommissionsPayoutsDocumentsApiTests.cs
+|   |   +-- DealSlotHostTests.cs
+|   |   +-- DealsM6Tests.cs
+|   |   +-- DealStatusRefreshEventTests.cs
+|   |   +-- DocumentFileRulesTests.cs
+|   |   +-- Fix2L1Tests.cs
+|   |   +-- Fix2L2Tests.cs
+|   |   \-- LandownerPayoutRulesTests.cs
+|   +-- MainTransaction/
+|   |   +-- ClosedLeadSaleRuleTests.cs
+|   |   +-- Fix2L3Tests.cs
+|   |   +-- Fix2L4Tests.cs
+|   |   +-- InteractionDirectionTests.cs
+|   |   +-- LeadsPipelineInteractionsServiceCasesApiTests.cs
+|   |   +-- PipelineStageConfigurationTests.cs
+|   |   +-- PipelineSummaryTests.cs
+|   |   \-- ServiceCaseTests.cs
+|   +-- Platform/
+|   |   \-- PlatformAdminTests.cs
+|   +-- UI/
+|   |   +-- FieldRowTests.cs
+|   |   +-- Fix1UiTests.cs
+|   |   +-- Fix3UiTests.cs
+|   |   +-- M8DialogTests.cs
+|   |   +-- ModuleAccessTests.cs
+|   |   +-- ScreenExtensionHostTests.cs
+|   |   +-- ScreenExtensionTests.cs
+|   |   +-- ShellExtensionSlotTests.cs
+|   |   +-- ShellM2Tests.cs
+|   |   +-- ShellTestDoubles.cs
+|   |   +-- ShellVisibilityCharacterizationTests.cs
+|   |   +-- StatusStyleRegistryTests.cs
+|   |   +-- StructuralSmokeTests.cs
+|   |   \-- ValidationRulesTests.cs
 |   \-- WayPlot.Tests.csproj
 +-- .gitignore
 +-- AGENTS.md

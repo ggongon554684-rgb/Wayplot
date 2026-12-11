@@ -34,10 +34,10 @@ message still names the number of people eligible at that moment.
 - `WayPlot.domain/Services/Campaigns/ICampaignService.cs` — method removed.
 - `WayPlot.domain/Services/Campaigns/CampaignService.cs` — method removed; submit no longer writes the
   count.
-- `WayPlot.domain/Contracts/CampaignContracts.cs` — `CampaignAudienceSelection` removed.
-- `WayPlot/ApiCampaignService.cs` — method removed.
+- `WayPlot.domain/Contracts/Campaigns/CampaignContracts.cs` — `CampaignAudienceSelection` removed.
+- `WayPlot/Api/Campaigns/ApiCampaignService.cs` — method removed.
 - `WayPlot.api/Controllers/Shared/Campaigns/CampaignsController.cs` — `/audience` route removed.
-- `WayPlot.Tests/CampaignTests.cs` — `Choosing_the_audience_stores_the_consent_snapshot` replaced by
+- `WayPlot.Tests/Campaigns/CampaignTests.cs` — `Choosing_the_audience_stores_the_consent_snapshot` replaced by
   `Only_the_save_path_stores_the_audience_and_the_consent_snapshot`.
 - `docs/DESIGN_CONTRACT.md` — the one-writer rule.
 

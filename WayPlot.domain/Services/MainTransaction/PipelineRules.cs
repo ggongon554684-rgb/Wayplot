@@ -1,6 +1,7 @@
 using WayPlot.domain.Common;
-using WayPlot.domain.Contracts;
 using WayPlot.domain.Entities;
+using WayPlot.domain.Contracts.MainTransaction;
+using WayPlot.domain.Master;
 
 namespace WayPlot.domain.Services.MainTransaction;
 

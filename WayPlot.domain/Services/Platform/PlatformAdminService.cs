@@ -1,8 +1,12 @@
 using WayPlot.domain.Common;
-using WayPlot.domain.Contracts;
 using WayPlot.domain.Interfaces;
 using WayPlot.domain.Master;
 using WayPlot.domain.Repositories;
+using WayPlot.domain.Common.Security;
+using WayPlot.domain.Contracts.Platform;
+using WayPlot.domain.Entities;
+using WayPlot.domain.Events;
+using WayPlot.domain.Repositories.Platform;
 
 namespace WayPlot.domain.Services.Platform;
 

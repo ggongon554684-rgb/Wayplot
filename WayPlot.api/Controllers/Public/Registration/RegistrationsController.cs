@@ -1,8 +1,9 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
-using WayPlot.domain.Contracts;
 using WayPlot.domain.Services.Platform;
+using WayPlot.domain.Contracts.Common;
+using WayPlot.domain.Contracts.Platform;
 
 namespace WayPlot.api.Controllers.Public.Registration;
 

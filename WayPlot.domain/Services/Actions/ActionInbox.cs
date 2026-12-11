@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using WayPlot.domain.Common;
+using WayPlot.domain.Entities;
 
 namespace WayPlot.domain.Services.Actions;
 

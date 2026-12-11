@@ -1,8 +1,11 @@
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using WayPlot.domain.Common;
-using WayPlot.domain.Contracts;
 using WayPlot.domain.Entities;
+using WayPlot.domain.Common.Security;
+using WayPlot.domain.Contracts.Common;
+using WayPlot.domain.Contracts.MainTransaction;
+using WayPlot.domain.Master;
 
 namespace WayPlot.infrastructure.Tenancy;
 

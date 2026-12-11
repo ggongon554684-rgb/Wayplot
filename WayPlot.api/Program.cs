@@ -3,10 +3,10 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.RateLimiting;
 using WayPlot.api.Auth;
 using WayPlot.api.Tenancy;
-using WayPlot.domain.Contracts;
 using WayPlot.infrastructure;
 using WayPlot.infrastructure.Data.Seed;
 using WayPlot.infrastructure.Tenancy;
+using WayPlot.domain.Contracts.Common;
 
 var builder = WebApplication.CreateBuilder(args);
 

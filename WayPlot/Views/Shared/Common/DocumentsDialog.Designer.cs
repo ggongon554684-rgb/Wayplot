@@ -1,6 +1,7 @@
 #nullable disable
 using WayPlot.UI;
-namespace WayPlot.Views
+using WayPlot.UI.Controls;
+namespace WayPlot.Views.Shared.Common
 {
     partial class DocumentsDialog
     {

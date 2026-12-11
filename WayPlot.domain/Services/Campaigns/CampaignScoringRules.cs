@@ -1,4 +1,4 @@
-using WayPlot.domain.Services.Intelligence;
+using WayPlot.domain.Services.BusinessIntelligence;
 
 namespace WayPlot.domain.Services.Campaigns;
 

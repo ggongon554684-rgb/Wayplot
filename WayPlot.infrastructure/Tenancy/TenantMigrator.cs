@@ -8,6 +8,7 @@ using WayPlot.domain.Master;
 using WayPlot.domain.Services.Platform;
 using WayPlot.infrastructure.Data;
 using WayPlot.infrastructure.Data.Seed;
+using WayPlot.domain.Entities;
 
 namespace WayPlot.infrastructure.Tenancy;
 

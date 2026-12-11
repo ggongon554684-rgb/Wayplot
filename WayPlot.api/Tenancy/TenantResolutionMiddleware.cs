@@ -4,6 +4,9 @@ using WayPlot.domain.Common;
 using WayPlot.domain.Interfaces;
 using WayPlot.infrastructure.Data;
 using WayPlot.infrastructure.Tenancy;
+using WayPlot.domain.Common.Security;
+using WayPlot.domain.Entities;
+using WayPlot.domain.Master;
 
 namespace WayPlot.api.Tenancy;
 

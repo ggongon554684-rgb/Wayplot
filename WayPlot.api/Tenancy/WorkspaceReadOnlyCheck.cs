@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using WayPlot.domain.Common;
 using WayPlot.domain.Master;
 using WayPlot.infrastructure.Data;
+using WayPlot.domain.Common.Security;
 
 namespace WayPlot.api.Tenancy;
 

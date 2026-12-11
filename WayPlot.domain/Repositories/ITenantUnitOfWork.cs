@@ -1,4 +1,10 @@
 using System.Data;
+using WayPlot.domain.Entities;
+using WayPlot.domain.Repositories.Admin;
+using WayPlot.domain.Repositories.Campaigns;
+using WayPlot.domain.Repositories.DataCollection;
+using WayPlot.domain.Repositories.DealsPayments;
+using WayPlot.domain.Repositories.MainTransaction;
 
 namespace WayPlot.domain.Repositories;
 

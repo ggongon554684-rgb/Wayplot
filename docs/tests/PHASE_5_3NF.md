@@ -25,7 +25,7 @@ CHECK (([Kind] = N'Promo' AND [CampaignId] IS NOT NULL AND [DealId] IS NULL)
 | Migration | `20261210153514_Phase5MessageLogKindTarget` (additive; `Up` adds the CHECK, `Down` drops it) |
 | Migrator pin | `TenantMigrator.ExpectedLastMigration = "20261210153514_Phase5MessageLogKindTarget"` |
 | SQL script | `docs/sql/phase5.sql`, idempotent, guard on `__EFMigrationsHistory` |
-| Test | `WayPlot.Tests/MessageLogConstraintTests.cs`, 2 tests |
+| Test | `WayPlot.Tests/Campaigns/MessageLogConstraintTests.cs`, 2 tests |
 
 ## Existing data
 

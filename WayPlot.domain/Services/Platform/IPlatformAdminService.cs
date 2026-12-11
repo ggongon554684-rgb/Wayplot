@@ -1,5 +1,5 @@
 using WayPlot.domain.Common;
-using WayPlot.domain.Contracts;
+using WayPlot.domain.Contracts.Platform;
 
 namespace WayPlot.domain.Services.Platform;
 

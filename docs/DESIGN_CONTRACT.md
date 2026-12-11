@@ -257,7 +257,7 @@ so an agent logging an outbound call earned the lead reply points for something 
   to the score.
 - `Lead.LastActivityAtUtc` is unchanged: any logged interaction still resets the quiet-lead clock,
   including an outbound one. Changing that is a separate decision.
-- `QuickLogPresets` (`Services/DataCollection/QuickLogPresets.cs`) holds the four one-click actions:
+- `QuickLogPresets` (`Services/MainTransaction/QuickLogPresets.cs`) holds the four one-click actions:
 
 | Preset | What it writes | Scoring effect |
 | --- | --- | --- |

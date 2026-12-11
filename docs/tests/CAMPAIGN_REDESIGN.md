@@ -92,7 +92,7 @@ including campaigns whose status is `Deleted`.
 
 `dotnet test WayPlot.Tests/WayPlot.Tests.csproj` — 1004 tests, all pass after the change.
 
-New or updated tests in `WayPlot.Tests/CampaignTests.cs`:
+New or updated tests in `WayPlot.Tests/Campaigns/CampaignTests.cs`:
 
 - goal metrics are limited to the five BI figures and "Viewings" is not among them;
 - a zero target and a window of 0 or 366 days are refused;
@@ -106,7 +106,7 @@ New or updated tests in `WayPlot.Tests/CampaignTests.cs`:
 - the delete basis suggests `NoResponse` after seven days with no replies;
 - the older delete tests now assert the `Deleted` status instead of `IsDeleted`.
 
-`WayPlot.Tests/BiTests.cs` now pins nine chart cards (the new `Campaign results` card).
+`WayPlot.Tests/BusinessIntelligence/BiTests.cs` now pins nine chart cards (the new `Campaign results` card).
 
 ## Manual checklist (not run — no app, no database)
 
