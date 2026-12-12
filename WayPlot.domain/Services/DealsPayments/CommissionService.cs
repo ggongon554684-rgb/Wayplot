@@ -56,7 +56,7 @@ public sealed class CommissionService(
 
     public async Task<ServiceResult<CommissionRulesSnapshot>> SaveRulesAsync(CommissionRulesRequest request)
     {
-        var permission = access.RequireDataMutation("change commission rules");
+        var permission = access.RequireTenantAdmin("change commission rules");
         if (!permission.Ok)
             return ServiceResult<CommissionRulesSnapshot>.Fail(permission.Message);
         if (user.Role != Roles.TenantAdmin)
@@ -406,7 +406,7 @@ public sealed class CommissionService(
 
     private async Task<ServiceResult<bool>> ChangeStatusAsync(PayoutKind kind, Guid payoutId, bool markPaid)
     {
-        var permission = access.RequireDataMutation(markPaid ? "pay a commission or referral bonus" : "approve a commission or referral bonus");
+        var permission = access.RequireTenantAdmin(markPaid ? "pay a commission or referral bonus" : "approve a commission or referral bonus");
         if (!permission.Ok)
             return ServiceResult<bool>.Fail(permission.Message);
         if (user.Role != Roles.TenantAdmin)

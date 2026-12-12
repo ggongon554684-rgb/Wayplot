@@ -20,7 +20,7 @@ public sealed class ContactImportService(
 {
     public ServiceResult<IReadOnlyList<ImportCsvColumn>> ReadColumns(string csvContent)
     {
-        var permission = access.RequireDataMutation("import contacts");
+        var permission = access.RequireOperationalMutation("import contacts");
         if (!permission.Ok)
             return ServiceResult<IReadOnlyList<ImportCsvColumn>>.Fail(permission.Message);
 
@@ -131,7 +131,7 @@ public sealed class ContactImportService(
         string csvContent,
         ContactImportMapping mapping)
     {
-        var permission = access.RequireDataMutation("import contacts");
+        var permission = access.RequireOperationalMutation("import contacts");
         if (!permission.Ok)
             return ServiceResult<PreparedImport>.Fail(permission.Message);
         if (user.UserId is not { } importingStaffId)

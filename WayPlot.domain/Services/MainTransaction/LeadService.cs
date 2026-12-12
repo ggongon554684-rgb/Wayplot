@@ -28,7 +28,7 @@ public sealed class LeadService(
 {
     public async Task<LeadResult> AttachContactToParcelAsync(AttachLeadRequest request)
     {
-        var permission = access.RequireDataMutation("attach contacts to parcels as leads");
+        var permission = access.RequireOperationalMutation("attach contacts to parcels as leads");
         if (!permission.Ok)
             return LeadResult.Fail(permission.Message);
         if (access.IsAgent && request.AssignedStaffId is { } assignedStaffId && assignedStaffId != access.CurrentStaffId)
@@ -249,7 +249,7 @@ public sealed class LeadService(
     public async Task<ServiceResult<Guid>> AddLeadForContactAsync(
         ITenantUnitOfWork uow, Guid contactId, Guid parcelId, string? note = null, Guid? assignToStaffId = null)
     {
-        var permission = access.RequireDataMutation("add a lead for a contact");
+        var permission = access.RequireOperationalMutation("add a lead for a contact");
         if (!permission.Ok)
             return ServiceResult<Guid>.Fail(permission.Message);
         var scope = access.GetDataReadScope("contacts and leads");
@@ -320,7 +320,7 @@ public sealed class LeadService(
 
     public async Task<ServiceResult<Guid>> SwitchLotAsync(Guid leadId, Guid newParcelId, string? reason = null)
     {
-        var permission = access.RequireDataMutation("switch a lead to another lot");
+        var permission = access.RequireOperationalMutation("switch a lead to another lot");
         if (!permission.Ok)
             return ServiceResult<Guid>.Fail(permission.Message);
 
@@ -652,7 +652,7 @@ public sealed class LeadService(
 
     public async Task<ServiceResult<bool>> SetAppointmentAsync(Guid leadId, DateTime? localDateTime)
     {
-        var permission = access.RequireDataMutation("set a viewing date");
+        var permission = access.RequireOperationalMutation("set a viewing date");
         if (!permission.Ok)
             return ServiceResult<bool>.Fail(permission.Message);
 
@@ -923,19 +923,11 @@ public sealed class LeadService(
             $"Ready to reassign {contacts} contacts, {leads} open leads, and {parcels} parcels.");
     }
 
-    private RuleResult RequireTenantAdmin(string action)
-    {
-        var permission = access.RequireDataMutation(action);
-        if (!permission.Ok)
-            return permission;
-        return user.Role == Roles.TenantAdmin
-            ? RuleResult.Success()
-            : RuleResult.Fail("Only a Tenant Admin can reassign records.");
-    }
+    private RuleResult RequireTenantAdmin(string action) => access.RequireTenantAdmin(action);
 
     public async Task<LeadResult> MoveStageAsync(MoveStageRequest request)
     {
-        var permission = access.RequireDataMutation("move lead stages");
+        var permission = access.RequireOperationalMutation("move lead stages");
         if (!permission.Ok)
             return LeadResult.Fail(permission.Message);
 

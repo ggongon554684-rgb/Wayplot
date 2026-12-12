@@ -21,7 +21,6 @@ namespace WayPlot.api.Controllers.Shared.DealsPayments;
 public sealed class DocumentsController(IDocumentService documents) : ControllerBase
 {
     private const string TenantRoles = $"{Roles.TenantAdmin},{Roles.BranchManager},{Roles.Agent}";
-    private const string MutatorRoles = $"{Roles.TenantAdmin},{Roles.Agent}";
     private const string DealIdMismatch = "The deal in the address does not match the deal in the request.";
     private const string ParcelIdMismatch = "The parcel in the address does not match the parcel in the request.";
 
@@ -34,7 +33,7 @@ public sealed class DocumentsController(IDocumentService documents) : Controller
         ServiceResultEnvelope<IReadOnlyList<DocumentListItem>>.From(await documents.ListForParcelAsync(parcelId));
 
     [HttpPost("deals/{dealId:guid}")]
-    [Authorize(Roles = MutatorRoles)]
+    [Authorize(Roles = Roles.Agent)]
     public async Task<ServiceResultEnvelope<DocumentListItem>> AddForDealAsync(
         Guid dealId, [FromBody] AddDealDocumentRequest request)
     {
@@ -44,7 +43,7 @@ public sealed class DocumentsController(IDocumentService documents) : Controller
     }
 
     [HttpPost("parcels/{parcelId:guid}")]
-    [Authorize(Roles = MutatorRoles)]
+    [Authorize(Roles = Roles.Agent)]
     public async Task<ServiceResultEnvelope<DocumentListItem>> AddForParcelAsync(
         Guid parcelId, [FromBody] AddParcelDocumentRequest request)
     {

@@ -52,7 +52,7 @@ public sealed class LeadsPipelineInteractionsServiceCasesApiTests
     [InlineData(typeof(LeadsController), nameof(LeadsController.AttachAsync), Roles.SuperAdmin, false)]
     [InlineData(typeof(LeadsController), nameof(LeadsController.AttachAsync), Roles.BranchManager, false)]
     [InlineData(typeof(LeadsController), nameof(LeadsController.AttachAsync), Roles.Agent, true)]
-    [InlineData(typeof(LeadsController), nameof(LeadsController.AttachAsync), Roles.TenantAdmin, true)]
+    [InlineData(typeof(LeadsController), nameof(LeadsController.AttachAsync), Roles.TenantAdmin, false)]
     [InlineData(typeof(LeadsController), nameof(LeadsController.MoveStageAsync), Roles.BranchManager, false)]
     [InlineData(typeof(LeadsController), nameof(LeadsController.MoveStageAsync), Roles.Agent, true)]
     [InlineData(typeof(LeadsController), nameof(LeadsController.ReassignLeadAsync), Roles.SuperAdmin, false)]

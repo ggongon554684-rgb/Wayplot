@@ -20,7 +20,6 @@ namespace WayPlot.api.Controllers.Shared.DataCollection;
 public sealed class ParcelPhotosController(IParcelPhotoService photos) : ControllerBase
 {
     private const string TenantRoles = $"{Roles.TenantAdmin},{Roles.BranchManager},{Roles.Agent}";
-    private const string MutatorRoles = $"{Roles.TenantAdmin},{Roles.Agent}";
 
     [HttpGet("parcels/{parcelId:guid}")]
     public async Task<ServiceResultEnvelope<IReadOnlyList<ParcelPhotoThumbnailDto>>> ListPhotosAsync(
@@ -29,7 +28,7 @@ public sealed class ParcelPhotosController(IParcelPhotoService photos) : Control
             await photos.ListPhotosAsync(parcelId, cancellationToken));
 
     [HttpPost("parcels/{parcelId:guid}")]
-    [Authorize(Roles = MutatorRoles)]
+    [Authorize(Roles = Roles.Agent)]
     public async Task<ServiceResultEnvelope<ParcelPhotoThumbnailDto>> AddPhotoAsync(
         Guid parcelId, [FromBody] AddParcelPhotoRequest request, CancellationToken cancellationToken) =>
         ServiceResultEnvelope<ParcelPhotoThumbnailDto>.From(
@@ -37,7 +36,7 @@ public sealed class ParcelPhotosController(IParcelPhotoService photos) : Control
                 parcelId, request.FileName, request.ProcessedBytes, request.ThumbnailBytes, cancellationToken));
 
     [HttpDelete("parcels/{parcelId:guid}/{photoId:guid}")]
-    [Authorize(Roles = MutatorRoles)]
+    [Authorize(Roles = Roles.Agent)]
     public async Task<ServiceResultEnvelope<bool>> RemovePhotoAsync(
         Guid parcelId, Guid photoId, CancellationToken cancellationToken) =>
         ServiceResultEnvelope<bool>.From(await photos.RemovePhotoAsync(parcelId, photoId, cancellationToken));

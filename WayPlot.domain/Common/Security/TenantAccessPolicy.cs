@@ -20,6 +20,14 @@ public sealed class TenantAccessPolicy(ICurrentUser user)
         "This workspace is read-only because the subscription is not active. Contact your administrator.";
 
     public bool CanMutateData => (user.Role is Roles.Agent or Roles.TenantAdmin) && user.UserId is not null;
+
+    /// <summary>
+    /// Operational work is the Agent's half of every workflow. An Agent makes the record;
+    /// a Tenant Admin reviews, confirms or approves it. The two roles never do the same write.
+    /// </summary>
+    public bool CanOperationalWork =>
+        user.IsSystemOperation || (user.Role == Roles.Agent && user.UserId is not null);
+
     public bool CanReadParcels =>
         (user.Role is Roles.Agent or Roles.TenantAdmin)
         || user.Role == Roles.BranchManager && user.BranchId is not null;
@@ -34,6 +42,16 @@ public sealed class TenantAccessPolicy(ICurrentUser user)
         Roles.SuperAdmin => "Super Admin cannot access tenant records.",
         _ when IsWorkspaceReadOnly => ReadOnlyWorkspaceMessage,
         _ => "Only Agents and Tenant Admins can make changes."
+    };
+
+    /// <summary>The reason an operational control is muted for the signed-in role.</summary>
+    public string OperationalUnavailableReason => user.Role switch
+    {
+        Roles.TenantAdmin => "This is Agent work. Agents record it and you review and approve it.",
+        Roles.BranchManager => "Branch Managers have read-only access.",
+        Roles.SuperAdmin => "Super Admin cannot access tenant records.",
+        _ when IsWorkspaceReadOnly => ReadOnlyWorkspaceMessage,
+        _ => "Only an Agent does this work."
     };
 
     public ServiceResult<TenantDataScope> GetDataReadScope(string resource)
@@ -60,8 +78,37 @@ public sealed class TenantAccessPolicy(ICurrentUser user)
             : $"Your role cannot access tenant {resource}.");
     }
 
+    /// <summary>
+    /// Operational writes belong to the Agent alone: plotting and editing parcels, contact capture and
+    /// import, lead work, recording payments, requesting Closed, uploading documents and drafting
+    /// campaigns. A Tenant Admin is refused here and approves the record instead.
+    /// </summary>
+    public RuleResult RequireOperationalMutation(string action)
+    {
+        if (user.IsSystemOperation)
+            return RequireWritableWorkspace();
+
+        if (user.Role == Roles.Agent)
+        {
+            if (user.UserId is null)
+                return RuleResult.Fail($"Cannot {action}: your staff account could not be identified. Sign in again.");
+            return RequireWritableWorkspace();
+        }
+
+        return RuleResult.Fail(user.Role switch
+        {
+            Roles.TenantAdmin => $"Cannot {action}: only an Agent does this work. Tenant Admins review and approve it.",
+            Roles.BranchManager => $"Cannot {action}: Branch Managers have read-only access.",
+            Roles.SuperAdmin => $"Cannot {action}: Super Admin cannot access tenant records.",
+            _ => $"Cannot {action}: only an Agent does this work."
+        });
+    }
+
     public RuleResult RequireDataMutation(string action)
     {
+        if (user.IsSystemOperation)
+            return RequireWritableWorkspace();
+
         if (user.Role == Roles.Agent || user.Role == Roles.TenantAdmin)
         {
             if (user.UserId is null)
@@ -77,8 +124,12 @@ public sealed class TenantAccessPolicy(ICurrentUser user)
         });
     }
 
+    /// <summary>Oversight writes belong to the Tenant Admin alone: confirm, approve, reassign, configure.</summary>
     public RuleResult RequireTenantAdmin(string action)
     {
+        if (user.IsSystemOperation)
+            return RequireWritableWorkspace();
+
         if (user.Role == Roles.TenantAdmin)
         {
             if (user.UserId is null)
@@ -111,7 +162,7 @@ public sealed class TenantAccessPolicy(ICurrentUser user)
 
     public RuleResult RequireLeadMutation(Lead lead, string action)
     {
-        var mutation = RequireDataMutation(action);
+        var mutation = RequireOperationalMutation(action);
         if (!mutation.Ok)
             return mutation;
 
@@ -161,40 +212,22 @@ public sealed class TenantAccessPolicy(ICurrentUser user)
         return RuleResult.Success();
     }
 
-    public RuleResult CanPlotParcel()
-    {
-        if (user.Role is Roles.Agent or Roles.TenantAdmin)
-        {
-            if (user.UserId is null)
-                return RuleResult.Fail("Cannot plot a parcel: your staff account could not be identified. Sign in again.");
-            return RequireWritableWorkspace();
-        }
-
-        return ParcelMutationRefusal("plot parcels");
-    }
+    public RuleResult CanPlotParcel() => RequireOperationalMutation("plot a parcel");
 
     public RuleResult CanEditParcel(Parcel parcel)
         => CanEditParcel(parcel.AssignedStaffId);
 
     public RuleResult CanEditParcel(Guid? assignedStaffId)
     {
-        if (user.Role == Roles.TenantAdmin)
-        {
-            if (user.UserId is null)
-                return RuleResult.Fail("Cannot edit this parcel: your staff account could not be identified. Sign in again.");
-            return RequireWritableWorkspace();
-        }
+        var permission = RequireOperationalMutation("edit this parcel");
+        if (!permission.Ok)
+            return permission;
+        if (user.IsSystemOperation)
+            return RuleResult.Success();
 
-        if (user.Role == Roles.Agent)
-        {
-            if (user.UserId is not { } staffId)
-                return RuleResult.Fail("Cannot edit this parcel: your staff account could not be identified. Sign in again.");
-            if (assignedStaffId != staffId)
-                return RuleResult.Fail("Cannot edit this parcel: Agents may edit only parcels assigned to them.");
-            return RequireWritableWorkspace();
-        }
-
-        return ParcelMutationRefusal("edit parcels");
+        return assignedStaffId == user.UserId
+            ? RuleResult.Success()
+            : RuleResult.Fail("Cannot edit this parcel: Agents may edit only parcels assigned to them.");
     }
 
     public RuleResult CanChangeParcelPrice() => RequireParcelAdminAction("change parcel prices");
@@ -208,41 +241,20 @@ public sealed class TenantAccessPolicy(ICurrentUser user)
 
     public RuleResult CanEditContact(Guid? assignedStaffId)
     {
-        if (user.Role == Roles.TenantAdmin)
-        {
-            if (user.UserId is null)
-                return RuleResult.Fail("Cannot edit this contact: your staff account could not be identified. Sign in again.");
-            return RequireWritableWorkspace();
-        }
+        var permission = RequireOperationalMutation("edit this contact");
+        if (!permission.Ok)
+            return permission;
+        if (user.IsSystemOperation)
+            return RuleResult.Success();
 
-        if (user.Role == Roles.Agent)
-        {
-            if (user.UserId is not { } staffId)
-                return RuleResult.Fail("Cannot edit this contact: your staff account could not be identified. Sign in again.");
-            if (assignedStaffId != staffId)
-                return RuleResult.Fail("Agents may edit only contacts assigned to them.");
-            return RequireWritableWorkspace();
-        }
-
-        return RuleResult.Fail(user.Role switch
-        {
-            Roles.BranchManager => "Branch Managers cannot edit contacts.",
-            Roles.SuperAdmin => "Super Admin cannot access tenant records.",
-            _ => "Only Agents and Tenant Admins can edit contacts."
-        });
+        return assignedStaffId == user.UserId
+            ? RuleResult.Success()
+            : RuleResult.Fail("Agents may edit only contacts assigned to them.");
     }
 
     public Guid? CurrentStaffId => user.UserId;
     public Guid? CurrentBranchId => user.BranchId;
     public bool IsAgent => user.Role == Roles.Agent;
-
-    private RuleResult ParcelMutationRefusal(string action) =>
-        RuleResult.Fail(user.Role switch
-        {
-            Roles.BranchManager => $"Cannot {action}: Branch Managers have read-only access.",
-            Roles.SuperAdmin => $"Cannot {action}: Super Admin cannot access tenant records.",
-            _ => $"Cannot {action}: only Agents and Tenant Admins can make changes."
-        });
 
     private RuleResult RequireParcelAdminAction(string action)
     {

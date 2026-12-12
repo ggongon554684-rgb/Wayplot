@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using WayPlot.domain.Common.Security;
 using WayPlot.domain.Services.DataCollection;
 using WayPlot.domain.Contracts.Common;
 using WayPlot.domain.Contracts.DataCollection;
@@ -37,10 +38,12 @@ public sealed class ParcelsController(IParcelService parcels) : ControllerBase
         ServiceResultEnvelope<IReadOnlyList<OwnerDto>>.From(await parcels.ListOwnersAsync());
 
     [HttpPost("owners")]
+    [Authorize(Roles = Roles.Agent)]
     public async Task<ServiceResultEnvelope<OwnerDto>> CreateOwnerAsync(CreateOwnerRequest request) =>
         ServiceResultEnvelope<OwnerDto>.From(await parcels.CreateOwnerAsync(request));
 
     [HttpPut("owners/{id:guid}")]
+    [Authorize(Roles = Roles.Agent)]
     public async Task<ServiceResultEnvelope<OwnerDto>> UpdateOwnerAsync(Guid id, UpdateOwnerRequest request)
     {
         if (id != request.OwnerId)
@@ -49,18 +52,22 @@ public sealed class ParcelsController(IParcelService parcels) : ControllerBase
     }
 
     [HttpDelete("owners/{id:guid}")]
+    [Authorize(Roles = Roles.TenantAdmin)]
     public async Task<ServiceResultEnvelope<bool>> ArchiveOwnerAsync(Guid id) =>
         ServiceResultEnvelope<bool>.From(await parcels.ArchiveOwnerAsync(id));
 
     [HttpGet("agents")]
+    [Authorize(Roles = Roles.TenantAdmin)]
     public async Task<ServiceResultEnvelope<IReadOnlyList<ParcelAgentOption>>> ListActiveAgentsAsync() =>
         ServiceResultEnvelope<IReadOnlyList<ParcelAgentOption>>.From(await parcels.ListActiveAgentsAsync());
 
     [HttpPost]
+    [Authorize(Roles = Roles.Agent)]
     public async Task<ServiceResultEnvelope<ParcelDto>> CreateAsync(CreateParcelRequest request) =>
         ServiceResultEnvelope<ParcelDto>.From(await parcels.CreateAsync(request));
 
     [HttpPut("{id:guid}")]
+    [Authorize(Roles = Roles.Agent)]
     public async Task<ServiceResultEnvelope<ParcelDto>> UpdateAsync(Guid id, UpdateParcelRequest request)
     {
         if (id != request.ParcelId)
@@ -69,6 +76,7 @@ public sealed class ParcelsController(IParcelService parcels) : ControllerBase
     }
 
     [HttpPatch("{id:guid}/price")]
+    [Authorize(Roles = Roles.TenantAdmin)]
     public async Task<ServiceResultEnvelope<ParcelDto>> ChangePriceAsync(Guid id, ChangeParcelPriceRequest request)
     {
         if (id != request.ParcelId)
@@ -77,6 +85,7 @@ public sealed class ParcelsController(IParcelService parcels) : ControllerBase
     }
 
     [HttpPost("{id:guid}/reassign")]
+    [Authorize(Roles = Roles.TenantAdmin)]
     public async Task<ServiceResultEnvelope<ParcelDto>> ReassignAsync(Guid id, ReassignParcelRequest request)
     {
         if (id != request.ParcelId)
@@ -85,6 +94,7 @@ public sealed class ParcelsController(IParcelService parcels) : ControllerBase
     }
 
     [HttpDelete("{id:guid}")]
+    [Authorize(Roles = Roles.TenantAdmin)]
     public async Task<ServiceResultEnvelope<bool>> ArchiveAsync(Guid id) =>
         ServiceResultEnvelope<bool>.From(await parcels.ArchiveAsync(id));
 }

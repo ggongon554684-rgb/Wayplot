@@ -19,7 +19,6 @@ namespace WayPlot.api.Controllers.Shared.Campaigns;
 public sealed class CampaignsController(ICampaignService campaigns) : ControllerBase
 {
     private const string TenantRoles = $"{Roles.TenantAdmin},{Roles.BranchManager},{Roles.Agent}";
-    private const string MutatorRoles = $"{Roles.TenantAdmin},{Roles.Agent}";
 
     [HttpGet]
     public async Task<ServiceResultEnvelope<IReadOnlyList<CampaignListItem>>> LoadAsync(
@@ -31,21 +30,21 @@ public sealed class CampaignsController(ICampaignService campaigns) : Controller
         ServiceResultEnvelope<CampaignDetail>.From(await campaigns.GetAsync(id));
 
     [HttpPost("create")]
-    [Authorize(Roles = MutatorRoles)]
+    [Authorize(Roles = Roles.Agent)]
     public async Task<ServiceResultEnvelope<CampaignDetail>> CreateDraftAsync(
         [FromBody] CampaignCreateRequest request) =>
         ServiceResultEnvelope<CampaignDetail>.From(await campaigns.CreateDraftAsync(request));
 
     /// <summary>The one save path for the editor: campaign, promotions and audience together.</summary>
     [HttpPost("save")]
-    [Authorize(Roles = MutatorRoles)]
+    [Authorize(Roles = Roles.Agent)]
     public async Task<ServiceResultEnvelope<CampaignDetail>> SaveCampaignAsync(
         [FromBody] CampaignDraft draft) =>
         ServiceResultEnvelope<CampaignDetail>.From(await campaigns.SaveCampaignAsync(draft));
 
     /// <summary>The audience step on a saved draft: the confirmed filter, stored with today's consent.</summary>
     [HttpPost("{id:guid}/audience")]
-    [Authorize(Roles = MutatorRoles)]
+    [Authorize(Roles = Roles.Agent)]
     public async Task<ServiceResultEnvelope<CampaignDetail>> SaveAudienceAsync(
         Guid id, [FromBody] CampaignAudienceSaveRequest request) =>
         ServiceResultEnvelope<CampaignDetail>.From(await campaigns.SaveAudienceAsync(id, request));
@@ -59,7 +58,7 @@ public sealed class CampaignsController(ICampaignService campaigns) : Controller
         ServiceResultEnvelope<CampaignDeletionBasis>.From(await campaigns.GetDeletionBasisAsync(id));
 
     [HttpPost("{id:guid}/delete")]
-    [Authorize(Roles = MutatorRoles)]
+    [Authorize(Roles = Roles.Agent)]
     public async Task<ServiceResultEnvelope<bool>> DeleteAsync(
         Guid id, [FromBody] CampaignDeleteRequest request) =>
         ServiceResultEnvelope<bool>.From(await campaigns.DeleteAsync(id, request));
@@ -70,13 +69,13 @@ public sealed class CampaignsController(ICampaignService campaigns) : Controller
             await campaigns.LoadDeletionReasonsAsync());
 
     [HttpPost("preview-audience")]
-    [Authorize(Roles = MutatorRoles)]
+    [Authorize(Roles = Roles.Agent)]
     public async Task<ServiceResultEnvelope<CampaignAudiencePreview>> PreviewAudienceAsync(
         [FromBody] CampaignDraft draft) =>
         ServiceResultEnvelope<CampaignAudiencePreview>.From(await campaigns.PreviewAudienceAsync(draft));
 
     [HttpPost("{id:guid}/submit")]
-    [Authorize(Roles = MutatorRoles)]
+    [Authorize(Roles = Roles.Agent)]
     public async Task<ServiceResultEnvelope<bool>> SubmitAsync(
         Guid id, [FromBody] CampaignVersionRequest request) =>
         ServiceResultEnvelope<bool>.From(await campaigns.SubmitAsync(id, request.Version));
@@ -94,24 +93,24 @@ public sealed class CampaignsController(ICampaignService campaigns) : Controller
         ServiceResultEnvelope<bool>.From(await campaigns.RejectAsync(id, request.Version, request.Note));
 
     [HttpPost("{id:guid}/export")]
-    [Authorize(Roles = MutatorRoles)]
+    [Authorize(Roles = Roles.Agent)]
     public async Task<ServiceResultEnvelope<CampaignExport>> ExportAsync(Guid id) =>
         ServiceResultEnvelope<CampaignExport>.From(await campaigns.ExportAsync(id));
 
     [HttpPost("{id:guid}/mark-sent")]
-    [Authorize(Roles = MutatorRoles)]
+    [Authorize(Roles = Roles.Agent)]
     public async Task<ServiceResultEnvelope<bool>> MarkSentAsync(
         Guid id, [FromBody] CampaignVersionRequest request) =>
         ServiceResultEnvelope<bool>.From(await campaigns.MarkSentAsync(id, request.Version));
 
     [HttpPost("{id:guid}/cancel")]
-    [Authorize(Roles = MutatorRoles)]
+    [Authorize(Roles = Roles.Agent)]
     public async Task<ServiceResultEnvelope<bool>> CancelAsync(
         Guid id, [FromBody] CampaignVersionRequest request) =>
         ServiceResultEnvelope<bool>.From(await campaigns.CancelAsync(id, request.Version));
 
     [HttpPost("{id:guid}/archive")]
-    [Authorize(Roles = MutatorRoles)]
+    [Authorize(Roles = Roles.Agent)]
     public async Task<ServiceResultEnvelope<bool>> ArchiveAsync(
         Guid id, [FromBody] CampaignVersionRequest request) =>
         ServiceResultEnvelope<bool>.From(await campaigns.ArchiveAsync(id, request.Version));

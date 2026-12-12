@@ -54,7 +54,7 @@ public sealed class DocumentService(
 
     public Task<ServiceResult<DocumentListItem>> AddForDealAsync(AddDealDocumentRequest request)
     {
-        var permission = access.RequireDataMutation("add deal documents");
+        var permission = access.RequireOperationalMutation("add deal documents");
         if (!permission.Ok)
             return Task.FromResult(ServiceResult<DocumentListItem>.Fail(permission.Message));
 
@@ -70,7 +70,7 @@ public sealed class DocumentService(
 
     public Task<ServiceResult<DocumentListItem>> AddForParcelAsync(AddParcelDocumentRequest request)
     {
-        var permission = access.RequireDataMutation("add parcel documents");
+        var permission = access.RequireOperationalMutation("add parcel documents");
         if (!permission.Ok)
             return Task.FromResult(ServiceResult<DocumentListItem>.Fail(permission.Message));
         if (access.CurrentStaffId is not { } staffId)

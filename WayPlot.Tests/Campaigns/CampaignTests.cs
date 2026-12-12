@@ -535,7 +535,7 @@ public sealed class CampaignTests
     [Fact]
     public async Task A_tenant_admin_deletes_any_state_with_a_reason_and_the_row_is_kept()
     {
-        var harness = new Harness();
+        var harness = new Harness(Roles.TenantAdmin, AdminId);
         var campaign = harness.AddCampaign(AgentId, CampaignStatus.Sent);
 
         var deleted = await harness.Service.DeleteAsync(campaign.Id, new CampaignDeleteRequest(
@@ -585,7 +585,7 @@ public sealed class CampaignTests
     [Fact]
     public async Task The_other_reason_needs_a_note()
     {
-        var harness = new Harness();
+        var harness = new Harness(Roles.TenantAdmin, AdminId);
         var campaign = harness.AddCampaign(AgentId, CampaignStatus.Cancelled);
 
         var refused = await harness.Service.DeleteAsync(campaign.Id, new CampaignDeleteRequest(
@@ -624,10 +624,11 @@ public sealed class CampaignTests
         private string _role;
         private Guid? _userId;
 
-        public Harness(string role = Roles.TenantAdmin, Guid? userId = null)
+        // Campaign drafting is Agent work under the strict split, so that is the default author.
+        public Harness(string role = Roles.Agent, Guid? userId = null)
         {
             _role = role;
-            _userId = userId ?? AdminId;
+            _userId = userId ?? (role == Roles.Agent ? AgentId : AdminId);
             Clock = new TestClock();
             // Every campaign in these tests names this lot, and the parcel check reads it.
             Parcels.Rows.Add(new Parcel
@@ -747,6 +748,13 @@ public sealed class CampaignTests
             UseAdmin();
             var approved = await Service.ApproveAsync(id, Campaigns.Rows.Single(row => row.Id == id).Version);
             Assert.True(approved.Ok, approved.Message);
+            UseAgent();
+        }
+
+        public void UseAgent()
+        {
+            _role = Roles.Agent;
+            _userId = AgentId;
         }
 
         /// <summary>When true, the next save fails, as a database failure would.</summary>
@@ -975,6 +983,7 @@ public sealed class CampaignTests
         var current = harness.Campaigns.Rows.Single();
         Assert.True((await harness.Service.MarkSentAsync(current.Id, current.Version)).Ok);
 
+        harness.UseAdmin();
         var deleted = await harness.Service.DeleteAsync(campaign.Id,
             new CampaignDeleteRequest(
                 harness.Campaigns.Rows.Single().Version, CampaignDeletionReason.SentInError));

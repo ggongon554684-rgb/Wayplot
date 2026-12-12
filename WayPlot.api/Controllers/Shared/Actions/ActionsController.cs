@@ -54,14 +54,14 @@ public sealed class ActionsController(
         ServiceResultEnvelope<ActionRulesSnapshot>.From(await rules.SaveAsync(request));
 
     [HttpPost("payment-reminders/prepare")]
-    [Authorize(Roles = MutatorRoles)]
+    [Authorize(Roles = Roles.Agent)]
     public async Task<ServiceResultEnvelope<PaymentReminderText>> PreparePaymentReminderAsync(
         [FromBody] ActionSignatureRequest request) =>
         ServiceResultEnvelope<PaymentReminderText>.From(
             await messages.PreparePaymentReminderAsync(request.Signature));
 
     [HttpPost("payment-reminders/mark-texted")]
-    [Authorize(Roles = MutatorRoles)]
+    [Authorize(Roles = Roles.Agent)]
     public async Task<ServiceResultEnvelope<bool>> MarkPaymentReminderTextedAsync(
         [FromBody] ActionSignatureRequest request) =>
         ServiceResultEnvelope<bool>.From(

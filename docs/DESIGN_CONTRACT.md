@@ -504,3 +504,72 @@ The Actions card says the app prepares the text and records it; it does not send
   (`docs/sql/tenant_3nf.sql`, pinned in `TenantMigrator.ExpectedLastMigration`). Both migrations wrap
   their history-preserving backfill SQL in `sp_executesql` for batch-safe first-run and idempotent
   re-run execution without hard-deleting history.
+
+## Strict role separation (Run SA2)
+
+Option B of the role review. The code now matches the use case diagram one for one: an Agent does the
+operational work, a Tenant Admin reviews, confirms, approves and configures. No role does both halves
+of the same workflow, so a record can never be made and approved by the same person by role.
+
+### The two write gates
+
+`TenantAccessPolicy` (WayPlot.domain/Common/Security/TenantAccessPolicy.cs) gains
+`RequireOperationalMutation(action)` and keeps `RequireTenantAdmin(action)`:
+
+- `RequireOperationalMutation` allows an Agent, and a system operation, and refuses everyone else. A
+  Tenant Admin is refused with "Cannot {action}: only an Agent does this work. Tenant Admins review
+  and approve it."
+- `RequireTenantAdmin` allows a Tenant Admin, and a system operation, and refuses everyone else. It
+  runs before any write, so a Branch Manager is refused as read-only and an Agent is refused as a
+  role.
+- `RequireDataMutation` stays for the writes that two roles genuinely share: dismiss and restore a
+  reminder, refresh deal statuses, record a service case, resolve an inquiry or feedback, and delete
+  a campaign (an Agent may delete only their own draft, a Tenant Admin may delete any state).
+- Both `RequireOperationalMutation` and `RequireTenantAdmin` let `ICurrentUser.IsSystemOperation`
+  through the role check and still refuse a read-only workspace, so `TenantSeeder` and the
+  migrations keep working.
+- `CanOperationalWork` and `OperationalUnavailableReason` give the screens the same answer, so a
+  muted control and the service refusal cannot disagree.
+
+### Agent-only operational writes
+
+`ParcelService` (plot a parcel, create or edit an owner), `ParcelPhotoService` (add or remove a
+photo), `ContactService` (capture, edit), `ContactImportService` (import), `LeadService` (attach a
+lead, add a lead, switch a lot, set a viewing date, move a stage), `InteractionService` (log),
+`DealService` (request Closed, record a payment), `DocumentService` (add deal or parcel documents),
+`CampaignService` (draft, save, audience, submit, export, mark sent, cancel, archive),
+`ServiceCaseService` (convert an inquiry to a lead) and `MessageService` (prepare or mark a payment
+reminder).
+
+`CanPlotParcel`, `CanEditParcel` and `CanEditContact` are now Agent-only, and an Agent still edits
+only their own parcel or contact. A Tenant Admin sees the map and the contact list but is offered no
+capture, import, plot, edit or photo control.
+
+### Tenant Admin-only oversight writes
+
+Confirm or return a Closed request, cancel or default a deal, confirm or return a payment
+(`DealService`); reassign leads, contacts or records (`LeadService`); change a parcel price, reassign
+or archive a parcel, archive an owner (`ParcelService`); archive a contact (`ContactService`);
+remove a document (`DocumentService`); approve or reject a campaign (`CampaignService`); approve or
+pay a commission or referral bonus, change commission rules (`CommissionService`); start review,
+assign, resolve a complaint, reopen or archive a service case, read archived cases
+(`ServiceCaseService`); change commission, pipeline, scoring or reminder rules; manage staff,
+branches and splits, landowner payouts and archived cases.
+
+### The API refuses the same calls
+
+Controller `[Authorize(Roles = ...)]` attributes now match the services: Agent-only on the agent
+write routes (plot and edit parcels, owners, contact capture and update, parcel photos, leads,
+interactions, request Closed, record a payment, add documents, campaign draft routes, payment
+reminder, convert an inquiry) and Tenant Admin-only on the oversight routes (price, reassign, archive,
+confirm and return, approvals, commission rules, document removal, resolve a complaint,
+owner and contact archive). The service gate still decides, so a route change alone cannot widen a
+rule.
+
+### What this overrides
+
+This run deliberately replaces the earlier shared-write rules, where a Tenant Admin could also plot
+parcels, edit contacts, record payments and draft campaigns (Run B2b and the rows that allowed
+`admin.a` to record and confirm payments). Branch Manager stays read-only; only the diagram oval is
+reworded to "View branch agents and parcels". The Agent and Tenant Admin demo accounts are used
+as before: `ana.a` does the operational work, `admin.a` reviews and approves.

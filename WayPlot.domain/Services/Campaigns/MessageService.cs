@@ -30,7 +30,7 @@ public sealed class MessageService(
 
     /// <summary>The same rule the screen mutes its buttons with, so both say the same thing.</summary>
     public RuleResult TextPermission() =>
-        !features.Actions ? RuleResult.Fail(NotInPlanMessage) : access.RequireDataMutation("prepare a message");
+        !features.Actions ? RuleResult.Fail(NotInPlanMessage) : access.RequireOperationalMutation("prepare a message");
 
     /// <summary>
     /// The words to copy for one payment reminder. Agents may only prepare their own deals, and consent

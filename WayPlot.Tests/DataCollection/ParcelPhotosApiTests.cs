@@ -43,11 +43,11 @@ public sealed class ParcelPhotosApiTests
     [InlineData(nameof(ParcelPhotosController.AddPhotoAsync), Roles.SuperAdmin, false)]
     [InlineData(nameof(ParcelPhotosController.AddPhotoAsync), Roles.BranchManager, false)]
     [InlineData(nameof(ParcelPhotosController.AddPhotoAsync), Roles.Agent, true)]
-    [InlineData(nameof(ParcelPhotosController.AddPhotoAsync), Roles.TenantAdmin, true)]
+    [InlineData(nameof(ParcelPhotosController.AddPhotoAsync), Roles.TenantAdmin, false)]
     [InlineData(nameof(ParcelPhotosController.RemovePhotoAsync), Roles.SuperAdmin, false)]
     [InlineData(nameof(ParcelPhotosController.RemovePhotoAsync), Roles.BranchManager, false)]
     [InlineData(nameof(ParcelPhotosController.RemovePhotoAsync), Roles.Agent, true)]
-    [InlineData(nameof(ParcelPhotosController.RemovePhotoAsync), Roles.TenantAdmin, true)]
+    [InlineData(nameof(ParcelPhotosController.RemovePhotoAsync), Roles.TenantAdmin, false)]
     public async Task ParcelPhotosController_enforces_jwt_roles_and_refuses_wrong_roles(
         string actionName, string role, bool expectedAllowed)
     {

@@ -37,12 +37,12 @@ public sealed class PipelinePresenter(
     private int _latest;
 
     public bool IsAdmin => user.Role == Roles.TenantAdmin;
-    public bool CanMutate => access.CanMutateData;
+    public bool CanMutate => access.CanOperationalWork;
     public bool CanActOnLeads => (user.Role is Roles.Agent or Roles.TenantAdmin) && user.UserId is not null;
     public bool CanSendContactMessages => CanActOnLeads;
     public bool CanManageViewingDates => CanActOnLeads && !user.ReadOnly;
     public bool CanRecordCases =>
-        access.CanMutateData && serviceCases is not null && (!user.ReadOnly || user.IsSystemOperation);
+        access.CanOperationalWork && serviceCases is not null && (!user.ReadOnly || user.IsSystemOperation);
     public string MutationUnavailableReason => access.MutationUnavailableReason;
     public IReadOnlyList<PipelineStageInfo> Stages => stages.GetStages();
     public LeadStage ClosingStage => stages.ClosingStage;

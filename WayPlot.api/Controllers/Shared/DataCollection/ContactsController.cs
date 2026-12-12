@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using WayPlot.domain.Common.Security;
 using WayPlot.domain.Services.DataCollection;
 using WayPlot.domain.Contracts.Common;
 using WayPlot.domain.Contracts.DataCollection;
@@ -41,11 +42,13 @@ public sealed class ContactsController(IContactService contacts) : ControllerBas
         ServiceResultEnvelope<ContactListItem>.From(await contacts.GetAsync(id));
 
     [HttpPost]
+    [Authorize(Roles = Roles.Agent)]
     public async Task<ServiceResultEnvelope<CaptureContactResult>> CaptureAsync(
         CaptureContactRequest request) =>
         ServiceResultEnvelope<CaptureContactResult>.From(await contacts.CaptureAsync(request));
 
     [HttpPut("{id:guid}")]
+    [Authorize(Roles = Roles.Agent)]
     public async Task<ServiceResultEnvelope<ContactListItem>> UpdateAsync(
         Guid id, UpdateContactRequest request)
     {
@@ -55,6 +58,7 @@ public sealed class ContactsController(IContactService contacts) : ControllerBas
     }
 
     [HttpDelete("{id:guid}")]
+    [Authorize(Roles = Roles.TenantAdmin)]
     public async Task<ServiceResultEnvelope<bool>> ArchiveAsync(Guid id) =>
         ServiceResultEnvelope<bool>.From(await contacts.ArchiveContactAsync(id));
 }

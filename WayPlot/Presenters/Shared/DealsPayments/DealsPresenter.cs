@@ -60,14 +60,13 @@ public sealed class DealsPresenter(
     {
         var isAgent = user.Role == Roles.Agent;
         var isTenantAdmin = user.Role == Roles.TenantAdmin;
-        var canRequestOrReturn = isAgent || isTenantAdmin;
         var recordPayment = DealActionPresentation.RecordPaymentForDeal(
-            canRequestOrReturn, IsWorkspaceReadOnly, deal?.Status, deal?.IsConfirmed == false);
+            isAgent, IsWorkspaceReadOnly, deal?.Status, deal?.IsConfirmed == false);
 
         return new DealActionStates(
-            ForRole(canRequestOrReturn, null),
+            ForRole(isAgent, null),
             ForRole(isTenantAdmin, ConfirmClosedDisabledReason(deal)),
-            ForRole(canRequestOrReturn, ReturnRequestDisabledReason(deal)),
+            ForRole(isTenantAdmin, ReturnRequestDisabledReason(deal)),
             ForRole(isTenantAdmin, TerminationBlockedReason(deal, "cancel")),
             ForRole(isTenantAdmin, TerminationBlockedReason(deal, "default")),
             new ActionAvailability(recordPayment.Visible, recordPayment.Enabled, recordPayment.Reason),

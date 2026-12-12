@@ -21,6 +21,7 @@ namespace WayPlot.api.Controllers.Shared.MainTransaction;
 public sealed class ServiceCasesController(IServiceCaseService serviceCases) : ControllerBase
 {
     private const string TenantRoles = $"{Roles.TenantAdmin},{Roles.BranchManager},{Roles.Agent}";
+    // Resolving an inquiry or feedback is Agent work; a complaint resolves through the Tenant Admin rule.
     private const string MutatorRoles = $"{Roles.TenantAdmin},{Roles.Agent}";
 
     [HttpGet("party")]
@@ -42,7 +43,7 @@ public sealed class ServiceCasesController(IServiceCaseService serviceCases) : C
             await serviceCases.ListArchivedCasesAsync());
 
     [HttpPost]
-    [Authorize(Roles = MutatorRoles)]
+    [Authorize(Roles = Roles.Agent)]
     public async Task<ServiceResultEnvelope<ServiceCaseListItem>> RecordAsync(
         [FromBody] RecordServiceCaseRequest request) =>
         ServiceResultEnvelope<ServiceCaseListItem>.From(await serviceCases.RecordAsync(request));
@@ -76,7 +77,7 @@ public sealed class ServiceCasesController(IServiceCaseService serviceCases) : C
         ServiceResultEnvelope<bool>.From(await serviceCases.ArchiveCaseAsync(id, request.Reason));
 
     [HttpPost("{id:guid}/convert-to-lead")]
-    [Authorize(Roles = MutatorRoles)]
+    [Authorize(Roles = Roles.Agent)]
     public async Task<ServiceResultEnvelope<Guid>> ConvertInquiryToLeadAsync(
         Guid id, [FromBody] ConvertInquiryToLeadRequest request) =>
         ServiceResultEnvelope<Guid>.From(

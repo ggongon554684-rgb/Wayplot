@@ -60,7 +60,6 @@ public sealed class Fix2L1Tests
 
     [Theory]
     [InlineData(Roles.Agent)]
-    [InlineData(Roles.TenantAdmin)]
     public void Deals_record_payment_is_visible_for_roles_that_may_record_payments(string role)
     {
         var action = DealsPresenterFor(role)
@@ -72,6 +71,7 @@ public sealed class Fix2L1Tests
     }
 
     [Theory]
+    [InlineData(Roles.TenantAdmin)]
     [InlineData(Roles.BranchManager)]
     [InlineData(Roles.SuperAdmin)]
     public void Deals_record_payment_is_hidden_for_roles_without_payment_permission(string role)
@@ -113,7 +113,8 @@ public sealed class Fix2L1Tests
     [MemberData(nameof(RecordPaymentCases))]
     public void Contacts_and_deals_record_payment_rule_is_identical(string role, DealStatus status, bool pending)
     {
-        var roleAllowed = role is Roles.Agent or Roles.TenantAdmin;
+        // Recording a payment is Agent work; a Tenant Admin confirms it instead.
+        var roleAllowed = role is Roles.Agent;
         var expectedEnabled = roleAllowed && !pending && status is DealStatus.Current or DealStatus.Overdue;
         var deal = Deal(status, confirmed: !pending, active: true, balance: 50m);
 

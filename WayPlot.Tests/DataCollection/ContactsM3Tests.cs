@@ -135,7 +135,8 @@ public sealed class ContactsM3Tests
 
         var combo = FindControls<ComboBox>(view).Single();
         Assert.True(combo.Visible);
-        Assert.True(ButtonText(view, "Import CSV").Visible);
+        // Capturing and importing contacts is Agent work, so the Tenant Admin is not offered it.
+        Assert.False(ButtonText(view, "Import CSV").Visible);
         Assert.True(HasButton(view, "Archive contact"));
         Assert.False(HasButton(view, "Documents"));
         Assert.True(HasButton(view, "Cancel deal"));
@@ -146,7 +147,7 @@ public sealed class ContactsM3Tests
     public void Read_only_subscription_keeps_capture_controls_visible_but_muted()
     {
         using var view = new ContactsView();
-        view.Presenter = Presenter(Roles.TenantAdmin, Tier.A, readOnly: true);
+        view.Presenter = Presenter(Roles.Agent, Tier.A, readOnly: true);
 
         var newContact = ButtonText(view, "New contact");
         var import = ButtonText(view, "Import CSV");

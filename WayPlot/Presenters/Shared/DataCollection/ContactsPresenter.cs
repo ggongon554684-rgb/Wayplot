@@ -45,21 +45,21 @@ public sealed class ContactsPresenter(
 {
     private int _latest;
 
-    public bool CanImport => (user.Role is Roles.Agent or Roles.TenantAdmin) && user.UserId is not null;
+    public bool CanImport => access.CanOperationalWork;
     public bool CanAssignImportedContacts => user.Role == Roles.TenantAdmin;
-    public bool CanEditContacts => (user.Role is Roles.Agent or Roles.TenantAdmin) && user.UserId is not null;
-    public bool CanCapture => access.CanMutateData;
+    public bool CanEditContacts => access.CanOperationalWork;
+    public bool CanCapture => access.CanOperationalWork;
     public string CaptureUnavailableReason => access.MutationUnavailableReason;
     public bool IsAdmin => user.Role == Roles.TenantAdmin;
     public bool IsAgent => user.Role == Roles.Agent;
     public bool CanShowDealDocuments => access.IsAgent || access.IsBranchManager;
-    public bool CanAttachDealDocuments => access.IsAgent && access.CanMutateData;
+    public bool CanAttachDealDocuments => access.IsAgent && access.CanOperationalWork;
     public string DealDocumentAddUnavailableReason => access.IsBranchManager
         ? "Branch Managers can view deal documents only."
         : "Only Agents and Tenant Admins can add deal documents.";
-    public bool CanAddOrSwitchLeads => access.CanMutateData;
+    public bool CanAddOrSwitchLeads => access.CanOperationalWork;
     public string LeadMutationUnavailableReason => access.MutationUnavailableReason;
-    public bool CanRecordCases => serviceCases is not null && access.CanMutateData;
+    public bool CanRecordCases => serviceCases is not null && access.CanOperationalWork;
     public bool IsTenantAdmin => user.Role == Roles.TenantAdmin;
     public Guid? CurrentStaffId => user.UserId;
     public bool CanAssignServiceCaseTo(StaffListItem staff) =>

@@ -304,7 +304,7 @@ public sealed class ServiceCaseService(
     public async Task<ServiceResult<Guid>> ConvertInquiryToLeadAsync(
         Guid caseId, Guid parcelId, string? note = null)
     {
-        var permission = access.RequireDataMutation("convert an inquiry to a lead");
+        var permission = access.RequireOperationalMutation("convert an inquiry to a lead");
         if (!permission.Ok)
             return ServiceResult<Guid>.Fail(permission.Message);
         var scope = access.GetDataReadScope("service cases");

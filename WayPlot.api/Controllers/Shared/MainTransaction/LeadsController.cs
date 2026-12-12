@@ -22,7 +22,6 @@ namespace WayPlot.api.Controllers.Shared.MainTransaction;
 public sealed class LeadsController(ILeadService leads) : ControllerBase
 {
     private const string TenantRoles = $"{Roles.TenantAdmin},{Roles.BranchManager},{Roles.Agent}";
-    private const string MutatorRoles = $"{Roles.TenantAdmin},{Roles.Agent}";
     private const string LeadIdMismatch = "The lead in the address does not match the lead in the request.";
 
     [HttpGet]
@@ -57,25 +56,25 @@ public sealed class LeadsController(ILeadService leads) : ControllerBase
         ServiceResultEnvelope<PipelineBoardDto>.From(await leads.GetPipelineBoardAsync(filter));
 
     [HttpPost("attach")]
-    [Authorize(Roles = MutatorRoles)]
+    [Authorize(Roles = Roles.Agent)]
     public async Task<ServiceResultEnvelope<LeadDto>> AttachAsync([FromBody] AttachLeadRequest request) =>
         ServiceResultEnvelope<LeadDto>.From(await leads.AttachContactToParcelAsync(request));
 
     [HttpPost("for-contact")]
-    [Authorize(Roles = MutatorRoles)]
+    [Authorize(Roles = Roles.Agent)]
     public async Task<ServiceResultEnvelope<Guid>> AddForContactAsync(
         [FromBody] AddLeadForContactRequest request) =>
         ServiceResultEnvelope<Guid>.From(await leads.AddLeadForContactAsync(
             request.ContactId, request.ParcelId, request.Note, request.AssignToStaffId));
 
     [HttpPost("{id:guid}/switch-lot")]
-    [Authorize(Roles = MutatorRoles)]
+    [Authorize(Roles = Roles.Agent)]
     public async Task<ServiceResultEnvelope<Guid>> SwitchLotAsync(
         Guid id, [FromBody] SwitchLotRequest request) =>
         ServiceResultEnvelope<Guid>.From(await leads.SwitchLotAsync(id, request.NewParcelId, request.Reason));
 
     [HttpPost("{id:guid}/move-stage")]
-    [Authorize(Roles = MutatorRoles)]
+    [Authorize(Roles = Roles.Agent)]
     public async Task<ServiceResultEnvelope<LeadDto>> MoveStageAsync(
         Guid id, [FromBody] MoveStageRequest request)
     {
@@ -85,7 +84,7 @@ public sealed class LeadsController(ILeadService leads) : ControllerBase
     }
 
     [HttpPut("{id:guid}/appointment")]
-    [Authorize(Roles = MutatorRoles)]
+    [Authorize(Roles = Roles.Agent)]
     public async Task<ServiceResultEnvelope<bool>> SetAppointmentAsync(
         Guid id, [FromBody] SetAppointmentRequest request) =>
         ServiceResultEnvelope<bool>.From(await leads.SetAppointmentAsync(id, request.LocalDateTime));

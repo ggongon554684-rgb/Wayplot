@@ -23,7 +23,7 @@ public sealed class ContactService(
 {
     public async Task<CaptureResult> CaptureAsync(CaptureContactRequest request)
     {
-        var permission = access.RequireDataMutation("capture contacts");
+        var permission = access.RequireOperationalMutation("capture contacts");
         if (!permission.Ok)
             return CaptureResult.Fail(permission.Message);
 
@@ -95,7 +95,7 @@ public sealed class ContactService(
 
     public async Task<ServiceResult<ContactListItem>> UpdateAsync(UpdateContactRequest request)
     {
-        var permission = access.RequireDataMutation("edit contacts");
+        var permission = access.RequireOperationalMutation("edit contacts");
         if (!permission.Ok)
             return ServiceResult<ContactListItem>.Fail(permission.Message);
 

@@ -185,7 +185,7 @@ public sealed class DealService(
 
     public async Task<ServiceResult<IReadOnlyList<DealCandidateItem>>> ListCandidatesAsync()
     {
-        var permission = access.RequireDataMutation("request Closed");
+        var permission = access.RequireOperationalMutation("request Closed");
         if (!permission.Ok)
             return ServiceResult<IReadOnlyList<DealCandidateItem>>.Fail(permission.Message);
 
@@ -215,7 +215,7 @@ public sealed class DealService(
 
     public async Task<ServiceResult<DealListItem>> RequestClosedAsync(CreateDealRequest request)
     {
-        var permission = access.RequireDataMutation("request Closed");
+        var permission = access.RequireOperationalMutation("request Closed");
         if (!permission.Ok)
             return ServiceResult<DealListItem>.Fail(permission.Message);
 
@@ -404,7 +404,7 @@ public sealed class DealService(
 
     public async Task<ServiceResult<DealListItem>> ConfirmClosedAsync(Guid dealId, ParcelStatus closingStatus)
     {
-        var permission = access.RequireDataMutation("confirm Closed");
+        var permission = access.RequireTenantAdmin("confirm Closed");
         if (!permission.Ok)
             return ServiceResult<DealListItem>.Fail(permission.Message);
         if (user.Role != Roles.TenantAdmin)
@@ -476,7 +476,7 @@ public sealed class DealService(
 
     public async Task<ServiceResult<DealListItem>> ReturnRequestAsync(Guid dealId)
     {
-        var permission = access.RequireDataMutation("return a Closed request");
+        var permission = access.RequireTenantAdmin("return a Closed request");
         if (!permission.Ok)
             return ServiceResult<DealListItem>.Fail(permission.Message);
 
@@ -535,7 +535,7 @@ public sealed class DealService(
     {
         var action = defaulted ? "default" : "cancel";
         var actionPast = defaulted ? "defaulted" : "cancelled";
-        var permission = access.RequireDataMutation($"{action} a confirmed deal");
+        var permission = access.RequireTenantAdmin($"{action} a confirmed deal");
         if (!permission.Ok)
             return ServiceResult<DealListItem>.Fail(permission.Message);
         if (user.Role != Roles.TenantAdmin)
@@ -680,7 +680,7 @@ public sealed class DealService(
 
     public async Task<ServiceResult<PaymentListItem>> RecordPaymentAsync(RecordPaymentRequest request)
     {
-        var permission = access.RequireDataMutation("record a payment");
+        var permission = access.RequireOperationalMutation("record a payment");
         if (!permission.Ok)
             return ServiceResult<PaymentListItem>.Fail(permission.Message);
         if (!Enum.IsDefined(typeof(PaymentMethod), request.Method))
@@ -758,7 +758,7 @@ public sealed class DealService(
 
     public async Task<ServiceResult<PaymentListItem>> ConfirmPaymentAsync(Guid paymentId)
     {
-        var permission = access.RequireDataMutation("confirm a payment");
+        var permission = access.RequireTenantAdmin("confirm a payment");
         if (!permission.Ok)
             return ServiceResult<PaymentListItem>.Fail(permission.Message);
         if (user.Role != Roles.TenantAdmin)
@@ -817,7 +817,7 @@ public sealed class DealService(
 
     public async Task<ServiceResult<PaymentListItem>> ReturnPaymentAsync(Guid paymentId, string? reviewNote)
     {
-        var permission = access.RequireDataMutation("return a payment");
+        var permission = access.RequireTenantAdmin("return a payment");
         if (!permission.Ok)
             return ServiceResult<PaymentListItem>.Fail(permission.Message);
         if (user.Role != Roles.TenantAdmin)

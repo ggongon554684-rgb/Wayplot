@@ -26,7 +26,7 @@ public sealed class ParcelService(
 {
     public async Task<OwnerResult> CreateOwnerAsync(CreateOwnerRequest request)
     {
-        var permission = access.RequireDataMutation("create parcel owners");
+        var permission = access.RequireOperationalMutation("create parcel owners");
         if (!permission.Ok)
             return OwnerResult.Fail(permission.Message);
 
@@ -54,7 +54,7 @@ public sealed class ParcelService(
 
     public async Task<OwnerResult> UpdateOwnerAsync(UpdateOwnerRequest request)
     {
-        var permission = access.RequireDataMutation("edit parcel owners");
+        var permission = access.RequireOperationalMutation("edit parcel owners");
         if (!permission.Ok)
             return OwnerResult.Fail(permission.Message);
 

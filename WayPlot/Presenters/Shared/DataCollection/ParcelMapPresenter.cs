@@ -79,22 +79,22 @@ public sealed class ParcelMapPresenter(
     public ICurrentUser CurrentUser => currentUser;
     public ITenantFeatures? Features => features;
 
-    public bool CanShowAttachLead => access.CanMutateData;
-    public bool CanAttachLeads => access.CanMutateData && _selectedParcelId is not null;
-    public string? AttachUnavailableReason => !access.CanMutateData
+    public bool CanShowAttachLead => access.CanOperationalWork;
+    public bool CanAttachLeads => access.CanOperationalWork && _selectedParcelId is not null;
+    public string? AttachUnavailableReason => !access.CanOperationalWork
         ? access.MutationUnavailableReason
         : _selectedParcelId is null ? "Select a parcel first." : null;
-    public bool CanMutateLeads => access.CanMutateData;
+    public bool CanMutateLeads => access.CanOperationalWork;
     public string MutationUnavailableReason => access.MutationUnavailableReason;
-    public bool CanShowParcelActions => access.CanMutateData;
+    public bool CanShowParcelActions => access.CanOperationalWork;
     public bool CanShowAdminParcelActions => access.IsTenantAdmin;
-    public bool CanShowOwnerActions => access.CanMutateData;
+    public bool CanShowOwnerActions => access.CanOperationalWork;
     public bool CanShowOwnerArchive => access.IsTenantAdmin;
     public RuleResult OwnerEditPermission => access.RequireDataMutation("edit parcel owners");
     public RuleResult OwnerArchivePermission => access.RequireTenantAdmin("archive owners");
     public RuleResult PlotPermission => access.CanPlotParcel();
     public bool CanPlotParcel => PlotPermission.Ok;
-    public bool CanShowPhotoActions => access.CanMutateData;
+    public bool CanShowPhotoActions => access.CanOperationalWork;
     public bool CanShowDocumentActions => access.CanShowDocuments;
     public bool CanRemoveDocuments => access.CanRemoveDocuments;
     public RuleResult ChangeParcelPricePermission => access.CanChangeParcelPrice();

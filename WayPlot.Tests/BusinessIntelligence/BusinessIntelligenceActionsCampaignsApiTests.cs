@@ -73,7 +73,7 @@ public sealed class BusinessIntelligenceActionsCampaignsApiTests
     [InlineData(typeof(ActionsController), nameof(ActionsController.PreparePaymentReminderAsync), Roles.BranchManager, false)]
     [InlineData(typeof(ActionsController), nameof(ActionsController.PreparePaymentReminderAsync), Roles.Agent, true)]
     [InlineData(typeof(ActionsController), nameof(ActionsController.MarkPaymentReminderTextedAsync), Roles.BranchManager, false)]
-    [InlineData(typeof(ActionsController), nameof(ActionsController.MarkPaymentReminderTextedAsync), Roles.TenantAdmin, true)]
+    [InlineData(typeof(ActionsController), nameof(ActionsController.MarkPaymentReminderTextedAsync), Roles.TenantAdmin, false)]
     // CampaignsController
     [InlineData(typeof(CampaignsController), nameof(CampaignsController.LoadAsync), Roles.SuperAdmin, false)]
     [InlineData(typeof(CampaignsController), nameof(CampaignsController.LoadAsync), Roles.BranchManager, true)]
@@ -98,7 +98,7 @@ public sealed class BusinessIntelligenceActionsCampaignsApiTests
     [InlineData(typeof(CampaignsController), nameof(CampaignsController.MarkSentAsync), Roles.BranchManager, false)]
     [InlineData(typeof(CampaignsController), nameof(CampaignsController.MarkSentAsync), Roles.Agent, true)]
     [InlineData(typeof(CampaignsController), nameof(CampaignsController.CancelAsync), Roles.BranchManager, false)]
-    [InlineData(typeof(CampaignsController), nameof(CampaignsController.CancelAsync), Roles.TenantAdmin, true)]
+    [InlineData(typeof(CampaignsController), nameof(CampaignsController.CancelAsync), Roles.TenantAdmin, false)]
     [InlineData(typeof(CampaignsController), nameof(CampaignsController.ArchiveAsync), Roles.BranchManager, false)]
     [InlineData(typeof(CampaignsController), nameof(CampaignsController.ArchiveAsync), Roles.Agent, true)]
     [InlineData(typeof(CampaignsController), nameof(CampaignsController.LoadMessagesAsync), Roles.SuperAdmin, false)]

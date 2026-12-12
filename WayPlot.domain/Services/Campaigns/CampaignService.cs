@@ -40,13 +40,13 @@ public sealed class CampaignService(
     public const int DeletionNoResponseDays = 7;
 
     /// <summary>Whether this session may write at all. Branch Manager is read-only.</summary>
-    public bool CanWrite => features.Actions && (access.IsTenantAdmin || access.IsAgent);
+    public bool CanWrite => features.Actions && access.CanOperationalWork;
 
     public bool CanReview => features.Actions && access.IsTenantAdmin;
 
     public string? WriteUnavailableReason =>
         !features.Actions ? NotInPlanMessage
-        : access.MutationUnavailableReason;
+        : access.OperationalUnavailableReason;
 
     public string? ReviewUnavailableReason =>
         !features.Actions ? NotInPlanMessage
@@ -191,7 +191,11 @@ public sealed class CampaignService(
         if (request.Reason == CampaignDeletionReason.Other && string.IsNullOrWhiteSpace(request.Note))
             return ServiceResult<bool>.Fail("Write a short note that explains the deletion.");
 
-        var permission = WritePermission("delete a campaign");
+        // Deleting is shared work with different rules: an Agent may delete only their own draft, a
+        // Tenant Admin may delete any state. The per-state check below decides which one applies.
+        var permission = features.Actions
+            ? access.RequireDataMutation("delete a campaign")
+            : RuleResult.Fail(NotInPlanMessage);
         if (!permission.Ok)
             return ServiceResult<bool>.Fail(permission.Message);
 
@@ -1244,11 +1248,11 @@ public sealed class CampaignService(
         if (!features.Actions)
             return RuleResult.Fail(NotInPlanMessage);
 
-        return access.RequireDataMutation(action);
+        return access.RequireOperationalMutation(action);
     }
 
     public bool CanEdit(Campaign campaign) =>
-        access.IsTenantAdmin || (access.IsAgent && campaign.CreatedByStaffId == access.CurrentStaffId);
+        access.IsAgent && campaign.CreatedByStaffId == access.CurrentStaffId;
 
     private string EditRefusal(Campaign campaign) =>
         campaign.Status is CampaignStatus.Sent or CampaignStatus.Cancelled or CampaignStatus.Expired
@@ -1380,7 +1384,7 @@ public sealed class CampaignService(
             campaign.DeletionReason is { } reason ? DeletionReasonText(reason) : null,
             CampaignGoalRules.Text(GoalOf(campaign)),
             CanWrite && editable && campaign.Status == CampaignStatus.Draft,
-            CanWrite && editable && (access.IsTenantAdmin || campaign.Status == CampaignStatus.Draft));
+            CanWrite && editable && campaign.Status == CampaignStatus.Draft);
     }
 
     /// <summary>The goal a campaign carries, or null when nobody set one.</summary>

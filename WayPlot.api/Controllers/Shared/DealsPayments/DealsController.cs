@@ -21,7 +21,6 @@ namespace WayPlot.api.Controllers.Shared.DealsPayments;
 public sealed class DealsController(IDealService deals) : ControllerBase
 {
     private const string TenantRoles = $"{Roles.TenantAdmin},{Roles.BranchManager},{Roles.Agent}";
-    private const string MutatorRoles = $"{Roles.TenantAdmin},{Roles.Agent}";
     private const string DealIdMismatch = "The deal in the address does not match the deal in the request.";
 
     [HttpGet]
@@ -52,12 +51,12 @@ public sealed class DealsController(IDealService deals) : ControllerBase
         ServiceResultEnvelope<DealTerminationSummary>.From(await deals.GetTerminationSummaryAsync(id));
 
     [HttpGet("candidates")]
-    [Authorize(Roles = MutatorRoles)]
+    [Authorize(Roles = Roles.Agent)]
     public async Task<ServiceResultEnvelope<IReadOnlyList<DealCandidateItem>>> ListCandidatesAsync() =>
         ServiceResultEnvelope<IReadOnlyList<DealCandidateItem>>.From(await deals.ListCandidatesAsync());
 
     [HttpPost("request-closed")]
-    [Authorize(Roles = MutatorRoles)]
+    [Authorize(Roles = Roles.Agent)]
     public async Task<ServiceResultEnvelope<DealListItem>> RequestClosedAsync(
         [FromBody] CreateDealRequest request) =>
         ServiceResultEnvelope<DealListItem>.From(await deals.RequestClosedAsync(request));
@@ -69,7 +68,7 @@ public sealed class DealsController(IDealService deals) : ControllerBase
         ServiceResultEnvelope<DealListItem>.From(await deals.ConfirmClosedAsync(id, request.ClosingStatus));
 
     [HttpPost("{id:guid}/return-request")]
-    [Authorize(Roles = MutatorRoles)]
+    [Authorize(Roles = Roles.TenantAdmin)]
     public async Task<ServiceResultEnvelope<DealListItem>> ReturnRequestAsync(Guid id) =>
         ServiceResultEnvelope<DealListItem>.From(await deals.ReturnRequestAsync(id));
 
@@ -96,7 +95,7 @@ public sealed class DealsController(IDealService deals) : ControllerBase
         ServiceResultEnvelope<IReadOnlyList<PaymentListItem>>.From(await deals.ListPaymentsAsync(id));
 
     [HttpPost("{id:guid}/payments")]
-    [Authorize(Roles = MutatorRoles)]
+    [Authorize(Roles = Roles.Agent)]
     public async Task<ServiceResultEnvelope<PaymentListItem>> RecordPaymentAsync(
         Guid id, [FromBody] RecordPaymentRequest request)
     {
