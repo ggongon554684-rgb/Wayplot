@@ -111,6 +111,8 @@ public static class BiRowAnalysis
         "campaigns-deleted" => "Read the reason before running a similar campaign again; a lot that "
                                + "is no longer available or a changed offer needs a new campaign on "
                                + "the Campaigns screen.",
+        "branches-rollup" => "Filter Business intelligence to that branch to inspect its agents and deals, "
+                             + "or open Branches & splits to review its staff, parcels, and commission split.",
         _ => "Open the record's own screen from the first column of the row to act on it."
     };
 }

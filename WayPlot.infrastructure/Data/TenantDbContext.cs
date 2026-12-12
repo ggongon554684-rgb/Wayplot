@@ -26,6 +26,7 @@ public class TenantDbContext : DbContext
 
     public DbSet<Staff> Staffs => Set<Staff>();
     public DbSet<Branch> Branches => Set<Branch>();
+    public DbSet<BranchCommissionSplit> BranchCommissionSplits => Set<BranchCommissionSplit>();
     public DbSet<Setting> Settings => Set<Setting>();
     public DbSet<ActionDismissalRecord> ActionDismissals => Set<ActionDismissalRecord>();
     public DbSet<OutboxEntry> Outbox => Set<OutboxEntry>();
@@ -96,7 +97,7 @@ public class TenantDbContext : DbContext
     protected override void OnModelCreating(ModelBuilder b)
     {
         // Soft-delete filter and the Version concurrency token on every syncable table.
-        Base<Staff>(b); Base<Branch>(b); Base<Setting>(b); Base<ActionDismissalRecord>(b);
+        Base<Staff>(b); Base<Branch>(b); Base<BranchCommissionSplit>(b); Base<Setting>(b); Base<ActionDismissalRecord>(b);
         Base<Owner>(b); Base<Parcel>(b); Base<Utility>(b); Base<ParcelUtility>(b); Base<ParcelPhoto>(b); Base<ParcelPhotoData>(b);
         Base<Contact>(b); Base<ExternalReferrer>(b); Base<ContactReferral>(b); Base<DuplicateInquiry>(b);
         Base<Lead>(b); Base<Interaction>(b); Base<StageHistory>(b); Base<Deal>(b);
@@ -117,6 +118,28 @@ public class TenantDbContext : DbContext
         {
             e.Property(branch => branch.Name).HasMaxLength(120).IsRequired();
             e.HasIndex(branch => branch.Name).IsUnique().HasFilter("[IsDeleted] = 0");
+        });
+
+        b.Entity<BranchCommissionSplit>(e =>
+        {
+            e.ToTable("BranchCommissionSplits", t =>
+            {
+                t.HasCheckConstraint(
+                    "CK_BranchCommissionSplits_PercentRange",
+                    "[CompanyPercent] >= 0 AND [CompanyPercent] <= 100 " +
+                    "AND [BranchPercent] >= 0 AND [BranchPercent] <= 100 " +
+                    "AND [AgentPercent] >= 0 AND [AgentPercent] <= 100");
+                t.HasCheckConstraint(
+                    "CK_BranchCommissionSplits_Total",
+                    "[CompanyPercent] + [BranchPercent] + [AgentPercent] = 100");
+            });
+            e.Property(s => s.CompanyPercent).HasPrecision(5, 2);
+            e.Property(s => s.BranchPercent).HasPrecision(5, 2);
+            e.Property(s => s.AgentPercent).HasPrecision(5, 2);
+            e.HasOne(s => s.Branch).WithMany().HasForeignKey(s => s.BranchId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(s => s.BranchId).IsUnique()
+                .HasFilter("[IsDeleted] = 0")
+                .HasDatabaseName("UX_BranchCommissionSplits_BranchId");
         });
 
         b.Entity<Setting>(e =>

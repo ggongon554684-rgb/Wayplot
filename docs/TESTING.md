@@ -452,3 +452,12 @@ Shell at the minimum window
 - Save a pipeline stage rename in **Pipeline summary** (`PUT /api/v1/pipeline/config`), then open **Contacts** and **Deals & payments** to confirm the desktop stage cache refreshes immediately.
 - Proof step (API outage): stop `WayPlot.api` while signed in, refresh screens, and verify every API-backed screen fails cleanly without crashing and shows `Could not reach the server. Check the connection and try again.` (and `LoginForm` shows `Cannot reach the server. Try again.`).
 - See [API_SWITCHES.md](./tests/API_SWITCHES.md) for the full module-by-module and outage checklist.
+
+## Run TIER-C — Branching, per-branch commission splits & cross-branch BI roll-up
+
+- Apply `20261211150109_AddBranchCommissionSplits` (or run `docs/sql/tier_c_branching.sql` twice to confirm idempotency; 36 tenant tables).
+- Sign in as `admin.c` (Tier C): verify every Tier A & B module remains visible plus **Branches & splits** (`NavSection.Branches`). Create, rename, and deactivate an empty branch; confirm deactivating an occupied branch is refused with blocker counts; save a `50/30/20` branch split and confirm a Closed deal in that branch generates payouts using those exact shares.
+- In **Business intelligence** as `admin.c`, verify the **Branch** dropdown (`All branches (Roll-up)` + each branch), the **Branches roll-up** comparison chart and drilldown table, and single-branch filtering.
+- Sign in as `mgr.mandaluyong.c`: verify **Branches & splits** shows only `Mandaluyong` (agents, parcels, split) with owner buttons muted and explained, and confirm branch-scoped **Pipeline summary**, **Business intelligence**, **Deals & payments**, and **Commissions**.
+- Verify Tier A, Tier B, and Agents never see **Branches & splits**, and verify approving a new Tier C registration in **Admin Panel** provisions cleanly without demo staff.
+- See [TIER_C_BRANCHING.md](./tests/TIER_C_BRANCHING.md) for the full checklist.

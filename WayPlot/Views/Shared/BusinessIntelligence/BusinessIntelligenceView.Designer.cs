@@ -32,6 +32,8 @@ partial class BusinessIntelligenceView
         _fromPicker = new DateTimePicker();
         _toLabel = new Label();
         _toPicker = new DateTimePicker();
+        _branchLabel = new Label();
+        _branchCombo = new ComboBox();
         _agentLabel = new Label();
         _agentCombo = new ComboBox();
         _actionRow = new FlowLayoutPanel();
@@ -174,6 +176,24 @@ partial class BusinessIntelligenceView
         _toPicker.Name = "_toPicker";
         _toPicker.AccessibleName = "To date";
 
+        // _branchLabel & _branchCombo (Tier C Tenant Admin roll-up filter; hidden until Branches arrive)
+        _branchLabel.AutoSize = true;
+        _branchLabel.Font = Theme.SmallBold;
+        _branchLabel.ForeColor = Theme.TextMuted;
+        _branchLabel.Margin = new Padding(0, 9, Theme.SpaceSm, 0);
+        _branchLabel.Text = "Branch";
+        _branchLabel.UseMnemonic = false;
+        _branchLabel.Visible = false;
+
+        _branchCombo.DropDownStyle = ComboBoxStyle.DropDownList;
+        _branchCombo.FlatStyle = FlatStyle.Flat;
+        _branchCombo.Font = Theme.Body;
+        _branchCombo.Width = 190;
+        _branchCombo.Margin = new Padding(0, 4, Theme.SpaceXl, 0);
+        _branchCombo.Name = "_branchCombo";
+        _branchCombo.AccessibleName = "Branch filter";
+        _branchCombo.Visible = false;
+
         // _agentLabel
         _agentLabel.AutoSize = true;
         _agentLabel.Font = Theme.SmallBold;
@@ -212,6 +232,8 @@ partial class BusinessIntelligenceView
         _filterRow.Controls.Add(_fromPicker);
         _filterRow.Controls.Add(_toLabel);
         _filterRow.Controls.Add(_toPicker);
+        _filterRow.Controls.Add(_branchLabel);
+        _filterRow.Controls.Add(_branchCombo);
         _filterRow.Controls.Add(_agentLabel);
         _filterRow.Controls.Add(_agentCombo);
         _actionRow.Controls.Add(_refreshButton);
@@ -294,6 +316,8 @@ partial class BusinessIntelligenceView
     private DateTimePicker _fromPicker = null!;
     private Label _toLabel = null!;
     private DateTimePicker _toPicker = null!;
+    private Label _branchLabel = null!;
+    private ComboBox _branchCombo = null!;
     private Label _agentLabel = null!;
     private ComboBox _agentCombo = null!;
     private StyledButton _refreshButton = null!;

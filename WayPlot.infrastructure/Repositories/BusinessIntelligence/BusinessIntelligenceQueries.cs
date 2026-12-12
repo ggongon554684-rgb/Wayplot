@@ -150,6 +150,10 @@ internal sealed class BusinessIntelligenceQueries(ITenantDbContextFactory factor
         else if (scope.Kind == TenantDataScopeKind.Branch && scope.BranchId is { } goalBranchId)
             goalCampaigns = goalCampaigns.Where(campaign => campaign.BranchId == goalBranchId);
 
+        IQueryable<Branch> branches = db.Branches.AsNoTracking().OrderBy(branch => branch.Name);
+        if (scope.Kind == TenantDataScopeKind.Branch && scope.BranchId is { } singleBranchId)
+            branches = branches.Where(branch => branch.Id == singleBranchId);
+
         return new BiRecords(
             await deals.ToListAsync(),
             await leads.ToListAsync(),
@@ -159,7 +163,8 @@ internal sealed class BusinessIntelligenceQueries(ITenantDbContextFactory factor
         {
             ServiceCases = scopedServiceCases,
             DeletedCampaigns = await deletedCampaigns.ToListAsync(),
-            Campaigns = await goalCampaigns.ToListAsync()
+            Campaigns = await goalCampaigns.ToListAsync(),
+            Branches = scope.Kind == TenantDataScopeKind.Agent ? [] : await branches.ToListAsync()
         };
     }
 }

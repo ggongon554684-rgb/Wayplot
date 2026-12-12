@@ -10,12 +10,13 @@ namespace WayPlot.domain.Contracts.BusinessIntelligence;
 /// </summary>
 public enum BiPeriod { Last30Days, Last90Days, Last12Months, AllTime, Custom }
 
-/// <summary>One dashboard filter selection. No tenant, branch or role is supplied by the screen.</summary>
+/// <summary>One dashboard filter selection. No tenant or role is supplied by the screen; BranchId is Tier C Tenant Admin only.</summary>
 public sealed record BiFilter(
     BiPeriod Period,
     Guid? AgentStaffId,
     DateTime? FromUtc = null,
-    DateTime? ToUtc = null)
+    DateTime? ToUtc = null,
+    Guid? BranchId = null)
 {
     public static readonly BiFilter Default = new(BiPeriod.Last90Days, null);
 
@@ -26,6 +27,9 @@ public sealed record BiFilter(
 
 /// <summary>An agent the dashboard can be filtered to. Agents come from the tenant's own Staff table.</summary>
 public sealed record BiAgent(Guid Id, string Name);
+
+/// <summary>A branch the Tier C roll-up dashboard can be filtered to.</summary>
+public sealed record BiBranch(Guid Id, string Name);
 
 public enum BiChartKind { Line, Column, StackedColumn, Donut, Funnel, HorizontalBar }
 
@@ -106,6 +110,9 @@ public sealed record BiSnapshot(
     IReadOnlyList<BiDrilldown> Drilldowns,
     IReadOnlyList<BiHeatPoint> Heat)
 {
+    /// <summary>Tier C branches for the Tenant Admin roll-up filter. Empty in Tier A/B and for non-admins.</summary>
+    public IReadOnlyList<BiBranch> Branches { get; init; } = [];
+
     public BiDrilldown? Find(string key) =>
         Drilldowns.FirstOrDefault(item => string.Equals(item.Key, key, StringComparison.Ordinal));
 }

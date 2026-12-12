@@ -17,6 +17,7 @@ using WayPlot.domain.Services.BusinessIntelligence;
 using WayPlot.domain.Services.DealsPayments;
 using WayPlot.Presenters.Admin.Admin;
 using WayPlot.Presenters.Shared.Actions;
+using WayPlot.Presenters.Shared.Branching;
 using WayPlot.Presenters.Shared.BusinessIntelligence;
 using WayPlot.Presenters.Shared.Campaigns;
 using WayPlot.Presenters.Shared.DataCollection;
@@ -26,6 +27,7 @@ using WayPlot.UI.Access;
 using WayPlot.UI.Maps;
 using WayPlot.Views.Admin.Admin;
 using WayPlot.Views.Shared.Actions;
+using WayPlot.Views.Shared.Branching;
 using WayPlot.Views.Shared.BusinessIntelligence;
 using WayPlot.Views.Shared.Campaigns;
 using WayPlot.Views.Shared.Common;
@@ -209,6 +211,19 @@ public static class AppModules
                 },
                 Roles.TenantAdmin, Roles.BranchManager, Roles.Agent)
             .WithFeature(features => features.Campaigns && features.Actions),
+
+        AppModuleDescriptor.Create(
+                "branches", "Branches & splits", NavSection.Branches, 10, Tier.C,
+                () =>
+                {
+                    var view = new BranchesView();
+                    view.Presenter = new BranchesPresenter(
+                        view,
+                        services.GetRequiredService<IBranchService>());
+                    return view;
+                },
+                Roles.TenantAdmin, Roles.BranchManager)
+            .WithFeature(features => features.Branching),
 
         AppModuleDescriptor.Create(
                 "team", "Team", NavSection.Admin, 10, Tier.A,

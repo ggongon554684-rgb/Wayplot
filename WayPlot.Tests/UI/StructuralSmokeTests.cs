@@ -73,12 +73,12 @@ public sealed class StructuralSmokeTests
     {
         var keys = Screens.Value.Select(item => item.Key).ToHashSet(StringComparer.Ordinal);
         foreach (var expected in new[] { "parcel-map", "contacts", "pipeline-summary", "deals",
-                     "commissions", "intelligence", "team", "review", "admin-panel" })
+                     "commissions", "intelligence", "branches", "team", "review", "admin-panel" })
             Assert.Contains(expected, keys);
 
         var names = Dialogs.Value.Select(type => type.Name).ToHashSet(StringComparer.Ordinal);
         foreach (var expected in new[] { "LoginForm", "RegisterBusinessDialog", "ApproveRegistrationDialog",
-                     "SubscriptionDialog", "PlanDialog", "CredentialsDialog", "AddLeadDialog", "ContactDialog",
+                     "SubscriptionDialog", "PlanDialog", "CredentialsDialog", "BranchNameDialog", "AddLeadDialog", "ContactDialog",
                      "ContactImportDialog", "DocumentsDialog", "PipelineStagesDialog", "CommissionRulesDialog",
                      "CompanyProfileDialog", "TerminateDealDialog", "ChangePriceDialog", "ConfirmClosedDialog",
                      "AttachLeadDialog", "CreateDealDialog", "LandownerPayoutsDialog", "LeadFileDialog",
@@ -381,7 +381,9 @@ public sealed class StructuralSmokeTests
             [typeof(WayPlot.domain.Services.Actions.ActionRulesService)] =
                 new WayPlot.domain.Services.Actions.ActionRulesService(null!, user, access, null!, features, null!),
             [typeof(WayPlot.domain.Services.BusinessIntelligence.LeadScoringRulesService)] =
-                new WayPlot.domain.Services.BusinessIntelligence.LeadScoringRulesService(null!, user, access, null!, features, null!)
+                new WayPlot.domain.Services.BusinessIntelligence.LeadScoringRulesService(null!, user, access, null!, features, null!),
+            [typeof(BranchService)] =
+                new BranchService(null!, user, access, features, null!, null!)
         };
         foreach (var type in new[]
         {
@@ -412,6 +414,7 @@ public sealed class StructuralSmokeTests
         services[typeof(ILandownerPayoutService)] = services[typeof(LandownerPayoutService)];
         services[typeof(IDocumentService)] = services[typeof(DocumentService)];
         services[typeof(IStaffService)] = services[typeof(StaffService)];
+        services[typeof(IBranchService)] = services[typeof(BranchService)];
         services[typeof(ICompanyProfileService)] = services[typeof(CompanyProfileService)];
         services[typeof(IBusinessIntelligenceService)] = services[typeof(BusinessIntelligenceService)];
         services[typeof(WayPlot.domain.Services.Actions.IActionInboxService)] =

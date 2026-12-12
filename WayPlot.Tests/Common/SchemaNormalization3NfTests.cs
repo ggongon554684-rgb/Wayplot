@@ -85,10 +85,10 @@ public sealed class SchemaNormalization3NfTests
         Assert.Equal("[TenantId] IS NOT NULL", tenantIdUx.GetFilter());
     }
 
-    // ---- Tenant 3NF (35 tables, 4 business-rule M:N junctions, constraints, BranchId hygiene) ---
+    // ---- Tenant 3NF (36 tables, BranchCommissionSplits + 4 business-rule M:N junctions, constraints) ---
 
     [Fact]
-    public void Tenant_model_has_exactly_35_tables_with_no_cascade_deletes_and_text_enums()
+    public void Tenant_model_has_exactly_36_tables_with_no_cascade_deletes_and_text_enums()
     {
         using var db = CreateTenantContext();
 
@@ -98,12 +98,13 @@ public sealed class SchemaNormalization3NfTests
             .Distinct(StringComparer.Ordinal)
             .ToHashSet(StringComparer.Ordinal);
 
-        Assert.Equal(35, tables.Count);
+        Assert.Equal(36, tables.Count);
 
-        // Verify all 10 newly normalized tables exist.
+        // Verify all 11 normalized/Tier-C tables exist.
         string[] newTables =
         [
             "ActionDismissals",
+            "BranchCommissionSplits",
             "CommissionRuleVersions",
             "CommissionRuleAgentOverrides",
             "CommissionRuleParcelOverrides",
@@ -143,7 +144,8 @@ public sealed class SchemaNormalization3NfTests
 
         var expectedRoots = new HashSet<string>(StringComparer.Ordinal)
         {
-            "Staffs", "Parcels", "Contacts", "Leads", "Deals", "Campaigns", "ServiceCases"
+            "Staffs", "Parcels", "Contacts", "Leads", "Deals", "Campaigns", "ServiceCases",
+            "BranchCommissionSplits"
         };
 
         foreach (var entity in db.Model.GetEntityTypes())

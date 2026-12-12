@@ -22,9 +22,12 @@ public sealed class BusinessIntelligenceService(
     TenantAccessPolicy access,
     IClock clock,
     IPipelineStageProvider pipelineStages,
-    ICurrentUser user) : IBusinessIntelligenceService
+    ICurrentUser user,
+    ITenantFeatures? features = null) : IBusinessIntelligenceService
 {
     public const string OwnPerformanceOnlyMessage = "Agents can only view their own performance.";
+    public const string OwnBranchOnlyMessage = "Branch Managers can view only their own branch.";
+    public const string BranchFilterTierCOnlyMessage = "Branch filtering is available only in Tier C.";
 
     /// <summary>True when this session is limited to one person's numbers.</summary>
     public bool IsPersonalScope => user.Role == Roles.Agent;
@@ -42,6 +45,7 @@ public sealed class BusinessIntelligenceService(
         if (BiRangeRules.InvalidReason(target) is { } rangeError)
             return ServiceResult<BiSnapshot>.Fail(rangeError);
 
+        var hasBranching = features?.Branching ?? (user.Tier == Tier.C);
         if (IsPersonalScope)
         {
             if (user.UserId is not { } staffId)
@@ -49,7 +53,19 @@ public sealed class BusinessIntelligenceService(
                     "Cannot view your performance: your staff account could not be identified. Sign in again.");
             if (target.AgentStaffId is { } requested && requested != staffId)
                 return ServiceResult<BiSnapshot>.Fail(OwnPerformanceOnlyMessage);
+            if (target.BranchId is not null)
+                return ServiceResult<BiSnapshot>.Fail(OwnPerformanceOnlyMessage);
             target = target with { AgentStaffId = staffId };
+        }
+        else if (dataScope.Kind == TenantDataScopeKind.Branch)
+        {
+            if (target.BranchId is { } requestedBranch && requestedBranch != dataScope.BranchId)
+                return ServiceResult<BiSnapshot>.Fail(OwnBranchOnlyMessage);
+            target = target with { BranchId = null };
+        }
+        else if (target.BranchId is not null && !hasBranching)
+        {
+            return ServiceResult<BiSnapshot>.Fail(BranchFilterTierCOnlyMessage);
         }
 
         try
@@ -59,6 +75,10 @@ public sealed class BusinessIntelligenceService(
                 dataScope,
                 target.AgentStaffId,
                 IsPersonalScope ? user.UserId : null);
+
+            if (target.BranchId is { } selectedBranchId
+                && records.Branches.All(branch => branch.Id != selectedBranchId))
+                return ServiceResult<BiSnapshot>.Fail("That branch was not found.");
 
             var stages = pipelineStages.GetStages()
                 .Select(info => Enum.TryParse<LeadStage>(info.Key, out var stage)
@@ -76,6 +96,8 @@ public sealed class BusinessIntelligenceService(
                     ServiceCases = records.ServiceCases,
                     DeletedCampaigns = records.DeletedCampaigns,
                     Campaigns = records.Campaigns,
+                    Branches = records.Branches,
+                    ShowBranchRollup = hasBranching && dataScope.Kind == TenantDataScopeKind.Tenant,
                     PersonalScope = IsPersonalScope,
                     RedactCaseDetails = access.IsBranchManager
                 },

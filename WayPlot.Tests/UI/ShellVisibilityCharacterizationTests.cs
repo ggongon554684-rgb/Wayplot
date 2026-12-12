@@ -18,7 +18,7 @@ public sealed class ShellVisibilityCharacterizationTests
     private static readonly string[] ModuleOrder =
     [
         "parcel-map", "contacts", "pipeline-summary", "deals", "commissions", "intelligence",
-        "my-performance", "actions", "campaigns", "team", "review", "admin-panel"
+        "my-performance", "actions", "campaigns", "branches", "team", "review", "admin-panel"
     ];
 
     public static TheoryData<string, Tier?> RoleAndTierCases()
@@ -38,7 +38,7 @@ public sealed class ShellVisibilityCharacterizationTests
             { "DealsPayments", ["deals", "commissions", "review"] },
             { "BusinessIntelligence", ["intelligence"] },
             { "Actions", ["actions", "campaigns"] },
-            { "Branching", [] }
+            { "Branching", ["branches"] }
         };
 
     [Theory]
@@ -94,7 +94,7 @@ public sealed class ShellVisibilityCharacterizationTests
             default: throw new ArgumentOutOfRangeException(nameof(feature), feature, "Unknown feature");
         }
 
-        var items = ShellTestData.Presenter(Roles.TenantAdmin, Tier.B, features).BuildShellItems();
+        var items = ShellTestData.Presenter(Roles.TenantAdmin, Tier.C, features).BuildShellItems();
 
         foreach (var item in items)
         {
@@ -119,11 +119,13 @@ public sealed class ShellVisibilityCharacterizationTests
     }
 
     [Fact]
-    public void Only_tier_a_modules_and_the_tier_b_modules_are_registered()
+    public void Registered_modules_carry_their_expected_required_tier()
     {
         Assert.All(ShellTestData.Modules(), module =>
             Assert.Equal(
-                module.Key is "intelligence" or "my-performance" or "actions" or "campaigns" ? Tier.B : Tier.A,
+                module.Key == "branches" ? Tier.C
+                : module.Key is "intelligence" or "my-performance" or "actions" or "campaigns" ? Tier.B
+                : Tier.A,
                 module.RequiredTier));
     }
 
@@ -199,11 +201,13 @@ public sealed class ShellVisibilityCharacterizationTests
         // so every other role is denied it by role.
         var tierB = tier is Tier.B or Tier.C;
         var tiered = tierB ? ModuleVisibility.Visible : ModuleVisibility.Hidden;
+        var tierC = tier == Tier.C ? ModuleVisibility.Visible : ModuleVisibility.Hidden;
 
         return role switch
         {
             Roles.TenantAdmin => ModuleOrder.ToDictionary(key => key, key =>
                 key is "my-performance" or "admin-panel" ? ModuleVisibility.Hidden
+                : key == "branches" ? tierC
                 : key is "intelligence" or "actions" or "campaigns" ? tiered
                 : ModuleVisibility.Visible),
             Roles.BranchManager => new Dictionary<string, ModuleVisibility>
@@ -217,6 +221,7 @@ public sealed class ShellVisibilityCharacterizationTests
                 ["my-performance"] = ModuleVisibility.Hidden,
                 ["actions"] = tiered,
                 ["campaigns"] = tiered,
+                ["branches"] = tierC,
                 ["team"] = ModuleVisibility.Hidden,
                 ["review"] = ModuleVisibility.Hidden,
                 ["admin-panel"] = ModuleVisibility.Hidden
@@ -232,6 +237,7 @@ public sealed class ShellVisibilityCharacterizationTests
                 ["my-performance"] = tiered,
                 ["actions"] = tiered,
                 ["campaigns"] = tiered,
+                ["branches"] = ModuleVisibility.Hidden,
                 ["team"] = ModuleVisibility.Hidden,
                 ["review"] = ModuleVisibility.Hidden,
                 ["admin-panel"] = ModuleVisibility.Hidden

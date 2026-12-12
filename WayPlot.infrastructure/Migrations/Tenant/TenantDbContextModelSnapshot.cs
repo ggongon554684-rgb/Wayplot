@@ -127,6 +127,70 @@ namespace WayPlot.infrastructure.Migrations.Tenant
                     b.ToTable("Branches");
                 });
 
+            modelBuilder.Entity("WayPlot.domain.Entities.BranchCommissionSplit", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("AgentPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("BranchPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<decimal>("CompanyPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("SyncStatus")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BranchId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_BranchCommissionSplits_BranchId")
+                        .HasFilter("[IsDeleted] = 0");
+
+                    b.ToTable("BranchCommissionSplits", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_BranchCommissionSplits_PercentRange", "[CompanyPercent] >= 0 AND [CompanyPercent] <= 100 AND [BranchPercent] >= 0 AND [BranchPercent] <= 100 AND [AgentPercent] >= 0 AND [AgentPercent] <= 100");
+
+                            t.HasCheckConstraint("CK_BranchCommissionSplits_Total", "[CompanyPercent] + [BranchPercent] + [AgentPercent] = 100");
+                        });
+                });
+
             modelBuilder.Entity("WayPlot.domain.Entities.Campaign", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2606,6 +2670,17 @@ namespace WayPlot.infrastructure.Migrations.Tenant
                         .IsRequired();
 
                     b.Navigation("Staff");
+                });
+
+            modelBuilder.Entity("WayPlot.domain.Entities.BranchCommissionSplit", b =>
+                {
+                    b.HasOne("WayPlot.domain.Entities.Branch", "Branch")
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Branch");
                 });
 
             modelBuilder.Entity("WayPlot.domain.Entities.Campaign", b =>

@@ -14,6 +14,7 @@ using WayPlot.UI;
 using WayPlot.Api.Actions;
 using WayPlot.Api.Admin;
 using WayPlot.Api.Auth;
+using WayPlot.Api.Branching;
 using WayPlot.Api.BusinessIntelligence;
 using WayPlot.Api.Campaigns;
 using WayPlot.Api.DataCollection;
@@ -224,6 +225,15 @@ internal static class Program
         builder.Services.AddSingleton<IParcelPhotoService>(sp => useParcelPhotosApi
             ? sp.GetRequiredService<ApiParcelPhotoService>()
             : sp.GetRequiredService<ParcelPhotoService>());
+
+        // Tier C Branching switch: Branches & per-branch commission splits.
+        var useBranchesApi = bool.TryParse(
+            builder.Configuration["Api:UseBranchesApi"], out var branchesApi)
+            && branchesApi;
+        builder.Services.AddSingleton<ApiBranchService>();
+        builder.Services.AddSingleton<IBranchService>(sp => useBranchesApi
+            ? sp.GetRequiredService<ApiBranchService>()
+            : sp.GetRequiredService<BranchService>());
 
         // The shell is built after login, from the signed-in user's LoginResult.
         builder.Services.AddSingleton<Func<LoginResult, MainShell>>(sp => login =>

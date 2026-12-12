@@ -280,8 +280,20 @@ public sealed class CommissionService(
         bool commissionExists,
         bool bonusExists)
     {
+        var agentSharePercent = rules.AgentSharePercent;
+        var branchManagerSharePercent = rules.BranchManagerSharePercent;
+        if (!commissionExists && features.Branching && deal.BranchId is { } splitBranchId && uow.Branches is not null)
+        {
+            var branchSplit = await uow.Branches.GetSplitAsync(splitBranchId);
+            if (branchSplit is not null)
+            {
+                agentSharePercent = branchSplit.AgentPercent;
+                branchManagerSharePercent = branchSplit.BranchPercent;
+            }
+        }
+
         Staff? branchManager = null;
-        if (!commissionExists && rules.BranchManagerSharePercent > 0)
+        if (!commissionExists && branchManagerSharePercent > 0)
         {
             if (!features.Branching)
                 return ServiceResult<bool>.Fail("Branch Manager commission shares are available only in Tier C.");
@@ -306,8 +318,8 @@ public sealed class CommissionService(
             var total = commissionRule is null
                 ? CalculateAmount(netPrice, rules.CommissionType, rules.CommissionAmount)
                 : CalculateAmount(netPrice, commissionType, commissionAmount);
-            var agentAmount = decimal.Round(total * rules.AgentSharePercent / 100m, 2, MidpointRounding.AwayFromZero);
-            var managerAmount = decimal.Round(total * rules.BranchManagerSharePercent / 100m, 2, MidpointRounding.AwayFromZero);
+            var agentAmount = decimal.Round(total * agentSharePercent / 100m, 2, MidpointRounding.AwayFromZero);
+            var managerAmount = decimal.Round(total * branchManagerSharePercent / 100m, 2, MidpointRounding.AwayFromZero);
             if (agentAmount + managerAmount > total)
                 managerAmount = total - agentAmount;
             var companyAmount = total - agentAmount - managerAmount;

@@ -100,6 +100,8 @@ public static class TenantApiExtensions
         // IDealService, ICommissionService, IServiceCaseService, ILeadService, IParcelService, and IStaffService).
         services.AddScoped<StaffService>();
         services.AddScoped<IStaffService>(sp => sp.GetRequiredService<StaffService>());
+        services.AddScoped<BranchService>();
+        services.AddScoped<IBranchService>(sp => sp.GetRequiredService<BranchService>());
         services.AddScoped<CompanyProfileService>();
         services.AddScoped<ICompanyProfileService>(sp => sp.GetRequiredService<CompanyProfileService>());
 

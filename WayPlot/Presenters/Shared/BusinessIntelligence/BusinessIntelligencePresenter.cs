@@ -58,6 +58,11 @@ public sealed class BusinessIntelligencePresenter(
     public Task SetAgentAsync(Guid? agentStaffId) =>
         Filter.AgentStaffId == agentStaffId ? Task.CompletedTask : LoadAsync(Filter with { AgentStaffId = agentStaffId });
 
+    public Task SetBranchAsync(Guid? branchId) =>
+        Filter.BranchId == branchId
+            ? Task.CompletedTask
+            : LoadAsync(Filter with { BranchId = branchId, AgentStaffId = null });
+
     /// <summary>
     /// Sets the custom window. The two dates are local calendar days on screen and become the whole
     /// day in UTC here, so a case recorded late on the end date still counts.

@@ -18,8 +18,14 @@ public interface IStaffRepository
 
 public interface IBranchRepository
 {
+    Task<Branch?> GetAsync(Guid branchId);
     Task<IReadOnlyList<Branch>> ListAsync();
     Task<bool> ExistsAsync(Guid branchId);
+    Task<bool> NameExistsAsync(string name, Guid? exceptBranchId = null);
+    void Add(Branch branch);
+    Task<BranchCommissionSplit?> GetSplitAsync(Guid branchId);
+    Task<IReadOnlyList<BranchCommissionSplit>> ListSplitsAsync();
+    void AddSplit(BranchCommissionSplit split);
 }
 
 public interface ISettingRepository

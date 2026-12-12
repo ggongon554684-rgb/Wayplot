@@ -84,6 +84,7 @@ public partial class BusinessIntelligenceView : UserControl, IBusinessIntelligen
     {
         BackColor = Theme.Canvas;
         _periodCombo.Font = Theme.Body;
+        _branchCombo.Font = Theme.Body;
         _agentCombo.Font = Theme.Body;
         _statusLabel.Font = Theme.Small;
         _statusLabel.ForeColor = Theme.TextMuted;
@@ -111,6 +112,14 @@ public partial class BusinessIntelligenceView : UserControl, IBusinessIntelligen
         };
         _fromPicker.ValueChanged += (_, _) => DatePicked();
         _toPicker.ValueChanged += (_, _) => DatePicked();
+
+        _branchCombo.SelectedIndexChanged += (_, _) =>
+        {
+            if (_suppressFilterEvents || _presenter is null) return;
+            var branchId = (_branchCombo.SelectedItem as BranchChoice)?.Id;
+            AsyncUiEvent.Run(this, () => _presenter.SetBranchAsync(branchId),
+                "Could not reload the dashboard for that branch.");
+        };
 
         _agentCombo.SelectedIndexChanged += (_, _) =>
         {
@@ -177,6 +186,23 @@ public partial class BusinessIntelligenceView : UserControl, IBusinessIntelligen
             {
                 _fromPicker.Value = snapshot.Filter.FromUtc?.ToLocalTime().Date ?? DateTime.Today.AddDays(-30);
                 _toPicker.Value = snapshot.Filter.ToUtc?.ToLocalTime().Date ?? DateTime.Today;
+            }
+
+            var showBranches = !_personal && snapshot.Branches.Count > 0;
+            _branchLabel.Visible = showBranches;
+            _branchCombo.Visible = showBranches;
+            if (showBranches)
+            {
+                _branchCombo.Items.Clear();
+                _branchCombo.Items.Add(new BranchChoice(null, "All branches (Roll-up)"));
+                foreach (var branch in snapshot.Branches)
+                    _branchCombo.Items.Add(new BranchChoice(branch.Id, branch.Name));
+
+                var selectedBranch = 0;
+                for (var index = 0; index < _branchCombo.Items.Count; index++)
+                    if (_branchCombo.Items[index] is BranchChoice choice && choice.Id == snapshot.Filter.BranchId)
+                        selectedBranch = index;
+                _branchCombo.SelectedIndex = selectedBranch;
             }
 
             _agentCombo.Items.Clear();
@@ -656,8 +682,18 @@ public partial class BusinessIntelligenceView : UserControl, IBusinessIntelligen
             _personal = value;
             _agentLabel.Visible = !value;
             _agentCombo.Visible = !value;
+            if (value)
+            {
+                _branchLabel.Visible = false;
+                _branchCombo.Visible = false;
+            }
             RefreshFilterCard();
         }
+    }
+
+    private sealed record BranchChoice(Guid? Id, string Name)
+    {
+        public override string ToString() => Name;
     }
 
     private sealed record AgentChoice(Guid? Id, string Name)

@@ -41,7 +41,7 @@ public sealed class MessageLogConstraintTests
         using var db = ModelOnly();
 
         var migrations = db.Database.GetMigrations().ToArray();
-        Assert.Equal("20261211141029_NormalizeTenantSchema3NF", migrations.Last());
+        Assert.Equal("20261211150109_AddBranchCommissionSplits", migrations.Last());
     }
 
     /// <summary>The model is built without a connection, so this test never touches a database.</summary>

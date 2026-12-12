@@ -57,7 +57,8 @@ public sealed class ApiSwitchesAndOutageTests
         "UseBusinessIntelligenceApi",
         "UseActionsApi",
         "UseCampaignsApi",
-        "UseParcelPhotosApi"
+        "UseParcelPhotosApi",
+        "UseBranchesApi"
     ];
 
     [Fact]
@@ -109,6 +110,7 @@ public sealed class ApiSwitchesAndOutageTests
             [typeof(ILandownerPayoutService)] = RuntimeHelpers.GetUninitializedObject(typeof(LandownerPayoutService)),
             [typeof(IDocumentService)] = RuntimeHelpers.GetUninitializedObject(typeof(DocumentService)),
             [typeof(IStaffService)] = RuntimeHelpers.GetUninitializedObject(typeof(StaffService)),
+            [typeof(IBranchService)] = new BranchService(null!, user, access, features, null!, null!),
             [typeof(ICompanyProfileService)] = RuntimeHelpers.GetUninitializedObject(typeof(CompanyProfileService)),
             [typeof(IBusinessIntelligenceService)] = RuntimeHelpers.GetUninitializedObject(typeof(BusinessIntelligenceService)),
             [typeof(IActionInboxService)] = RuntimeHelpers.GetUninitializedObject(typeof(ActionInboxService)),
@@ -273,6 +275,7 @@ public sealed class ApiSwitchesAndOutageTests
             typeof(ILandownerPayoutService),
             typeof(IDocumentService),
             typeof(IStaffService),
+            typeof(IBranchService),
             typeof(ICompanyProfileService),
             typeof(IBusinessIntelligenceService),
             typeof(IActionInboxService),

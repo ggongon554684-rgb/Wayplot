@@ -406,11 +406,11 @@ public sealed class PlatformAdminTests
         Assert.Equal("nvarchar(30)", subEntity.FindProperty(nameof(Subscription.Status))!.GetColumnType());
         Assert.Equal("nvarchar(500)", subEntity.FindProperty(nameof(Subscription.SuspendedReason))!.GetColumnType());
 
-        // 2. Tenant migration pin matches latest 3NF migration.
+        // 2. Tenant migration pin matches latest tenant migration.
         var expectedPin = (string)typeof(TenantMigrator)
             .GetField("ExpectedLastMigration", BindingFlags.Static | BindingFlags.NonPublic)!
             .GetValue(null)!;
-        Assert.Equal("20261211141029_NormalizeTenantSchema3NF", expectedPin);
+        Assert.Equal("20261211150109_AddBranchCommissionSplits", expectedPin);
         Assert.True(TenantMigrator.LatestSchemaVersion > 0);
     }
 

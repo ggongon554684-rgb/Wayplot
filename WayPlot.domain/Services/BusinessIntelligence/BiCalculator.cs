@@ -21,6 +21,8 @@ public sealed record BiRecords(
     public IReadOnlyList<Campaign> DeletedCampaigns { get; init; } = [];
     /// <summary>Campaigns that carry a goal, so the dashboard can show what each one achieved.</summary>
     public IReadOnlyList<Campaign> Campaigns { get; init; } = [];
+    /// <summary>Branches in the caller's scope (all branches for Tenant Admin in Tier C).</summary>
+    public IReadOnlyList<Branch> Branches { get; init; } = [];
 }
 
 public sealed record BiServiceCase(ServiceCase Case, IReadOnlySet<Guid> AssignedStaffIds);
@@ -51,6 +53,8 @@ public sealed record BiSource(
     public IReadOnlyList<Campaign> DeletedCampaigns { get; init; } = [];
     /// <summary>Campaigns that carry a goal, so the dashboard can show what each one achieved.</summary>
     public IReadOnlyList<Campaign> Campaigns { get; init; } = [];
+    public IReadOnlyList<Branch> Branches { get; init; } = [];
+    public bool ShowBranchRollup { get; init; }
     public bool PersonalScope { get; init; }
     public bool RedactCaseDetails { get; init; }
 }
@@ -85,29 +89,36 @@ public static class BiCalculator
         var start = filter.Period == BiPeriod.Custom ? filter.FromUtc : Start(filter.Period, now);
         var end = filter.Period == BiPeriod.Custom ? filter.ToUtc ?? now : now;
         var agentId = filter.AgentStaffId;
+        var branchId = filter.BranchId;
 
         var deals = source.Deals
+            .Where(deal => branchId is null || deal.BranchId == branchId)
             .Where(deal => agentId is null || deal.AgentStaffId == agentId)
             .ToList();
         var leads = source.Leads
+            .Where(lead => branchId is null || lead.BranchId == branchId)
             .Where(lead => agentId is null || lead.AssignedStaffId == agentId)
             .ToList();
         var staff = source.Staff
             .Where(member => member.IsActive)
+            .Where(member => branchId is null || member.BranchId == branchId)
             .OrderBy(member => member.FullName)
             .ToList();
-        var staffNames = staff.ToDictionary(member => member.Id, member => member.FullName);
+        var staffNames = source.Staff.ToDictionary(member => member.Id, member => member.FullName);
         var staffRoles = source.Staff.ToDictionary(member => member.Id, member => member.Role);
         var commissions = source.Commissions
+            .Where(commission => branchId is null || commission.Deal is null || commission.Deal.BranchId == branchId)
             .Where(commission => agentId is null || commission.Deal is null || commission.Deal.AgentStaffId == agentId)
             .ToList();
         var bonuses = source.ReferralBonuses
+            .Where(bonus => branchId is null || bonus.Deal is null || bonus.Deal.BranchId == branchId)
             .Where(bonus => agentId is null || bonus.Deal is null || bonus.Deal.AgentStaffId == agentId)
             .ToList();
         // Deleted campaigns keep the reason a person gave, so the dashboard can report why a campaign
         // stopped instead of silently losing the row.
         var deletedCampaigns = source.DeletedCampaigns
             .Where(campaign => campaign.DeletionReason is not null)
+            .Where(campaign => branchId is null || campaign.BranchId == branchId)
             .Where(campaign => agentId is null || campaign.CreatedByStaffId == agentId)
             .OrderByDescending(campaign => campaign.DeletedAtUtc)
             .ThenBy(campaign => campaign.Name, StringComparer.OrdinalIgnoreCase)
@@ -118,6 +129,7 @@ public static class BiCalculator
             .Where(campaign => campaign.GoalMetric is { } && campaign.GoalTarget is { }
                 && campaign.GoalWindowDays is { } && campaign.ParcelId is { }
                 && campaign.MarkedSentAtUtc is { })
+            .Where(campaign => branchId is null || campaign.BranchId == branchId)
             .Where(campaign => agentId is null || campaign.CreatedByStaffId == agentId)
             .OrderByDescending(campaign => campaign.MarkedSentAtUtc)
             .Select(campaign =>
@@ -138,6 +150,7 @@ public static class BiCalculator
             .ToList();
 
         var serviceCases = source.ServiceCases
+            .Where(item => branchId is null || item.Case.BranchId == branchId)
             .Where(item => agentId is null || item.AssignedStaffIds.Contains(agentId.Value))
             .Select(item => item.Case)
             .Where(serviceCase => InPeriod(serviceCase.OccurredAtUtc))
@@ -559,6 +572,78 @@ public static class BiCalculator
                     .ToList())
         };
 
+        var branchCaption = string.Empty;
+        if (source.ShowBranchRollup && source.Branches.Count > 0)
+        {
+            if (branchId is null)
+            {
+                var branchRows = source.Branches
+                    .Select(branch =>
+                    {
+                        var branchCollected = periodPayments
+                            .Where(item => item.Deal.BranchId == branch.Id)
+                            .Sum(item => item.Payment.Amount);
+                        var branchPipeline = activeDeals
+                            .Where(deal => deal.BranchId == branch.Id)
+                            .Sum(deal => deal.Price);
+                        var branchClosed = closedDeals.Count(deal => deal.BranchId == branch.Id);
+                        var branchOpenLeads = openLeads.Count(lead => lead.BranchId == branch.Id);
+                        var branchAgents = source.Staff.Count(member =>
+                            member.IsActive && member.Role == Roles.Agent && member.BranchId == branch.Id);
+                        var branchPending = pendingCommissions
+                            .Where(commission => commission.Deal?.BranchId == branch.Id)
+                            .Sum(commission => commission.Amount)
+                            + pendingBonuses
+                            .Where(bonus => bonus.Deal?.BranchId == branch.Id)
+                            .Sum(bonus => bonus.Amount);
+                        return (Branch: branch, Agents: branchAgents, OpenLeads: branchOpenLeads,
+                            Closed: branchClosed, Collected: branchCollected, Pipeline: branchPipeline,
+                            Pending: branchPending);
+                    })
+                    .OrderByDescending(item => item.Collected)
+                    .ThenByDescending(item => item.Pipeline)
+                    .ThenBy(item => item.Branch.Name, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
+                charts.Add(new BiChart(
+                    "branches-rollup",
+                    "Branches roll-up",
+                    "Collected revenue per branch in the selected period. Click a bar to inspect that branch.",
+                    BiChartKind.HorizontalBar,
+                    branchRows.Select(row => row.Branch.Name).ToList(),
+                    [new BiSeries("Collected", branchRows.Select(row => row.Collected).ToList())],
+                    IsMoney: true));
+
+                drilldowns.Add(new BiDrilldown(
+                    "branches-rollup",
+                    "Branches roll-up",
+                    "Company-wide roll-up broken down by branch: active agents, open leads, closed deals, confirmed collections, active pipeline value, and pending payouts.",
+                    Columns("Branch", "Agents", "Open leads", "Closed deals", "Collected", "Pipeline value", "Pending payouts"),
+                    branchRows
+                        .Select((row, index) => new BiDrillRow(
+                            [
+                                row.Branch.Name,
+                                row.Agents.ToString("N0", Peso),
+                                row.OpenLeads.ToString("N0", Peso),
+                                row.Closed.ToString("N0", Peso),
+                                Money(row.Collected),
+                                Money(row.Pipeline),
+                                Money(row.Pending)
+                            ],
+                            CategoryIndex: index))
+                        .ToList(),
+                    "Total collected", Money(branchRows.Sum(row => row.Collected))));
+
+                branchCaption = " · all branches (roll-up)";
+            }
+            else
+            {
+                var selectedBranchName = source.Branches
+                    .FirstOrDefault(branch => branch.Id == branchId.Value)?.Name ?? "selected branch";
+                branchCaption = $" · branch: {selectedBranchName}";
+            }
+        }
+
         var agentCaption = agentId is null
             ? "all agents"
             : staffNames.GetValueOrDefault(agentId.Value, "selected agent");
@@ -591,14 +676,24 @@ public static class BiCalculator
 
         return new BiSnapshot(
             filter,
-            $"{PeriodText(filter)} · {agentCaption}",
+            $"{PeriodText(filter)} · {agentCaption}{branchCaption}",
             staff.Where(member => member.Role is Roles.Agent or Roles.BranchManager)
                 .Select(member => new BiAgent(member.Id, member.FullName))
                 .ToList(),
-            kpis, charts, drilldowns, heat);
+            kpis, charts, drilldowns, heat)
+        {
+            Branches = source.ShowBranchRollup
+                ? source.Branches
+                    .OrderBy(branch => branch.Name, StringComparer.OrdinalIgnoreCase)
+                    .Select(branch => new BiBranch(branch.Id, branch.Name))
+                    .ToList()
+                : []
+        };
 
         IReadOnlyList<BiColumn> Columns(params string[] names) =>
-            names.Select(name => new BiColumn(name, name is "Value" or "Amount")).ToList();
+            names.Select(name => new BiColumn(name,
+                name is "Value" or "Amount" or "Collected" or "Pipeline value" or "Pending payouts"
+                    or "Agents" or "Open leads" or "Closed deals")).ToList();
     }
 
     private static readonly ServiceCaseKind[] CaseKinds =

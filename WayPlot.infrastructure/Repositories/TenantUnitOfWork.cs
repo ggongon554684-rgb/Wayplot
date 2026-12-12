@@ -96,6 +96,10 @@ internal sealed class TenantUnitOfWork : ITenantUnitOfWork
         {
             throw new StaffConcurrencyConflictException(ex);
         }
+        catch (DbUpdateConcurrencyException ex) when (ex.Entries.Any(entry => entry.Entity is Branch or BranchCommissionSplit))
+        {
+            throw new BranchConcurrencyConflictException(ex);
+        }
         catch (DbUpdateConcurrencyException ex) when (ex.Entries.Any(entry => entry.Entity is Owner or Parcel or ParcelPhoto or ParcelUtility or Utility))
         {
             throw new ParcelConcurrencyConflictException(ex);
@@ -122,6 +126,20 @@ internal sealed class TenantUnitOfWork : ITenantUnitOfWork
             entry.Entity is Campaign or CampaignPromotion or CampaignAudienceMember or CampaignFilterParcel or CampaignFilterTemperature))
         {
             throw new CampaignConcurrencyConflictException(ex);
+        }
+        catch (DbUpdateException ex) when (
+            ex.Entries.Any(entry => entry.Entity is Branch)
+            && ex.InnerException is SqlException sql
+            && sql.Number is 2601 or 2627)
+        {
+            throw new BranchNameConflictException(ex);
+        }
+        catch (DbUpdateException ex) when (
+            ex.Entries.Any(entry => entry.Entity is BranchCommissionSplit)
+            && ex.InnerException is SqlException sql
+            && sql.Number is 2601 or 2627)
+        {
+            throw new BranchConcurrencyConflictException(ex);
         }
         catch (DbUpdateException ex) when (
             ex.Entries.Any(entry => entry.Entity is Setting or CommissionRuleVersionRecord or ActionDismissalRecord)

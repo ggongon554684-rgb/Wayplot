@@ -18,6 +18,19 @@ public class Branch : SyncEntity
     public string Name { get; set; } = string.Empty;
 }
 
+/// <summary>
+/// Tier C per-branch commission split. When present for a branch, CompanyPercent + BranchPercent +
+/// AgentPercent = 100 overrides the workspace-wide share percentages for deals closed in that branch.
+/// </summary>
+public class BranchCommissionSplit : SyncEntity
+{
+    public Guid BranchId { get; set; }
+    public Branch? Branch { get; set; }
+    public decimal CompanyPercent { get; set; }
+    public decimal BranchPercent { get; set; }
+    public decimal AgentPercent { get; set; }
+}
+
 /// <summary>Per-tenant rules as key/value: scoring points, reminder periods, pipeline stages, company profile.</summary>
 public class Setting : SyncEntity
 {

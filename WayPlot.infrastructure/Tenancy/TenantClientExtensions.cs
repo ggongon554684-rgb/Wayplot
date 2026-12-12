@@ -63,6 +63,7 @@ public static class TenantClientExtensions
         services.AddSingleton<PipelineConfigService>();
         services.AddSingleton<DealService>();
         services.AddSingleton<StaffService>();
+        services.AddSingleton<BranchService>();
         services.AddSingleton<CompanyProfileService>();
         services.AddSingleton<IBusinessIntelligenceQueries, BusinessIntelligenceQueries>();
         services.AddSingleton<BusinessIntelligenceService>();

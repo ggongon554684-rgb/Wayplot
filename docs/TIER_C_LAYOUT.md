@@ -1,6 +1,6 @@
 # Tenant C layout — the Branching module
 
-Status: layout only. No screen code yet. Starting point for the next slices.
+Status: implemented on branch `copilot/tier-c-branching` (migration `20261211150109_AddBranchCommissionSplits`, `Branches & splits` screen, `BranchesController`, `ApiBranchService`, per-branch commission splits in `CommissionService`, and Tier C Business Intelligence branch filter + `Branches roll-up` chart/table). See `docs/tests/TIER_C_BRANCHING.md` for live verification steps.
 
 Source: the use-case map for the WayPlot CRM system (Tier C adds Branching on top of Tier B).
 

@@ -14,6 +14,19 @@ public static class TenantBranchProvisioner
         TenantDbContext db,
         CancellationToken ct = default)
     {
+        var manager = await FindStaffAsync(db, "mgr.mandaluyong.c", ct);
+        var ana = await FindStaffAsync(db, "ana.c", ct);
+        var ben = await FindStaffAsync(db, "ben.c", ct);
+
+        // Non-demo Tier C workspaces (such as newly approved registrations) have no demo logins
+        // and create their own branches via Branches & splits; never inject demo branches or fail.
+        if (manager is null && ana is null)
+            return new BranchProvisionResult(0, 0);
+
+        if (manager is null || ana is null)
+            throw new InvalidOperationException(
+                "Tier C demo branch provisioning requires Staff rows for both mgr.mandaluyong.c and ana.c.");
+
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var branches = await db.Branches.IgnoreQueryFilters().ToListAsync(ct);
         var mandaluyong = FindSingle(branches, "Mandaluyong");
@@ -34,7 +47,8 @@ public static class TenantBranchProvisioner
 
         if (antipolo is null)
         {
-            db.Branches.Add(new Branch { Name = "Antipolo" });
+            antipolo = new Branch { Name = "Antipolo" };
+            db.Branches.Add(antipolo);
             ensured++;
         }
         else if (antipolo.IsDeleted)
@@ -45,12 +59,6 @@ public static class TenantBranchProvisioner
 
         if (ensured > 0)
             await db.SaveChangesAsync(ct);
-
-        var manager = await FindStaffAsync(db, "mgr.mandaluyong.c", ct);
-        var ana = await FindStaffAsync(db, "ana.c", ct);
-        if (manager is null || ana is null)
-            throw new InvalidOperationException(
-                "Tier C branch provisioning requires Staff rows for mgr.mandaluyong.c and ana.c.");
 
         var assignmentsSet = 0;
         foreach (var staff in new[] { manager, ana })
@@ -65,6 +73,12 @@ public static class TenantBranchProvisioner
                 throw new InvalidOperationException(
                     $"Tier C branch provisioning will not overwrite {staff.Username}'s existing BranchId {staff.BranchId}. Assign the staff member to Mandaluyong explicitly.");
             }
+        }
+
+        if (ben is not null && ben.BranchId is null)
+        {
+            ben.BranchId = antipolo.Id;
+            assignmentsSet++;
         }
 
         if (assignmentsSet > 0)

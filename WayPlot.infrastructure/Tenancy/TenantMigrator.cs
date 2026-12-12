@@ -21,7 +21,7 @@ public sealed class TenantMigrator(MasterDbContext master, ITenantDbContextFacto
     private const string StaffProvisioningBoundary = "20261117123239_RunA_StaffBranchesAndIntegrity";
     // Bumped with every tenant migration. It is a discovery check, not a target: a mismatch means the
     // running assembly and the migration folder disagree, which is what this guard exists to catch.
-    private const string ExpectedLastMigration = "20261211141029_NormalizeTenantSchema3NF";
+    private const string ExpectedLastMigration = "20261211150109_AddBranchCommissionSplits";
 
     /// <summary>
     /// Number of compiled tenant migrations in this assembly, read without opening a database.
@@ -189,7 +189,7 @@ public sealed class TenantMigrator(MasterDbContext master, ITenantDbContextFacto
         log.LogInformation("Tenant {Tenant}: {Count} staff provisioned", tenant.Name, staffProvisioned);
 
         progress.Step = "ensure branches";
-        if (tier == Tier.C)
+        if (tier == Tier.C && activateOnSuccess)
         {
             var branches = await TenantBranchProvisioner.EnsureTierCAsync(db, ct);
             log.LogInformation(
@@ -198,7 +198,7 @@ public sealed class TenantMigrator(MasterDbContext master, ITenantDbContextFacto
         }
         else
         {
-            log.LogInformation("Tenant {Tenant}: branches ensured (skipped; not Tier C)", tenant.Name);
+            log.LogInformation("Tenant {Tenant}: branches ensured (skipped)", tenant.Name);
         }
 
         if (pending.Length > 0)

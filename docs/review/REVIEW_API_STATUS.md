@@ -9,9 +9,9 @@
 
 WayPlot now routes all converted modules through the API Controller tier (`WayPlot.api`) by configuration:
 - **Model (`WayPlot.domain`):** Service interfaces (`I*Service`) and domain rules live in `WayPlot.domain/Services/<Module>/`. Services return `ServiceResult<T>` and enforce scope/role checks through `TenantAccessPolicy`.
-- **Controller (`WayPlot.api`):** 19 thin controllers under `WayPlot.api/Controllers/<Role>/<Module>/` (2 Public, 1 SuperAdmin, 2 Admin, 14 Shared) calling 20 request-scoped domain service interfaces registered by `TenantApiExtensions.AddWayPlotTenantApi()`, plus `AuthController` (Identity + Master DB). `TenantResolutionMiddleware` validates the bearer token, evaluates workspace read-only status from Master, resolves the tenant connection string, and populates `ApiCurrentUser` and `TenantRequestState` per request.
-- **View (`WayPlot` WinForms):** 20 `Api*Service` clients under `WayPlot/Api/<Module>/` share `WayPlot/Api/ApiCall.cs` (per-request bearer token, `ApiJson.Options` camelCase + text enums, 15s timeout, `ServiceResultEnvelope<T>` unwrapping), alongside `AuthClient` and `RegistrationClient`.
-- **Switch policy:** All 16 `Api:Use*Api` switches are enabled (`true`) in `WayPlot/appsettings.json` (not hardcoded in `WayPlot/Program.cs`, where omitted keys still fall back to `false`). Any module can be reverted to local-DB mode by flipping its key to `false` in `appsettings.json` or via `Api__Use<Module>Api=false`.
+- **Controller (`WayPlot.api`):** 20 thin controllers under `WayPlot.api/Controllers/<Role>/<Module>/` (2 Public, 1 SuperAdmin, 2 Admin, 15 Shared) calling 21 request-scoped domain service interfaces registered by `TenantApiExtensions.AddWayPlotTenantApi()`, plus `AuthController` (Identity + Master DB). `TenantResolutionMiddleware` validates the bearer token, evaluates workspace read-only status from Master, resolves the tenant connection string, and populates `ApiCurrentUser` and `TenantRequestState` per request.
+- **View (`WayPlot` WinForms):** 21 `Api*Service` clients under `WayPlot/Api/<Module>/` share `WayPlot/Api/ApiCall.cs` (per-request bearer token, `ApiJson.Options` camelCase + text enums, 15s timeout, `ServiceResultEnvelope<T>` unwrapping), alongside `AuthClient` and `RegistrationClient`.
+- **Switch policy:** All 17 `Api:Use*Api` switches are enabled (`true`) in `WayPlot/appsettings.json` (not hardcoded in `WayPlot/Program.cs`, where omitted keys still fall back to `false`). Any module can be reverted to local-DB mode by flipping its key to `false` in `appsettings.json` or via `Api__Use<Module>Api=false`.
 
 ---
 
@@ -38,6 +38,7 @@ WayPlot now routes all converted modules through the API Controller tier (`WayPl
 | **Business Intelligence & My Performance** | **API (ON)** | `Api:UseBusinessIntelligenceApi = true` | `Controllers/Shared/BusinessIntelligence/BusinessIntelligenceController.cs` (`api/v1/business-intelligence`) | `WayPlot.Api.BusinessIntelligence.ApiBusinessIntelligenceService` | `IBusinessIntelligenceService` | Used by `BusinessIntelligenceView` (Admin/BM and Agent Personal scope). |
 | **Actions (Inbox, Rules, Reminders)** | **API (ON)** | `Api:UseActionsApi = true` | `Controllers/Shared/Actions/ActionsController.cs` (`api/v1/actions`) | `ApiActionInboxService`, `ApiActionRulesService`, `ApiMessageService` | `IActionInboxService`, `IActionRulesService`, `IMessageService` | Used by `ActionInboxPresenter` and `MainShell` reminder bell. |
 | **Campaigns & Message Logs** | **API (ON)** | `Api:UseCampaignsApi = true` | `Controllers/Shared/Campaigns/CampaignsController.cs` (`api/v1/campaigns`) | `WayPlot.Api.Campaigns.ApiCampaignService` | `ICampaignService` | Used by `Campaigns`, `ParcelMap` (parcel promo log), `Contacts` (contact promo log). |
+| **Branches & Commission Splits (Tier C)** | **API (ON)** | `Api:UseBranchesApi = true` | `Controllers/Shared/Branching/BranchesController.cs` (`api/v1/branches`) | `WayPlot.Api.Branching.ApiBranchService` | `IBranchService` | Tier C only. Used by `BranchesPresenter` (`BranchesView`). |
 
 ---
 
