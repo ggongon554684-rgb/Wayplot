@@ -56,7 +56,8 @@ Sign in as `ana.a` (Agent) and `admin.a` (Tenant Admin) on the seeded demo tenan
 - [ ] As `ana.a`, look for "Confirm Closed", "Confirm payment", "Reassign", "Change price",
       "Archive", "Approve campaign" and commission approval. None of them are clickable.
 - [ ] As `admin.a`, open the map. "Plot parcel" is muted with the reason that this is Agent work,
-      and no edit or photo control is offered.
+      and no edit, shape edit, owner edit or photo control is offered. "Change price", "Reassign"
+      and "Archive" are still offered, because oversight keeps those.
 - [ ] As `admin.a`, open Contacts. "Capture" and "Import" are muted with the same reason.
 - [ ] As `admin.a`, open Deals. "Request Closed" and "Record payment" are hidden; "Confirm Closed"
       and "Confirm payment" are offered.

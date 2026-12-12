@@ -82,7 +82,7 @@ public sealed class ParcelMapPresenter(
     public bool CanShowAttachLead => access.CanOperationalWork;
     public bool CanAttachLeads => access.CanOperationalWork && _selectedParcelId is not null;
     public string? AttachUnavailableReason => !access.CanOperationalWork
-        ? access.MutationUnavailableReason
+        ? access.OperationalUnavailableReason
         : _selectedParcelId is null ? "Select a parcel first." : null;
     public bool CanMutateLeads => access.CanOperationalWork;
     public string MutationUnavailableReason => access.MutationUnavailableReason;
@@ -90,7 +90,7 @@ public sealed class ParcelMapPresenter(
     public bool CanShowAdminParcelActions => access.IsTenantAdmin;
     public bool CanShowOwnerActions => access.CanOperationalWork;
     public bool CanShowOwnerArchive => access.IsTenantAdmin;
-    public RuleResult OwnerEditPermission => access.RequireDataMutation("edit parcel owners");
+    public RuleResult OwnerEditPermission => access.RequireOperationalMutation("edit parcel owners");
     public RuleResult OwnerArchivePermission => access.RequireTenantAdmin("archive owners");
     public RuleResult PlotPermission => access.CanPlotParcel();
     public bool CanPlotParcel => PlotPermission.Ok;

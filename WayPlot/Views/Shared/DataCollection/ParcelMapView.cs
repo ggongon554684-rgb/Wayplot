@@ -958,13 +958,15 @@ public partial class ParcelMapView : UserControl, IParcelMapView, IScreenView
             canParcel, ParcelMapPresentation.EditParcel(selected, editPermission)), _actionToolTip);
         var shapeState = ApplyAction(btnEditShape, ParcelMapPresentation.Gate(
             canParcel, ParcelMapPresentation.EditShape(selected, shapePermission)), _actionToolTip);
+        // Price, reassign and archive are Tenant Admin oversight, not parcel editing, so they do not
+        // depend on the Agent-only parcel action gate.
         var priceState = ApplyAction(btnChangePrice, ParcelMapPresentation.Gate(
-            canParcel && canAdminParcel, ParcelMapPresentation.ChangePrice(selected, pricePermission)), _actionToolTip);
+            canAdminParcel, ParcelMapPresentation.ChangePrice(selected, pricePermission)), _actionToolTip);
         var reassignState = ApplyAction(btnReassign, ParcelMapPresentation.Gate(
-            canParcel && canAdminParcel, ParcelMapPresentation.Reassign(selected, reassignPermission)), _actionToolTip);
+            canAdminParcel, ParcelMapPresentation.Reassign(selected, reassignPermission)), _actionToolTip);
         // Danger actions are passed last so they occupy the last cells of each group.
         var archiveState = ApplyAction(btnArchive, ParcelMapPresentation.Gate(
-            canParcel && canAdminParcel, ParcelMapPresentation.ArchiveParcel(selected, archivePermission)), _actionToolTip);
+            canAdminParcel, ParcelMapPresentation.ArchiveParcel(selected, archivePermission)), _actionToolTip);
         var ownerEditState = ApplyAction(btnEditOwner, ParcelMapPresentation.Gate(
             canOwner, ParcelMapPresentation.EditOwner(selected, ownerEditPermission)), _actionToolTip);
         var ownerArchiveState = ApplyAction(btnArchiveOwner, ParcelMapPresentation.Gate(

@@ -1240,7 +1240,7 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
         if (serviceCase.Kind == ServiceCaseKind.Inquiry
             && serviceCase.Status == ServiceCaseStatus.Open
             && serviceCase.ContactId is not null
-            && (_presenter.IsTenantAdmin || _presenter.IsAgent))
+            && _presenter.CanCapture)
             AddCaseAction(actions, "Create lead", () => CreateLeadFromInquiryAsync(serviceCase));
         return actions;
     }
