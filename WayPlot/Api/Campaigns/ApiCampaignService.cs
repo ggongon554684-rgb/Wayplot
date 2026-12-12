@@ -24,13 +24,15 @@ public sealed class ApiCampaignService(
 
     private readonly ApiCall call = new(http, auth);
 
-    public bool CanWrite => features.Actions && (access.IsTenantAdmin || access.IsAgent);
+    // Drafting a campaign is Agent work; the Tenant Admin reviews it. Keep this in step with
+    // CampaignService.CanWrite, which the in-process graph uses.
+    public bool CanWrite => features.Actions && access.CanOperationalWork;
 
     public bool CanReview => features.Actions && access.IsTenantAdmin;
 
     public string? WriteUnavailableReason =>
         !features.Actions ? CampaignService.NotInPlanMessage
-        : access.MutationUnavailableReason;
+        : access.OperationalUnavailableReason;
 
     public string? ReviewUnavailableReason =>
         !features.Actions ? CampaignService.NotInPlanMessage

@@ -94,6 +94,12 @@ public sealed class ParcelMapPresenter(
     public RuleResult OwnerArchivePermission => access.RequireTenantAdmin("archive owners");
     public RuleResult PlotPermission => access.CanPlotParcel();
     public bool CanPlotParcel => PlotPermission.Ok;
+
+    /// <summary>
+    /// Whether the signed-in role may plot at all. A read-only workspace is a separate state, so the
+    /// toolbar is hidden for a role that never plots and muted only when the plan is read-only.
+    /// </summary>
+    public bool CanPlotRole => access.CanOperationalWork;
     public bool CanShowPhotoActions => access.CanOperationalWork;
     public bool CanShowDocumentActions => access.CanShowDocuments;
     public bool CanRemoveDocuments => access.CanRemoveDocuments;

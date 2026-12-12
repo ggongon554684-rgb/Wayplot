@@ -26,7 +26,7 @@ public sealed class ApiMessageService(
     public RuleResult TextPermission() =>
         !features.Actions
             ? RuleResult.Fail(MessageService.NotInPlanMessage)
-            : access.RequireDataMutation("prepare a message");
+            : access.RequireOperationalMutation("prepare a message");
 
     public Task<ServiceResult<PaymentReminderText>> PreparePaymentReminderAsync(string? signature) =>
         call.SendAsync<PaymentReminderText>(

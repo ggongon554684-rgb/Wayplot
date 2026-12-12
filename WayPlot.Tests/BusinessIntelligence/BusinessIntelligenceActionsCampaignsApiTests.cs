@@ -215,12 +215,20 @@ public sealed class BusinessIntelligenceActionsCampaignsApiTests
 
         var messageSent = new CapturedRequest();
         var reminder = new PaymentReminderText(Guid.NewGuid(), Guid.NewGuid(), "09171234567", "Hi Ana");
+        // Preparing a reminder is Agent work, so the client asks as an Agent.
+        var agentAccess = new TenantAccessPolicy(new StubCurrentUser(Roles.Agent, Tier.B));
         var messageClient = new ApiMessageService(
             HttpReturning(ServiceResult<PaymentReminderText>.Success(reminder, "Ready."), messageSent),
             EmptyAuth(),
-            access,
+            agentAccess,
             features);
         Assert.True(messageClient.TextPermission().Ok);
+        var adminMessageClient = new ApiMessageService(
+            HttpReturning(ServiceResult<PaymentReminderText>.Success(reminder, "Ready."), new CapturedRequest()),
+            EmptyAuth(),
+            access,
+            features);
+        Assert.False(adminMessageClient.TextPermission().Ok);
         var prepared = await messageClient.PreparePaymentReminderAsync("pay-sig");
         Assert.True(prepared.Ok);
         Assert.Equal(HttpMethod.Post, messageSent.Method);
@@ -240,13 +248,22 @@ public sealed class BusinessIntelligenceActionsCampaignsApiTests
             campaignId, "Summer Promo", null, "5% off", DateTime.UtcNow, DateTime.UtcNow.AddDays(10),
             CampaignChannel.Sms, null, "Limited offer!", new CampaignAudienceFilter([LeadTemperature.Hot]),
             CampaignStatus.Draft, null, 0, 1, ["5% off"]);
+        // Drafting is Agent work and review is Tenant Admin work, so the two answers come from two users.
+        var agentAccess = new TenantAccessPolicy(new StubCurrentUser(Roles.Agent, Tier.B));
         var draftClient = new ApiCampaignService(
             HttpReturning(ServiceResult<CampaignDetail>.Success(detail, "Saved."), draftSent),
             EmptyAuth(),
-            access,
+            agentAccess,
             features);
         Assert.True(draftClient.CanWrite);
-        Assert.True(draftClient.CanReview);
+        Assert.False(draftClient.CanReview);
+        var adminDraftClient = new ApiCampaignService(
+            HttpReturning(ServiceResult<CampaignDetail>.Success(detail, "Saved."), new CapturedRequest()),
+            EmptyAuth(),
+            access,
+            features);
+        Assert.False(adminDraftClient.CanWrite);
+        Assert.True(adminDraftClient.CanReview);
         var saved = await draftClient.SaveCampaignAsync(new CampaignDraft(
             null, "Summer Promo", null, "5% off", DateTime.UtcNow, DateTime.UtcNow.AddDays(10),
             CampaignChannel.Sms, null, "Limited offer!", new CampaignAudienceFilter([LeadTemperature.Hot])));

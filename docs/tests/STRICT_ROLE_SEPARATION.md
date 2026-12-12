@@ -68,6 +68,22 @@ Sign in as `ana.a` (Agent) and `admin.a` (Tenant Admin) on the seeded demo tenan
 - [ ] Sign in as `admin.a` in a suspended workspace. Every write is muted with the read-only
       subscription message.
 
+## Screen fixes found by walking the app (2026-12-12)
+
+A walk as `admin.a`, `admin.b` and `admin.c` found four controls that still offered staff work to
+a Tenant Admin. All four are fixed:
+
+- Campaigns "New campaign" was enabled. The desktop uses the API client, and
+  `WayPlot/Api/Campaigns/ApiCampaignService.cs` still used the old shared rule. It now uses
+  `CanOperationalWork`, so the button is muted with the Agent-work reason.
+- Actions "Prepare reminder" used the same stale rule in `WayPlot/Api/Campaigns/ApiMessageService.cs`.
+  It now uses `RequireOperationalMutation`.
+- The parcel map drawing toolbar ("New parcel", "Undo", "Finish", "Cancel") was muted but still on
+  screen. A role that never plots now loses the whole toolbar (`ParcelMapPresenter.CanPlotRole`); a
+  read-only workspace keeps it and mutes it with the reason.
+- Parcel map "Documents..." stays for a Tenant Admin on purpose, because reading documents is
+  oversight. The add control inside the dialog is refused with the Agent-work reason.
+
 ## What the tests cover
 
 `WayPlot.Tests/Security/StrictRoleSeparationTests.cs` checks the two gates directly on
