@@ -664,8 +664,8 @@ public partial class BusinessIntelligenceView : UserControl, IBusinessIntelligen
             OffersCreateCampaign);
         dialog.ShowDialog(FindForm());
 
-        // A row click closes the table and opens the record; the campaign button hands the card and
-        // the row to the Campaigns screen instead.
+        // Double-click or Enter opens the record; the campaign button hands the card and the row
+        // to the Campaigns screen instead. Single-clicking a row stays in the dialog for analysis.
         if (dialog.RequestedCampaign is { } seed)
             CreateCampaignRequested?.Invoke(seed);
         else if (dialog.RequestedRecord is { } record)

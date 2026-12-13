@@ -22,6 +22,9 @@ public static class StaffRolePolicy
     /// <summary>True for the Tenant Admin role string.</summary>
     public static bool IsTenantAdminRole(string role) => role == Roles.TenantAdmin;
 
+    /// <summary>Tier C: a Branch Manager runs one branch, so the add-user branch choice is required.</summary>
+    public static bool RequiresBranch(string? role) => role == Roles.BranchManager;
+
     /// <summary>
     /// Mirrors the existing StaffService guard: the last active Tenant Admin cannot be deactivated.
     /// The member must be in <paramref name="allStaff"/> for the count to include them.

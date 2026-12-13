@@ -28,6 +28,7 @@ using WayPlot.domain.Repositories.MainTransaction;
 using WayPlot.domain.Services.Admin;
 using WayPlot.domain.Services.BusinessIntelligence;
 using WayPlot.domain.Services.DealsPayments;
+using WayPlot.domain.Services.MainTransaction;
 using WayPlot.Tests.UI;
 using Xunit;
 
@@ -396,6 +397,7 @@ public sealed class TierCBranchingTests
         await client.RenameAsync(MandaluyongId, new RenameBranchRequest("Manila", 1));
         await client.DeactivateAsync(MandaluyongId, new DeactivateBranchRequest(1));
         await client.SaveSplitAsync(MandaluyongId, new SaveBranchSplitRequest(50, 30, 20, null));
+        await client.TransferParcelBranchAsync(MandaluyongId, new TransferParcelBranchRequest(Guid.NewGuid(), AntipoloId));
 
         Assert.Equal(
             [
@@ -404,12 +406,203 @@ public sealed class TierCBranchingTests
                 ("POST", "/api/v1/branches"),
                 ("PUT", $"/api/v1/branches/{MandaluyongId}"),
                 ("POST", $"/api/v1/branches/{MandaluyongId}/deactivate"),
-                ("PUT", $"/api/v1/branches/{MandaluyongId}/split")
+                ("PUT", $"/api/v1/branches/{MandaluyongId}/split"),
+                ("POST", $"/api/v1/branches/{MandaluyongId}/transfer-parcel")
             ],
             calls);
     }
 
+    [Fact]
+    public async Task TransferParcelBranch_moves_parcel_and_open_leads_and_assigns_target_agent()
+    {
+        var store = SeedBranchStore();
+        var parcel = store.Parcels.Single();
+        var openLead = new Lead { Id = Guid.NewGuid(), ParcelId = parcel.Id, Stage = LeadStage.New, BranchId = MandaluyongId, AssignedStaffId = AnaId };
+        var lostLead = new Lead { Id = Guid.NewGuid(), ParcelId = parcel.Id, Stage = LeadStage.Lost, BranchId = MandaluyongId, AssignedStaffId = AnaId };
+        store.Leads.AddRange([openLead, lostLead]);
+        var events = new RecordingEvents();
+        var admin = CreateBranchService(store, Roles.TenantAdmin, Tier.C, AdminId, events: events);
+
+        var result = await admin.TransferParcelBranchAsync(
+            MandaluyongId, new TransferParcelBranchRequest(parcel.Id, AntipoloId, BenId));
+
+        Assert.True(result.Ok, result.Message);
+        Assert.Equal(AntipoloId, parcel.BranchId);
+        Assert.Equal(BenId, parcel.AssignedStaffId);
+        Assert.Equal(AntipoloId, openLead.BranchId);
+        Assert.Equal(BenId, openLead.AssignedStaffId);
+        // A lost lead is history: it stays where it was.
+        Assert.Equal(MandaluyongId, lostLead.BranchId);
+        Assert.Equal(AnaId, lostLead.AssignedStaffId);
+        Assert.Contains("1 open lead", result.Message);
+        Assert.Contains(events.Events, e => e is ParcelChanged pc && pc.ParcelId == parcel.Id);
+        Assert.Contains(events.Events, e => e is BranchChanged bc && bc.BranchId == AntipoloId);
+    }
+
+    [Fact]
+    public async Task TransferParcelBranch_refuses_bad_requests_and_non_owners()
+    {
+        var store = SeedBranchStore();
+        var parcel = store.Parcels.Single();
+        var admin = CreateBranchService(store, Roles.TenantAdmin, Tier.C, AdminId);
+
+        Assert.False((await admin.TransferParcelBranchAsync(
+            MandaluyongId, new TransferParcelBranchRequest(parcel.Id, MandaluyongId))).Ok);
+        Assert.False((await admin.TransferParcelBranchAsync(
+            MandaluyongId, new TransferParcelBranchRequest(parcel.Id, Guid.NewGuid()))).Ok);
+        var wrongSource = await admin.TransferParcelBranchAsync(
+            AntipoloId, new TransferParcelBranchRequest(parcel.Id, MandaluyongId));
+        Assert.False(wrongSource.Ok);
+        Assert.Contains("does not belong", wrongSource.Message);
+
+        // Ana is an Agent of Mandaluyong, not of the target branch.
+        var wrongAgent = await admin.TransferParcelBranchAsync(
+            MandaluyongId, new TransferParcelBranchRequest(parcel.Id, AntipoloId, AnaId));
+        Assert.False(wrongAgent.Ok);
+        Assert.Contains("target branch", wrongAgent.Message);
+
+        var manager = CreateBranchService(store, Roles.BranchManager, Tier.C, ManagerId, MandaluyongId);
+        Assert.False((await manager.TransferParcelBranchAsync(
+            MandaluyongId, new TransferParcelBranchRequest(parcel.Id, AntipoloId))).Ok);
+        var tierB = CreateBranchService(store, Roles.TenantAdmin, Tier.B, AdminId);
+        Assert.False((await tierB.TransferParcelBranchAsync(
+            MandaluyongId, new TransferParcelBranchRequest(parcel.Id, AntipoloId))).Ok);
+
+        store.Deals.Add(new Deal { Id = Guid.NewGuid(), ParcelId = parcel.Id, BranchId = MandaluyongId, IsActive = true });
+        var withDeal = await admin.TransferParcelBranchAsync(
+            MandaluyongId, new TransferParcelBranchRequest(parcel.Id, AntipoloId));
+        Assert.False(withDeal.Ok);
+        Assert.Contains("active or pending deal", withDeal.Message);
+
+        Assert.Equal(MandaluyongId, parcel.BranchId);
+        Assert.Equal(AnaId, parcel.AssignedStaffId);
+    }
+
+    [Fact]
+    public void TransferParcelBranch_endpoint_is_tenant_admin_only()
+    {
+        var method = typeof(BranchesController).GetMethods()
+            .Single(candidate => candidate.GetCustomAttributes<Microsoft.AspNetCore.Mvc.HttpPostAttribute>()
+                .Any(attribute => attribute.Template == "{id:guid}/transfer-parcel"));
+        var authorize = method.GetCustomAttribute<AuthorizeAttribute>();
+        Assert.NotNull(authorize);
+        Assert.Equal(Roles.TenantAdmin, authorize!.Roles);
+    }
+
+    [Fact]
+    public void StaffAccountDialog_shows_branch_picker_only_with_branches_and_requires_one_for_branch_manager()
+    {
+        using (var tierB = new WayPlot.Views.Admin.Admin.StaffAccountDialog("admin.b"))
+            Assert.Null(FindByAccessibleName<ComboBox>(tierB, "Branch"));
+
+        using var dialog = new WayPlot.Views.Admin.Admin.StaffAccountDialog("admin.c",
+            [new BranchListItem(MandaluyongId, "Mandaluyong"), new BranchListItem(AntipoloId, "Antipolo")]);
+        var branch = FindByAccessibleName<ComboBox>(dialog, "Branch");
+        Assert.NotNull(branch);
+        var role = AllControls(dialog).OfType<ComboBox>().First(combo => combo != branch);
+
+        role.SelectedItem = Roles.Agent;
+        Assert.Equal("(No branch)", branch!.Items[0]!.ToString());
+        Assert.Equal(3, branch.Items.Count);
+
+        role.SelectedItem = Roles.BranchManager;
+        Assert.Equal(2, branch.Items.Count);
+        Assert.DoesNotContain(branch.Items.Cast<object>(), item => item.ToString() == "(No branch)");
+        Assert.NotNull(branch.SelectedItem);
+    }
+
+    private static IEnumerable<Control> AllControls(Control root) =>
+        root.Controls.Cast<Control>().SelectMany(child => new[] { child }.Concat(AllControls(child)));
+
+    private static T? FindByAccessibleName<T>(Control root, string name) where T : Control =>
+        AllControls(root).OfType<T>().FirstOrDefault(control => control.AccessibleName == name);
+
+    [Fact]
+    public async Task PipelineBoard_tier_c_filters_by_branch_populates_branch_name_and_blocks_cross_branch_manager()
+    {
+        var store = SeedBranchStore();
+        var contactA = new Contact { Id = Guid.NewGuid(), FullName = "Carlos Client", BranchId = MandaluyongId };
+        var contactB = new Contact { Id = Guid.NewGuid(), FullName = "Dina Buyer", BranchId = AntipoloId };
+        var parcelA = store.Parcels.Single();
+        var parcelB = new Parcel { Id = Guid.NewGuid(), Label = "LOT-A1", Status = ParcelStatus.Available, AssignedStaffId = BenId, BranchId = AntipoloId, Price = 2_000_000m };
+        store.Parcels.Add(parcelB);
+        var now = new DateTime(2026, 12, 11, 9, 0, 0, DateTimeKind.Utc);
+        store.Leads.Add(new Lead
+        {
+            Id = Guid.NewGuid(),
+            ContactId = contactA.Id,
+            Contact = contactA,
+            ParcelId = parcelA.Id,
+            Parcel = parcelA,
+            Stage = LeadStage.New,
+            BranchId = MandaluyongId,
+            AssignedStaffId = AnaId,
+            LastActivityAtUtc = now
+        });
+        store.Leads.Add(new Lead
+        {
+            Id = Guid.NewGuid(),
+            ContactId = contactB.Id,
+            Contact = contactB,
+            ParcelId = parcelB.Id,
+            Parcel = parcelB,
+            Stage = LeadStage.New,
+            BranchId = AntipoloId,
+            AssignedStaffId = BenId,
+            LastActivityAtUtc = now
+        });
+
+        var admin = CreateLeadService(store, Roles.TenantAdmin, Tier.C, AdminId);
+        var all = await admin.GetPipelineBoardAsync(new PipelineFilter());
+        Assert.True(all.Ok, all.Message);
+        var allCards = all.Value!.Columns.SelectMany(column => column.Cards).ToList();
+        Assert.Equal(2, allCards.Count);
+        Assert.Contains(allCards, card => card.BranchName == "Mandaluyong" && card.BranchId == MandaluyongId);
+        Assert.Contains(allCards, card => card.BranchName == "Antipolo" && card.BranchId == AntipoloId);
+
+        var filtered = await admin.GetPipelineBoardAsync(new PipelineFilter(BranchId: MandaluyongId));
+        Assert.True(filtered.Ok, filtered.Message);
+        var onlyCard = Assert.Single(filtered.Value!.Columns.SelectMany(column => column.Cards));
+        Assert.Equal(MandaluyongId, onlyCard.BranchId);
+        Assert.Equal("Mandaluyong", onlyCard.BranchName);
+
+        var manager = CreateLeadService(store, Roles.BranchManager, Tier.C, ManagerId, MandaluyongId);
+        var blocked = await manager.GetPipelineBoardAsync(new PipelineFilter(BranchId: AntipoloId));
+        Assert.False(blocked.Ok);
+        Assert.Equal("Branch Managers can view only their own branch.", blocked.Message);
+    }
+
+    [Fact]
+    public void CreateStaffAccountRequest_branch_is_optional_and_trailing()
+    {
+        var withoutBranch = new CreateStaffAccountRequest("admin.c", "pw", "new.c", "New", Roles.Agent, "Demo#2026");
+        Assert.Null(withoutBranch.BranchId);
+        var withBranch = withoutBranch with { BranchId = MandaluyongId };
+        var json = JsonSerializer.Serialize(withBranch, ApiJson.Options);
+        var back = JsonSerializer.Deserialize<CreateStaffAccountRequest>(json, ApiJson.Options);
+        Assert.Equal(MandaluyongId, back!.BranchId);
+    }
+
     // ---- Helpers -------------------------------------------------------------------------------
+
+    private static LeadService CreateLeadService(
+        FakeStore store,
+        string role,
+        Tier? tier,
+        Guid userId,
+        Guid? branchId = null)
+    {
+        var user = new FakeCurrentUser(role, tier, userId: userId, branchId: branchId);
+        return new LeadService(
+            new FakeUowFactory(store),
+            new RecordingEvents(),
+            user,
+            new FixedClock(),
+            new TenantAccessPolicy(user),
+            new DefaultPipelineStageProvider(),
+            TimeProvider.System,
+            new TenantFeatures(user));
+    }
 
     private static BranchService CreateBranchService(
         FakeStore store,
@@ -483,11 +676,11 @@ public sealed class TierCBranchingTests
         public IExternalReferrerRepository ExternalReferrers => throw new NotSupportedException();
         public IStaffRepository Staff { get; } = new FakeStaffRepo(store);
         public IBranchRepository Branches { get; } = new FakeBranchRepo(store);
-        public ISettingRepository Settings => throw new NotSupportedException();
+        public ISettingRepository Settings { get; } = new FakeSettingRepo();
         public IActionDismissalRepository ActionDismissals => throw new NotSupportedException();
         public ILeadRepository Leads { get; } = new FakeLeadRepo(store);
-        public IInteractionRepository Interactions => throw new NotSupportedException();
-        public IStageHistoryRepository StageHistories => throw new NotSupportedException();
+        public IInteractionRepository Interactions { get; } = new FakeInteractionRepo();
+        public IStageHistoryRepository StageHistories { get; } = new FakeStageHistoryRepo();
         public IDuplicateInquiryRepository DuplicateInquiries => throw new NotSupportedException();
         public IDealRepository Deals { get; } = new FakeDealRepo(store);
         public IPaymentRepository Payments => throw new NotSupportedException();
@@ -554,7 +747,7 @@ public sealed class TierCBranchingTests
 
     private sealed class FakeParcelRepo(FakeStore store) : IParcelRepository
     {
-        public Task<Parcel?> GetAsync(Guid id) => throw new NotSupportedException();
+        public Task<Parcel?> GetAsync(Guid id) => Task.FromResult(store.Parcels.FirstOrDefault(p => p.Id == id));
         public Task<IReadOnlyList<Parcel>> ListAsync() => Task.FromResult<IReadOnlyList<Parcel>>(store.Parcels.ToList());
         public Task<IReadOnlyList<Parcel>> ListVisibleToAsync(TenantDataScope scope) =>
             Task.FromResult<IReadOnlyList<Parcel>>(scope.Kind == TenantDataScopeKind.Branch
@@ -566,7 +759,7 @@ public sealed class TierCBranchingTests
         public Task<bool> LabelExistsAsync(string label, Guid? exceptParcelId = null) => throw new NotSupportedException();
         public Task<bool> HasNonArchivedForOwnerAsync(Guid ownerId) => throw new NotSupportedException();
         public void Add(Parcel parcel) => throw new NotSupportedException();
-        public void Touch(Parcel parcel) => throw new NotSupportedException();
+        public void Touch(Parcel parcel) => parcel.Version++;
     }
 
     private sealed class FakeLeadRepo(FakeStore store) : ILeadRepository
@@ -579,12 +772,14 @@ public sealed class TierCBranchingTests
         public Task<Lead?> GetForDisplayAsync(Guid id, TenantDataScope? scope = null) => throw new NotSupportedException();
         public Task<IReadOnlyList<Lead>> ListForRemindersAsync(TenantDataScope scope) => throw new NotSupportedException();
         public Task<int> CountOpenByStageAsync(LeadStage stage) => throw new NotSupportedException();
-        public Task<IReadOnlyList<Lead>> ListByParcelAsync(Guid parcelId, TenantDataScope? scope = null) => throw new NotSupportedException();
+        public Task<IReadOnlyList<Lead>> ListByParcelAsync(Guid parcelId, TenantDataScope? scope = null) =>
+            Task.FromResult<IReadOnlyList<Lead>>(store.Leads.Where(l => l.ParcelId == parcelId).ToList());
         public Task<IReadOnlyList<LeadStage>> ListStagesByParcelAsync(Guid parcelId) => throw new NotSupportedException();
         public Task<Lead?> GetLatestActiveForContactAsync(Guid contactId) => throw new NotSupportedException();
         public Task<bool> ActiveLeadExistsAsync(Guid contactId, Guid parcelId) => throw new NotSupportedException();
         public Task<bool> AnotherLeadInNegotiationAsync(Guid parcelId, Guid exceptLeadId) => throw new NotSupportedException();
-        public Task<IReadOnlyList<Lead>> ListByContactAsync(Guid contactId, TenantDataScope? scope = null) => throw new NotSupportedException();
+        public Task<IReadOnlyList<Lead>> ListByContactAsync(Guid contactId, TenantDataScope? scope = null) =>
+            Task.FromResult<IReadOnlyList<Lead>>(store.Leads.Where(l => l.ContactId == contactId).ToList());
         public void Add(Lead lead) => throw new NotSupportedException();
     }
 
@@ -602,12 +797,14 @@ public sealed class TierCBranchingTests
             Task.FromResult<IReadOnlyList<Deal>>(store.Deals
                 .Where(d => d.Status == DealStatus.FullyPaid && !store.Commissions.Any(c => c.DealId == d.Id))
                 .ToList());
-        public Task<bool> ActiveForParcelExistsAsync(Guid parcelId) => throw new NotSupportedException();
+        public Task<bool> ActiveForParcelExistsAsync(Guid parcelId) =>
+            Task.FromResult(store.Deals.Any(d => d.ParcelId == parcelId && d.IsActive));
         public Task<Deal?> GetActiveForParcelAsync(Guid parcelId) => throw new NotSupportedException();
         public Task<bool> HasOtherLiveDealForContactAsync(Guid contactId, Guid exceptDealId) => throw new NotSupportedException();
         public Task<IReadOnlyList<DealStatus>> ListStatusesByParcelAsync(Guid parcelId) => throw new NotSupportedException();
         public Task<IReadOnlyList<Guid>> ListFullyPaidParcelIdsAsync() => throw new NotSupportedException();
-        public Task<IReadOnlyList<Deal>> ListByLeadAsync(Guid leadId) => throw new NotSupportedException();
+        public Task<IReadOnlyList<Deal>> ListByLeadAsync(Guid leadId) =>
+            Task.FromResult<IReadOnlyList<Deal>>(store.Deals.Where(d => d.LeadId == leadId).ToList());
         public Task<IReadOnlyList<Deal>> ListByContactAsync(Guid contactId, TenantDataScope? scope = null) => throw new NotSupportedException();
         public void Add(Deal deal) => throw new NotSupportedException();
         public void Touch(Deal deal) => throw new NotSupportedException();
@@ -642,6 +839,29 @@ public sealed class TierCBranchingTests
         public Task<IReadOnlyList<ReferralBonus>> ListByDealAsync(Guid dealId) => throw new NotSupportedException();
         public Task<bool> ExistsForDealAsync(Guid dealId) => Task.FromResult(false);
         public void Add(ReferralBonus bonus) => throw new NotSupportedException();
+    }
+
+    private sealed class FakeSettingRepo : ISettingRepository
+    {
+        public Task<Setting?> GetForDisplayAsync(string key) => Task.FromResult<Setting?>(null);
+        public Task<Setting?> GetByKeyAsync(string key) => Task.FromResult<Setting?>(null);
+        public void Add(Setting setting) => throw new NotSupportedException();
+    }
+
+    private sealed class FakeInteractionRepo : IInteractionRepository
+    {
+        public Task<IReadOnlyList<Interaction>> ListAsync(Guid? leadId, InteractionType? type, TenantDataScope? scope = null) =>
+            Task.FromResult<IReadOnlyList<Interaction>>([]);
+        public Task<IReadOnlyList<Interaction>> ListByLeadAsync(Guid leadId, TenantDataScope? scope = null) =>
+            Task.FromResult<IReadOnlyList<Interaction>>([]);
+        public void Add(Interaction interaction) => throw new NotSupportedException();
+    }
+
+    private sealed class FakeStageHistoryRepo : IStageHistoryRepository
+    {
+        public Task<IReadOnlyList<StageHistory>> ListByLeadAsync(Guid leadId) =>
+            Task.FromResult<IReadOnlyList<StageHistory>>([]);
+        public void Add(StageHistory history) => throw new NotSupportedException();
     }
 
     private sealed class StubBiQueries(BiRecords records) : IBusinessIntelligenceQueries

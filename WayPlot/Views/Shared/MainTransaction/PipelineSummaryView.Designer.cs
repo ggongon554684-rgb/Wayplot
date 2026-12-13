@@ -28,6 +28,8 @@ namespace WayPlot.Views.Shared.MainTransaction
             txtSearch = new TextBox();
             lblParcel = new Label();
             cboParcel = new ComboBox();
+            lblBranch = new Label();
+            cboBranch = new ComboBox();
             lblAgent = new Label();
             cboAgent = new ComboBox();
             lblTemperature = new Label();
@@ -108,6 +110,8 @@ namespace WayPlot.Views.Shared.MainTransaction
             pnlFilters.Controls.Add(txtSearch);
             pnlFilters.Controls.Add(lblParcel);
             pnlFilters.Controls.Add(cboParcel);
+            pnlFilters.Controls.Add(lblBranch);
+            pnlFilters.Controls.Add(cboBranch);
             pnlFilters.Controls.Add(lblAgent);
             pnlFilters.Controls.Add(cboAgent);
             pnlFilters.Controls.Add(lblTemperature);
@@ -142,6 +146,19 @@ namespace WayPlot.Views.Shared.MainTransaction
             cboParcel.DropDownStyle = ComboBoxStyle.DropDownList;
             cboParcel.Margin = new Padding(0, 0, Theme.SpaceMd, 0);
             cboParcel.AccessibleName = "Filter by parcel";
+            //
+            // lblBranch & cboBranch (Tier C Tenant Admin only)
+            //
+            lblBranch.AutoSize = true;
+            lblBranch.Margin = new Padding(0, Theme.SpaceXs, Theme.SpaceXs, 0);
+            lblBranch.Text = "Branch";
+            lblBranch.UseMnemonic = false;
+            lblBranch.Visible = false;
+            //
+            cboBranch.DropDownStyle = ComboBoxStyle.DropDownList;
+            cboBranch.Margin = new Padding(0, 0, Theme.SpaceMd, 0);
+            cboBranch.AccessibleName = "Filter by branch";
+            cboBranch.Visible = false;
             //
             // lblAgent
             //
@@ -313,6 +330,8 @@ namespace WayPlot.Views.Shared.MainTransaction
         private TextBox txtSearch;
         private Label lblParcel;
         private ComboBox cboParcel;
+        private Label lblBranch;
+        private ComboBox cboBranch;
         private Label lblAgent;
         private ComboBox cboAgent;
         private Label lblTemperature;

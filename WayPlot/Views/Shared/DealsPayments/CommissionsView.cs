@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Globalization;
 using WayPlot.domain.Common;
 using WayPlot.UI;
+using WayPlot.domain.Contracts.Admin;
 using WayPlot.domain.Contracts.DealsPayments;
 using WayPlot.domain.Entities;
 using WayPlot.Presenters.Shared.DealsPayments;
@@ -30,6 +31,27 @@ public partial class CommissionsView : UserControl, ICommissionsView, IScreenVie
     private CommissionsPresenter? _presenter;
     private IReadOnlyList<PayoutListItem> _payouts = Array.Empty<PayoutListItem>();
     private IReadOnlyList<CommissionRecipient> _cardData = Array.Empty<CommissionRecipient>();
+    private IReadOnlyList<BranchListItem> _branches = Array.Empty<BranchListItem>();
+    private readonly Label _lblBranch = new()
+    {
+        AutoSize = true,
+        Text = "Branch",
+        Font = Theme.Small,
+        ForeColor = Theme.Muted,
+        Margin = new Padding(Theme.SpaceSm, Theme.SpaceXs, Theme.SpaceXs, 0),
+        UseMnemonic = false,
+        Visible = false
+    };
+    private readonly ComboBox _cboBranch = new()
+    {
+        DropDownStyle = ComboBoxStyle.DropDownList,
+        Font = Theme.Body,
+        Width = 150,
+        Margin = new Padding(0, 0, Theme.SpaceSm, 0),
+        AccessibleName = "Filter commissions by branch",
+        Visible = false
+    };
+    private bool _suppressBranchChange;
     private string _selectedRecipientName = CommissionPresentation.AllRecipientsName;
     private bool _onLoadFired;
     private bool _initialLoadStarted;
@@ -48,6 +70,16 @@ public partial class CommissionsView : UserControl, ICommissionsView, IScreenVie
         screen.Grid.CellClick += ActionCellClick;
         screen.Grid.Resize += (_, _) => FitColumns();
         screen.SearchChanged += (_, _) => BindGrid();
+        _cboBranch.SelectedIndexChanged += (_, _) =>
+        {
+            if (_suppressBranchChange) return;
+            RenderTiles();
+            RenderCards();
+            RenderDetail();
+            BindGrid();
+        };
+        screen.FiltersPanel.Controls.Add(_lblBranch);
+        screen.FiltersPanel.Controls.Add(_cboBranch);
         screen.ErrorRetry = () => AsyncUiEvent.Run(this, ReloadAsync, "Could not load commissions. Try again.");
         screen.SetEmptyAction("Refresh", () => AsyncUiEvent.Run(this, ReloadAsync, "Could not load commissions. Try again."));
 
@@ -65,6 +97,7 @@ public partial class CommissionsView : UserControl, ICommissionsView, IScreenVie
         set
         {
             _presenter = value;
+            ConfigureBranchFilterVisibility();
             ApplyPermissionState();
             ApplyExtensionSlots(Guid.Empty);
             RenderCards();
@@ -101,6 +134,7 @@ public partial class CommissionsView : UserControl, ICommissionsView, IScreenVie
         _initialLoadStarted = true;
         try
         {
+            await LoadBranchesAsync();
             await _presenter.LoadAsync();
         }
         catch
@@ -167,9 +201,17 @@ public partial class CommissionsView : UserControl, ICommissionsView, IScreenVie
             screen.SetState(ViewState.Content);
     }
 
+    private IReadOnlyList<PayoutListItem> BranchScopedPayouts()
+    {
+        var branchId = SelectedBranchId;
+        return branchId is null
+            ? _payouts
+            : _payouts.Where(item => item.BranchId == branchId).ToList();
+    }
+
     private void RenderTiles()
     {
-        var figures = CommissionPresentation.Figures(_payouts);
+        var figures = CommissionPresentation.Figures(BranchScopedPayouts());
         tilePending.Value = Peso(figures.PendingSum);
         tilePending.Secondary = $"{figures.PendingCount} pending";
         tilePaid.Value = Peso(figures.PaidSum);
@@ -196,7 +238,7 @@ public partial class CommissionsView : UserControl, ICommissionsView, IScreenVie
             return;
         }
 
-        _cardData = CommissionPresentation.Cards(_payouts);
+        _cardData = CommissionPresentation.Cards(BranchScopedPayouts());
         for (var index = 0; index < _cardData.Count; index++)
         {
             var data = _cardData[index];
@@ -292,7 +334,7 @@ public partial class CommissionsView : UserControl, ICommissionsView, IScreenVie
     private void BindGrid()
     {
         if (IsDisposed) return;
-        var rows = SelectedRecipient?.Rows ?? _payouts;
+        var rows = SelectedRecipient?.Rows ?? BranchScopedPayouts();
         var search = screen.SearchText;
         var shown = string.IsNullOrWhiteSpace(search)
             ? rows
@@ -634,6 +676,45 @@ public partial class CommissionsView : UserControl, ICommissionsView, IScreenVie
     }
 
     // ---------------------------------------------------------------------------- helpers
+
+    private Guid? SelectedBranchId =>
+        _cboBranch.Visible && _cboBranch.SelectedItem is BranchChoice choice && choice.Id != Guid.Empty
+            ? choice.Id : null;
+
+    private void ConfigureBranchFilterVisibility()
+    {
+        var show = _presenter is { IsAdmin: true, HasBranching: true };
+        _lblBranch.Visible = show;
+        _cboBranch.Visible = show;
+        screen.RefreshFilterLayout();
+    }
+
+    private async Task LoadBranchesAsync()
+    {
+        if (_presenter is not { IsAdmin: true, HasBranching: true }) return;
+        var result = await _presenter.ListBranchesAsync();
+        if (IsDisposed || !result.Ok || result.Value is null) return;
+        _branches = result.Value;
+        _suppressBranchChange = true;
+        try
+        {
+            _cboBranch.Items.Clear();
+            _cboBranch.Items.Add(new BranchChoice(Guid.Empty, "All branches"));
+            foreach (var branch in _branches)
+                _cboBranch.Items.Add(new BranchChoice(branch.Id, branch.Name));
+            _cboBranch.SelectedIndex = 0;
+        }
+        finally
+        {
+            _suppressBranchChange = false;
+        }
+        ConfigureBranchFilterVisibility();
+    }
+
+    private sealed record BranchChoice(Guid Id, string Name)
+    {
+        public override string ToString() => Name;
+    }
 
     private static string ShortDate(DateTime value) =>
         value.ToLocalTime().ToString("MMM d, yyyy h:mm tt", CultureInfo.CurrentCulture);

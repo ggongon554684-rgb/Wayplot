@@ -4,9 +4,11 @@ using WayPlot.domain.Services.DataCollection;
 using WayPlot.domain.Services.MainTransaction;
 using WayPlot.UI;
 using WayPlot.domain.Common.Security;
+using WayPlot.domain.Contracts.Admin;
 using WayPlot.domain.Contracts.DealsPayments;
 using WayPlot.domain.Contracts.MainTransaction;
 using WayPlot.domain.Entities;
+using WayPlot.domain.Services.Admin;
 using WayPlot.domain.Services.DealsPayments;
 using WayPlot.UI.Presentation;
 
@@ -42,13 +44,21 @@ public sealed class DealsPresenter(
     IDocumentService documents,
     ICurrentUser user,
     IPipelineStageProvider pipelineStages,
-    ITenantFeatures? features = null)
+    ITenantFeatures? features = null,
+    IStaffService? staff = null)
 {
     private int _latest;
     private int _latestPayments;
 
     /// <summary>Workspace state only; the role decisions stay in GetActionStates.</summary>
     public bool IsWorkspaceReadOnly => user.ReadOnly && !user.IsSystemOperation;
+
+    public bool IsAdmin => user.Role == Roles.TenantAdmin;
+    public bool HasBranching => Features?.Branching == true;
+
+    public Task<ServiceResult<IReadOnlyList<BranchListItem>>> ListBranchesAsync() =>
+        staff?.ListBranchesAsync()
+        ?? Task.FromResult(ServiceResult<IReadOnlyList<BranchListItem>>.Success(Array.Empty<BranchListItem>()));
 
     /// <summary>Read by the view only to resolve contribution gates; never used for role decisions.</summary>
     public ICurrentUser CurrentUser => user;

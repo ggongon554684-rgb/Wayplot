@@ -1429,10 +1429,27 @@ public partial class ParcelMapView : UserControl, IParcelMapView, IScreenView
         // Plotting is Agent work. A role that never plots gets no toolbar at all; a read-only
         // workspace keeps the toolbar and mutes it with the reason.
         var plotRoleAllowed = _presenter?.CanPlotRole == true;
-        mapToolbar.Visible = plotRoleAllowed;
+        var wantToolbar = plotRoleAllowed || _extensionToolbarControls.Count > 0;
+        if (mapToolbar.Visible != wantToolbar)
+        {
+            // Toggling a TableLayoutPanel child from hidden to visible before/between layouts can
+            // hit a stale cached RowStart (-1) in TableLayout.InflateRows if empty-args layout runs
+            // first; suspend and invalidate explicitly with affectedProperty = "Visible".
+            mapLayout.SuspendLayout();
+            mapToolbar.Visible = wantToolbar;
+            mapLayout.SetRow(mapToolbar, 0);
+            mapLayout.ResumeLayout(false);
+            mapLayout.PerformLayout(mapToolbar, "Visible");
+        }
         lblMapHint.Visible = false;
         if (!plotRoleAllowed)
+        {
+            btnNewParcel.Visible = false;
+            btnUndo.Visible = false;
+            btnFinish.Visible = false;
+            btnCancel.Visible = false;
             return;
+        }
 
         var canPlot = _presenter?.CanPlotParcel == true;
         var plotReason = _presenter?.PlotPermission.Message ?? "Plotting parcels is unavailable for your role.";

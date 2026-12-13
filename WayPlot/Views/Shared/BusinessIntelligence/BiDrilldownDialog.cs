@@ -29,11 +29,8 @@ public partial class BiDrilldownDialog : DialogBase
         _createCampaign.Enabled = false;
         var close = AddFooterButton("Close", true, DialogResult.Cancel);
         CancelButton = close;
-        _grid.CellClick += (_, e) =>
-        {
-            ShowRowDetails(e.RowIndex);
-            OpenRow(e.RowIndex);
-        };
+        _grid.CellClick += (_, e) => ShowRowDetails(e.RowIndex);
+        _grid.CellDoubleClick += (_, e) => OpenRow(e.RowIndex);
         _grid.SelectionChanged += (_, _) => ShowRowDetails(_grid.CurrentCell?.RowIndex ?? -1);
         _grid.KeyDown += (_, e) =>
         {
@@ -53,9 +50,10 @@ public partial class BiDrilldownDialog : DialogBase
     public BiCampaignSeed? RequestedCampaign { get; private set; }
 
     /// <summary>
-    /// Loads the table. When <paramref name="canOpen"/> answers true for a row, clicking that row
-    /// closes the table and records it in <see cref="RequestedRecord"/> so the caller can open the
-    /// record's own screen.
+    /// Loads the table. Clicking a row keeps the dialog open and updates the Selected row analysis.
+    /// When <paramref name="canOpen"/> answers true for a row, double-clicking or pressing Enter on
+    /// that row closes the table and records it in <see cref="RequestedRecord"/> so the caller can
+    /// open the record's own screen.
     /// </summary>
     public void LoadDrilldown(
         BiDrilldown drilldown,
@@ -109,8 +107,10 @@ public partial class BiDrilldownDialog : DialogBase
         _total.Text = (drilldown.TotalLabel is null
             ? count
             : $"{drilldown.TotalLabel}: {drilldown.TotalValue} · {count}")
-            + (opens ? " · click a row to open it" : hasRowDetails ? " · select a row to read details" : string.Empty);
-        _grid.Cursor = opens ? Cursors.Hand : Cursors.Default;
+            + (opens
+                ? " · select a row to read details · double-click to open record"
+                : hasRowDetails ? " · select a row to read details" : string.Empty);
+        _grid.Cursor = Cursors.Default;
         _grid.Visible = drilldown.Rows.Count > 0;
     }
 

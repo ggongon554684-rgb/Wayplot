@@ -370,7 +370,9 @@ public partial class TeamAdminView : UserControl
             return;
         }
 
-        using var dialog = new StaffAccountDialog(CurrentUsername) { CreateHandler = AddUserHandler };
+        // Tier C: offer the active branches so a new Branch Manager or Agent starts in a branch.
+        var branches = _presenter?.HasBranching == true ? _data?.Branches : null;
+        using var dialog = new StaffAccountDialog(CurrentUsername, branches) { CreateHandler = AddUserHandler };
         if (dialog.ShowDialog(FindForm()) != DialogResult.OK)
             return;
 

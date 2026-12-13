@@ -48,4 +48,8 @@ public sealed class ApiBranchService(
 
     public Task<ServiceResult<BranchSummaryItem>> SaveSplitAsync(Guid branchId, SaveBranchSplitRequest request) =>
         call.SendAsync<BranchSummaryItem>(HttpMethod.Put, $"{BaseRoute}/{branchId}/split", request);
+
+    public Task<ServiceResult<bool>> TransferParcelBranchAsync(
+        Guid sourceBranchId, TransferParcelBranchRequest request) =>
+        call.SendAsync<bool>(HttpMethod.Post, $"{BaseRoute}/{sourceBranchId}/transfer-parcel", request);
 }

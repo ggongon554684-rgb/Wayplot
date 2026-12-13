@@ -47,3 +47,8 @@ public sealed record SaveBranchSplitRequest(
     decimal BranchPercent,
     decimal AgentPercent,
     int? ExpectedVersion);
+
+public sealed record TransferParcelBranchRequest(
+    Guid ParcelId,
+    Guid TargetBranchId,
+    Guid? TargetAgentStaffId = null);

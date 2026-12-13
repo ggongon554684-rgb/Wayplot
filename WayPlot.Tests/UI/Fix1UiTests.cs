@@ -238,7 +238,10 @@ public sealed class Fix1UiTests
                        + view.LogicalToDeviceUnits(Theme.SpaceLg * 2);
         Assert.True(status.Width >= measured, $"Status column {status.Width} is narrower than {measured}.");
         Assert.True(item.Width >= view.LogicalToDeviceUnits(160));
-        Assert.InRange(item.Width + status.Width, list.ClientSize.Width - 8, list.ClientSize.Width + 8);
+        var expectedTotal = list.ClientSize.Width - SystemInformation.VerticalScrollBarWidth
+                            - view.LogicalToDeviceUnits(Theme.SpaceSm);
+        Assert.InRange(item.Width + status.Width, expectedTotal - 8, expectedTotal + 8);
+        Assert.True(item.Width + status.Width <= list.ClientSize.Width - SystemInformation.VerticalScrollBarWidth);
     }
 
     // ---------------------------------------------------------------- F1.6 polish

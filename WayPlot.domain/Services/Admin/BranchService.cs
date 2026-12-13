@@ -290,6 +290,77 @@ public sealed class BranchService(
         return ServiceResult<BranchSummaryItem>.Success(summary, "Branch commission split saved.");
     }
 
+    public async Task<ServiceResult<bool>> TransferParcelBranchAsync(
+        Guid sourceBranchId, TransferParcelBranchRequest request)
+    {
+        var permission = RequireBranchManage("transfer a parcel to another branch");
+        if (!permission.Ok)
+            return ServiceResult<bool>.Fail(permission.Message);
+
+        if (sourceBranchId == request.TargetBranchId)
+            return ServiceResult<bool>.Fail("Choose a different target branch.");
+
+        await using var uow = uowFactory.Create();
+        var targetBranch = await uow.Branches.GetAsync(request.TargetBranchId);
+        if (targetBranch is null)
+            return ServiceResult<bool>.Fail("The target branch was not found.");
+
+        var parcel = await uow.Parcels.GetAsync(request.ParcelId);
+        if (parcel is null)
+            return ServiceResult<bool>.Fail("That parcel was not found.");
+        if (parcel.BranchId != sourceBranchId)
+            return ServiceResult<bool>.Fail("That parcel does not belong to the selected branch.");
+
+        if (await uow.Deals.ActiveForParcelExistsAsync(parcel.Id))
+            return ServiceResult<bool>.Fail(
+                "Cannot transfer a parcel while it has an active or pending deal.");
+
+        if (request.TargetAgentStaffId is { } targetAgentId)
+        {
+            var agent = await uow.Staff.GetAsync(targetAgentId);
+            if (agent is null || !agent.IsActive || agent.Role != Roles.Agent
+                || agent.BranchId != request.TargetBranchId)
+                return ServiceResult<bool>.Fail("Choose an active Agent assigned to the target branch.");
+        }
+
+        var leads = await uow.Leads.ListByParcelAsync(parcel.Id);
+        var openLeads = leads
+            .Where(lead => lead.Stage is not (LeadStage.Closed or LeadStage.Lost))
+            .ToList();
+
+        try
+        {
+            await uow.ExecuteInTransactionAsync(async () =>
+            {
+                parcel.BranchId = request.TargetBranchId;
+                parcel.AssignedStaffId = request.TargetAgentStaffId;
+                uow.Parcels.Touch(parcel);
+                foreach (var lead in openLeads)
+                {
+                    lead.BranchId = request.TargetBranchId;
+                    lead.AssignedStaffId = request.TargetAgentStaffId;
+                }
+                await uow.SaveAsync();
+            });
+        }
+        catch (ParcelConcurrencyConflictException)
+        {
+            return ServiceResult<bool>.Fail("The parcel changed concurrently. Reload and try again.");
+        }
+        catch (BranchConcurrencyConflictException)
+        {
+            return ServiceResult<bool>.Fail("The branch changed concurrently. Reload and try again.");
+        }
+
+        var now = clock.UtcNow;
+        await events.DispatchAsync(new ParcelChanged(parcel.Id, now));
+        await events.DispatchAsync(new BranchChanged(request.TargetBranchId, now));
+        var leadSuffix = openLeads.Count == 0
+            ? string.Empty
+            : $" ({openLeads.Count} open lead(s) moved with it)";
+        return ServiceResult<bool>.Success(true, $"Transferred {parcel.Label} to {targetBranch.Name}{leadSuffix}.");
+    }
+
     public static RuleResult ValidateSplit(decimal companyPercent, decimal branchPercent, decimal agentPercent)
     {
         if (!ValidPercent(companyPercent) || !ValidPercent(branchPercent) || !ValidPercent(agentPercent))

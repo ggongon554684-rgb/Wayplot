@@ -116,11 +116,20 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
     {
         set
         {
-            _presenter = value;
-            UpdateImportAction();
-            UpdateAgentFilterAvailability();
-            ApplyExtensionSlots();
-            screen.RefreshFilterLayout();
+            var wasSuppressed = _suppressSelection;
+            _suppressSelection = true;
+            try
+            {
+                _presenter = value;
+                UpdateImportAction();
+                UpdateAgentFilterAvailability();
+                ApplyExtensionSlots();
+                screen.RefreshFilterLayout();
+            }
+            finally
+            {
+                _suppressSelection = wasSuppressed;
+            }
         }
     }
 
@@ -449,17 +458,26 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
 
     private void ApplyExtensionSlots()
     {
-        ClearExtensionControls();
-        _columnLookups.Clear();
-        _mutedColumnReasons.Clear();
-        RemoveExtensionColumns();
-        if (_presenter is null) return;
+        var wasSuppressed = _suppressSelection;
+        _suppressSelection = true;
+        try
+        {
+            ClearExtensionControls();
+            _columnLookups.Clear();
+            _mutedColumnReasons.Clear();
+            RemoveExtensionColumns();
+            if (_presenter is null) return;
 
-        var user = _presenter.CurrentUser;
-        var features = _presenter.Features;
-        AddExtensionButtons(SlotKeys.ContactsFilters, screen.FiltersPanel, user, features);
-        AddExtensionButtons(SlotKeys.ContactsActions, screen.ActionsPanel, user, features);
-        AddExtensionColumns(user, features);
+            var user = _presenter.CurrentUser;
+            var features = _presenter.Features;
+            AddExtensionButtons(SlotKeys.ContactsFilters, screen.FiltersPanel, user, features);
+            AddExtensionButtons(SlotKeys.ContactsActions, screen.ActionsPanel, user, features);
+            AddExtensionColumns(user, features);
+        }
+        finally
+        {
+            _suppressSelection = wasSuppressed;
+        }
     }
 
     private void ClearExtensionControls()
@@ -569,16 +587,21 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
         screen.SubtitleLabel.ForeColor = Theme.TextMuted;
 
         _suppressSelection = true;
-        _rows.RaiseListChangedEvents = false;
-        _rows.Clear();
-        foreach (var person in people)
-            _rows.Add(person);
-        _rows.RaiseListChangedEvents = true;
-        _rows.ResetBindings();
-        _suppressSelection = false;
-
-        ApplyFinalState();
-        screen.RefreshFilterLayout();
+        try
+        {
+            _rows.RaiseListChangedEvents = false;
+            _rows.Clear();
+            foreach (var person in people)
+                _rows.Add(person);
+            _rows.RaiseListChangedEvents = true;
+            _rows.ResetBindings();
+            ApplyFinalState();
+            screen.RefreshFilterLayout();
+        }
+        finally
+        {
+            _suppressSelection = false;
+        }
         if (_selectedPersonId is { } selectedId)
         {
             if (people.Any(person => person.Id == selectedId))

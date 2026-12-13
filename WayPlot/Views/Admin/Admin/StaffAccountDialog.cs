@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using WayPlot.domain.Common;
 using WayPlot.UI;
+using WayPlot.domain.Contracts.Admin;
 using WayPlot.domain.Contracts.Common;
 using WayPlot.Presenters.Shell;
 using WayPlot.UI.Controls;
@@ -32,21 +33,49 @@ public sealed class StaffAccountDialog : DialogBase
     };
     private readonly StyledButton _save;
     private readonly string _adminUsername;
+    private readonly ComboBox _branch = new() { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly FieldRow? _branchRow;
+    private readonly IReadOnlyList<BranchListItem> _branches;
 
-    public StaffAccountDialog(string adminUsername)
+    /// <param name="branches">Tier C only: the active branches. Null or empty hides the branch picker.</param>
+    public StaffAccountDialog(string adminUsername, IReadOnlyList<BranchListItem>? branches = null)
     {
         _adminUsername = adminUsername;
+        _branches = branches ?? [];
         Heading = "Add a user";
         Text = "Add a user";
 
         _role.Items.AddRange(StaffRolePolicy.AssignableRoles);
         _role.SelectedIndex = 0;
 
+        if (_branches.Count > 0)
+        {
+            _branch.AccessibleName = "Branch";
+            _branchRow = new FieldRow(_branch) { LabelText = "Branch" };
+            _role.SelectedIndexChanged += (_, _) => RefreshBranchChoices();
+            RefreshBranchChoices();
+        }
+
         var section = new FormSection("New account");
-        section.AddRows([
-            new FieldRow(_name) { LabelText = "Full name", Required = true },
-            new FieldRow(_username) { LabelText = "Username", Required = true },
-            new FieldRow(_role) { LabelText = "Role", Required = true },
+        var rows = new List<FieldRow>
+        {
+            new(_name) { LabelText = "Full name", Required = true },
+            new(_username) { LabelText = "Username", Required = true },
+            new(_role) { LabelText = "Role", Required = true }
+        };
+        if (_branchRow is not null)
+        {
+            rows.Add(_branchRow);
+            rows.Add(new FieldRow(new Label
+            {
+                AutoSize = true,
+                Font = Theme.Small,
+                ForeColor = Theme.TextMuted,
+                Text = "A Branch Manager must have a branch. An Agent works the parcels and leads of their branch.",
+                UseMnemonic = false
+            }));
+        }
+        rows.AddRange([
             new FieldRow(_password) { LabelText = "Password", Required = true },
             new FieldRow(_confirm) { LabelText = "Repeat password", Required = true },
             new FieldRow(new Label
@@ -68,6 +97,7 @@ public sealed class StaffAccountDialog : DialogBase
             }),
             new FieldRow(_status)
         ]);
+        section.AddRows(rows);
         AddSection(section);
 
         var cancel = AddFooterButton("Cancel", false, DialogResult.Cancel);
@@ -98,20 +128,29 @@ public sealed class StaffAccountDialog : DialogBase
         if (_password.Text.Length < 8) { Fail("The password must be at least 8 characters."); return; }
         if (_password.Text != _confirm.Text) { Fail("The two passwords do not match."); return; }
         if (_adminPassword.Text.Length == 0) { Fail("Enter your own password to confirm this change."); return; }
+        var role = _role.SelectedItem as string ?? StaffRolePolicy.AssignableRoles[0];
+        var branch = _branch.SelectedItem as BranchChoice;
+        if (_branchRow is not null && StaffRolePolicy.RequiresBranch(role) && branch?.Id is null)
+        {
+            Fail("Choose the branch this Branch Manager runs.");
+            return;
+        }
 
         _save.Enabled = false;
         try
         {
             var result = await CreateHandler(new CreateStaffAccountRequest(
                 _adminUsername, _adminPassword.Text, username, name,
-                _role.SelectedItem as string ?? StaffRolePolicy.AssignableRoles[0], _password.Text));
+                role, _password.Text, _branchRow is null ? null : branch?.Id));
             if (IsDisposed) return;
             if (!result.Ok)
             {
                 Fail(result.Message);
                 return;
             }
-            ResultMessage = $"{name} ({username}) was added as {_role.SelectedItem}. They can sign in now.";
+            ResultMessage = branch?.Id is not null
+                ? $"{name} ({username}) was added as {role} in {branch.Name}. They can sign in now."
+                : $"{name} ({username}) was added as {role}. They can sign in now.";
             DialogResult = DialogResult.OK;
             Close();
         }
@@ -122,4 +161,29 @@ public sealed class StaffAccountDialog : DialogBase
     }
 
     private void Fail(string message) => _status.Text = message;
+
+    /// <summary>
+    /// A Branch Manager must run a branch, so "(No branch)" is offered only for the other roles.
+    /// The current choice is kept when it is still valid.
+    /// </summary>
+    private void RefreshBranchChoices()
+    {
+        var keep = (_branch.SelectedItem as BranchChoice)?.Id;
+        var requireBranch = StaffRolePolicy.RequiresBranch(_role.SelectedItem as string);
+        _branch.BeginUpdate();
+        _branch.Items.Clear();
+        if (!requireBranch) _branch.Items.Add(new BranchChoice(null, "(No branch)"));
+        foreach (var branch in _branches) _branch.Items.Add(new BranchChoice(branch.Id, branch.Name));
+        _branch.EndUpdate();
+
+        var index = keep is null ? -1
+            : _branch.Items.Cast<BranchChoice>().ToList().FindIndex(choice => choice.Id == keep);
+        _branch.SelectedIndex = index >= 0 ? index : _branch.Items.Count > 0 ? 0 : -1;
+        if (_branchRow is not null) _branchRow.Required = requireBranch;
+    }
+
+    private sealed record BranchChoice(Guid? Id, string Name)
+    {
+        public override string ToString() => Name;
+    }
 }

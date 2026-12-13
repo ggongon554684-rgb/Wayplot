@@ -14,7 +14,9 @@ namespace WayPlot.Views.Shared.Branching
         private StyledButton btnNewBranch;
         private StyledButton btnRename;
         private StyledButton btnDeactivate;
+        private StyledButton btnTransferParcel;
         private StyledButton btnRefresh;
+        private Label lblSplitNote;
         private FlowLayoutPanel searchRow;
         private Label lblSearch;
         private TextBox txtSearch;
@@ -58,7 +60,9 @@ namespace WayPlot.Views.Shared.Branching
             btnNewBranch = new StyledButton();
             btnRename = new StyledButton();
             btnDeactivate = new StyledButton();
+            btnTransferParcel = new StyledButton();
             btnRefresh = new StyledButton();
+            lblSplitNote = new Label();
             searchRow = new FlowLayoutPanel();
             lblSearch = new Label();
             txtSearch = new TextBox();
@@ -157,6 +161,13 @@ namespace WayPlot.Views.Shared.Branching
             btnDeactivate.Margin = new Padding(0, 0, Theme.SpaceSm, 0);
             btnDeactivate.Name = "btnDeactivate";
 
+            btnTransferParcel.Text = "Transfer parcel...";
+            btnTransferParcel.Kind = ButtonKind.Secondary;
+            btnTransferParcel.Width = 136;
+            btnTransferParcel.Margin = new Padding(0, 0, Theme.SpaceSm, 0);
+            btnTransferParcel.Name = "btnTransferParcel";
+            btnTransferParcel.AccessibleName = "Transfer the selected parcel to another branch";
+
             btnRefresh.Text = "Refresh";
             btnRefresh.Kind = ButtonKind.Secondary;
             btnRefresh.Width = 92;
@@ -166,6 +177,7 @@ namespace WayPlot.Views.Shared.Branching
             headerActions.Controls.Add(btnNewBranch);
             headerActions.Controls.Add(btnRename);
             headerActions.Controls.Add(btnDeactivate);
+            headerActions.Controls.Add(btnTransferParcel);
             headerActions.Controls.Add(btnRefresh);
 
             searchRow.Dock = DockStyle.Fill;
@@ -246,12 +258,24 @@ namespace WayPlot.Views.Shared.Branching
             splitLayout.AutoSize = true;
             splitLayout.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             splitLayout.ColumnCount = 1;
-            splitLayout.RowCount = 2;
+            splitLayout.RowCount = 3;
             splitLayout.BackColor = Theme.Surface;
             splitLayout.Margin = Padding.Empty;
             splitLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             splitLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             splitLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            splitLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+            lblSplitNote.AutoSize = true;
+            lblSplitNote.Dock = DockStyle.Top;
+            lblSplitNote.Font = Theme.Small;
+            lblSplitNote.ForeColor = Theme.TextMuted;
+            lblSplitNote.Margin = new Padding(0, 0, 0, Theme.SpaceSm);
+            lblSplitNote.MaximumSize = new Size(560, 0);
+            lblSplitNote.UseMnemonic = false;
+            lblSplitNote.Name = "lblSplitNote";
+            lblSplitNote.Text = "A saved branch split overrides the recipient shares in Commission rules for deals in this branch. "
+                + "Without one, the branch uses the workspace default.";
 
             splitInputs.Dock = DockStyle.Top;
             splitInputs.AutoSize = true;
@@ -328,8 +352,9 @@ namespace WayPlot.Views.Shared.Branching
             splitFooter.Controls.Add(btnSaveSplit);
             splitFooter.Controls.Add(lblSplitTotal);
 
-            splitLayout.Controls.Add(splitInputs, 0, 0);
-            splitLayout.Controls.Add(splitFooter, 0, 1);
+            splitLayout.Controls.Add(lblSplitNote, 0, 0);
+            splitLayout.Controls.Add(splitInputs, 0, 1);
+            splitLayout.Controls.Add(splitFooter, 0, 2);
             splitCard.Content.Controls.Add(splitLayout);
 
             // agentsCard

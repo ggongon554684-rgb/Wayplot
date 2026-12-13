@@ -118,7 +118,9 @@ public sealed record PipelineFilter(
     // Tier B only: null means every band. A workspace without business intelligence has no bands to pick.
     LeadTemperature? Temperature = null,
     // Within each column, Hot before Warm before Cold. Stable for cards with the same band.
-    bool HotFirst = false);
+    bool HotFirst = false,
+    // Tier C Tenant Admin only: null means all branches.
+    Guid? BranchId = null);
 
 public sealed record PipelineColumnDto(
     string StageKey,
@@ -145,7 +147,10 @@ public sealed record LeadCardDto(
     bool CanText = false,
     bool CanEmail = false,
     // Tier B only: null when the workspace has no business intelligence, so the card shows no pill.
-    LeadTemperature? Temperature = null);
+    LeadTemperature? Temperature = null,
+    // Tier C only: null when Branching is off.
+    Guid? BranchId = null,
+    string? BranchName = null);
 
 public sealed record LeadMoveOption(
     LeadStage ToStage,

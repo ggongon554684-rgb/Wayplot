@@ -13,4 +13,5 @@ public interface IBranchService
     Task<ServiceResult<BranchSummaryItem>> RenameAsync(Guid branchId, RenameBranchRequest request);
     Task<ServiceResult<bool>> DeactivateAsync(Guid branchId, DeactivateBranchRequest request);
     Task<ServiceResult<BranchSummaryItem>> SaveSplitAsync(Guid branchId, SaveBranchSplitRequest request);
+    Task<ServiceResult<bool>> TransferParcelBranchAsync(Guid sourceBranchId, TransferParcelBranchRequest request);
 }

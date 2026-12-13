@@ -93,6 +93,7 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
             AsyncUiEvent.Run(this, () => RunWithBusyState(ReloadAsync), "Could not search the pipeline. Try again.");
         };
         cboParcel.SelectedIndexChanged += (_, _) => AsyncUiEvent.Run(this, FilterChangedAsync, "Could not filter the pipeline. Try again.");
+        cboBranch.SelectedIndexChanged += (_, _) => AsyncUiEvent.Run(this, FilterChangedAsync, "Could not filter the pipeline. Try again.");
         cboAgent.SelectedIndexChanged += (_, _) => AsyncUiEvent.Run(this, FilterChangedAsync, "Could not filter the pipeline. Try again.");
         cboTemperature.SelectedIndexChanged += (_, _) => AsyncUiEvent.Run(this, FilterChangedAsync, "Could not filter the pipeline. Try again.");
         chkHotFirst.CheckedChanged += (_, _) => AsyncUiEvent.Run(this, FilterChangedAsync, "Could not reorder the pipeline. Try again.");
@@ -283,7 +284,7 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
         lblSubtitle.BackColor = Theme.Canvas;
         lblSubtitle.Font = Theme.Small;
         lblSubtitle.ForeColor = Theme.TextMuted;
-        foreach (var label in new[] { lblSearch, lblParcel, lblAgent, lblTemperature })
+        foreach (var label in new[] { lblSearch, lblParcel, lblBranch, lblAgent, lblTemperature })
         {
             label.Font = Theme.Small;
             label.ForeColor = Theme.Muted;
@@ -299,17 +300,18 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
         var dpi = DeviceDpi > 0 ? DeviceDpi : 96;
         txtSearch.Width = FilterCardLayout.Scale(160, dpi);
         cboParcel.Width = FilterCardLayout.Scale(140, dpi);
+        cboBranch.Width = FilterCardLayout.Scale(140, dpi);
         cboAgent.Width = FilterCardLayout.Scale(130, dpi);
         cboTemperature.Width = FilterCardLayout.Scale(120, dpi);
         // Labels and the checkbox stay AutoSize: their text must never be clipped, and a fixed
         // width is what pushed the agent label away from its combo at the minimum window.
-        foreach (var label in new[] { lblSearch, lblParcel, lblAgent, lblTemperature })
+        foreach (var label in new[] { lblSearch, lblParcel, lblBranch, lblAgent, lblTemperature })
             label.AutoSize = true;
         chkClosed.AutoSize = true;
         chkHotFirst.AutoSize = true;
         foreach (var control in new Control[]
-                 { txtSearch, cboParcel, cboAgent, cboTemperature, chkClosed, chkHotFirst,
-                   lblSearch, lblParcel, lblAgent, lblTemperature })
+                 { txtSearch, cboParcel, cboBranch, cboAgent, cboTemperature, chkClosed, chkHotFirst,
+                   lblSearch, lblParcel, lblBranch, lblAgent, lblTemperature })
             FilterCardLayout.ApplyLogicalHeight(control, dpi);
     }
 
@@ -339,6 +341,10 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
             new ButtonAvailability(btnScoringRules, scoringVisible, canEditScoring,
                 canEditScoring ? null : scoringReason, false)
         ], _tooltip);
+
+        var branchFilterVisible = admin && _presenter?.HasBranching == true;
+        lblBranch.Visible = branchFilterVisible;
+        cboBranch.Visible = branchFilterVisible;
 
         lblAgent.Visible = admin;
         cboAgent.Visible = admin;
@@ -442,6 +448,19 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
 
             if (_presenter.IsAdmin)
             {
+                if (_presenter.HasBranching)
+                {
+                    var branches = await _presenter.BranchesAsync();
+                    if (!IsDisposed && branches.Ok && branches.Value is not null)
+                    {
+                        cboBranch.Items.Clear();
+                        cboBranch.Items.Add(new BranchChoice(Guid.Empty, "All branches"));
+                        foreach (var branch in branches.Value)
+                            cboBranch.Items.Add(new BranchChoice(branch.Id, branch.Name));
+                        cboBranch.SelectedIndex = 0;
+                    }
+                }
+
                 var staff = await _presenter.StaffAsync();
                 if (!IsDisposed && staff.Ok && staff.Value is not null)
                 {
@@ -506,13 +525,16 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
     {
         if (_presenter is null || IsDisposed) return;
         var parcelId = cboParcel.SelectedItem is ParcelChoice parcel && parcel.Id != Guid.Empty ? parcel.Id : (Guid?)null;
+        var branchId = _presenter.IsAdmin && _presenter.HasBranching
+            && cboBranch.SelectedItem is BranchChoice branch && branch.Id != Guid.Empty
+            ? branch.Id : (Guid?)null;
         var staffId = _presenter.IsAdmin && cboAgent.SelectedItem is StaffListItem member && member.Id != Guid.Empty
             ? member.Id : (Guid?)null;
         var temperature = cboTemperature.SelectedIndex > 0 && cboTemperature.SelectedIndex < TemperatureChoices.Length
             ? TemperatureChoices[cboTemperature.SelectedIndex]
             : null;
         await _presenter.LoadAsync(new PipelineFilter(
-            parcelId, staffId, txtSearch.Text.Trim(), chkClosed.Checked, temperature, chkHotFirst.Checked));
+            parcelId, staffId, txtSearch.Text.Trim(), chkClosed.Checked, temperature, chkHotFirst.Checked, branchId));
     }
 
     public void ShowLoading(string message)
@@ -795,10 +817,11 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
             ForeColor = Theme.TextPrimary,
             UseMnemonic = false
         }, 0, 0);
+        var branchText = string.IsNullOrWhiteSpace(card.BranchName) ? string.Empty : $"  •  {card.BranchName}";
         row.Controls.Add(new Label
         {
             AutoSize = true,
-            Text = $"{card.ParcelLabel}  •  {card.AgentName ?? "-"}  •  {card.DaysInStage}d in stage",
+            Text = $"{card.ParcelLabel}{branchText}  •  {card.AgentName ?? "-"}  •  {card.DaysInStage}d in stage",
             Font = Theme.Small,
             ForeColor = Theme.TextMuted,
             UseMnemonic = false
@@ -1002,6 +1025,11 @@ public partial class PipelineSummaryView : UserControl, IPipelineSummaryView, IS
     private sealed record ParcelChoice(Guid Id, string Label)
     {
         public override string ToString() => Label;
+    }
+
+    private sealed record BranchChoice(Guid Id, string Name)
+    {
+        public override string ToString() => Name;
     }
 
     private sealed record ResolvedBadge(BadgeContribution Contribution, bool Muted, string Reason);

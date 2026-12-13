@@ -128,7 +128,8 @@ public static class AppModules
                         services.GetRequiredService<IDocumentService>(),
                         services.GetRequiredService<ICurrentUser>(),
                         services.GetRequiredService<IPipelineStageProvider>(),
-                        services.GetRequiredService<ITenantFeatures>());
+                        services.GetRequiredService<ITenantFeatures>(),
+                        services.GetRequiredService<IStaffService>());
                     view.DocumentsDialogFactory = () => services.GetRequiredService<DocumentsDialog>();
                     return view;
                 },

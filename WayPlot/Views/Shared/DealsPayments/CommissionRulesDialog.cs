@@ -21,6 +21,7 @@ public partial class CommissionRulesDialog : DialogBase
     private int _expectedVersion;
     private readonly FieldRow _commissionTypeRow;
     private readonly FieldRow _branchManagerRow;
+    private readonly FieldRow _branchSplitNoteRow;
 
     public CommissionRulesDialog()
     {
@@ -119,6 +120,17 @@ public partial class CommissionRulesDialog : DialogBase
             Required = true
         };
         _branchManagerRow = new FieldRow(nudBranchManagerShare) { LabelText = "Branch Manager %" };
+        _branchSplitNoteRow = new FieldRow(new Label
+        {
+            AutoSize = true,
+            Font = Theme.Small,
+            ForeColor = Theme.TextMuted,
+            MaximumSize = new Size(LogicalToDeviceUnits(520), 0),
+            Text = "These shares are the workspace default. A branch with its own split in Branches & splits " +
+                   "uses that split instead for its deals.",
+            UseMnemonic = false
+        })
+        { Visible = false };
 
         var section = new FormSection("Rules");
         section.AddRows([
@@ -130,6 +142,7 @@ public partial class CommissionRulesDialog : DialogBase
             new FieldRow(nudAgentShare) { LabelText = "Agent %", Required = true },
             new FieldRow(nudCompanyShare) { LabelText = "Company %", Required = true },
             _branchManagerRow,
+            _branchSplitNoteRow,
             new FieldRow(cboReferralType) { LabelText = "Referral bonus calculation", Required = true },
             new FieldRow(nudReferralAmount) { LabelText = "Referral rate or amount", Required = true },
             new FieldRow(cboPayableTiming) { LabelText = "When payouts become payable", Required = true },
@@ -210,6 +223,7 @@ public partial class CommissionRulesDialog : DialogBase
         set
         {
             _branchManagerRow.Visible = value;
+            _branchSplitNoteRow.Visible = value;
             lblShareHelp.Text = value
                 ? "Agent, company, and Branch Manager shares must total exactly 100%."
                 : "Agent and Company shares must total exactly 100%.";

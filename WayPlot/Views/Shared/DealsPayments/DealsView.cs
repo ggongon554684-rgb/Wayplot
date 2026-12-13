@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Globalization;
 using WayPlot.domain.Common;
 using WayPlot.UI;
+using WayPlot.domain.Contracts.Admin;
 using WayPlot.domain.Contracts.DealsPayments;
 using WayPlot.domain.Entities;
 using WayPlot.Presenters.Shared.DealsPayments;
@@ -29,6 +30,27 @@ public partial class DealsView : UserControl, IDealsView, IScreenView
     private DealsPresenter? _presenter;
     private IReadOnlyList<DealListItem> _deals = Array.Empty<DealListItem>();
     private IReadOnlyList<PaymentListItem> _payments = Array.Empty<PaymentListItem>();
+    private IReadOnlyList<BranchListItem> _branches = Array.Empty<BranchListItem>();
+    private readonly Label _lblBranch = new()
+    {
+        AutoSize = true,
+        Text = "Branch",
+        Font = Theme.Small,
+        ForeColor = Theme.Muted,
+        Margin = new Padding(Theme.SpaceSm, Theme.SpaceXs, Theme.SpaceXs, 0),
+        UseMnemonic = false,
+        Visible = false
+    };
+    private readonly ComboBox _cboBranch = new()
+    {
+        DropDownStyle = ComboBoxStyle.DropDownList,
+        Font = Theme.Body,
+        Width = 150,
+        Margin = new Padding(0, 0, Theme.SpaceSm, 0),
+        AccessibleName = "Filter deals by branch",
+        Visible = false
+    };
+    private bool _suppressBranchChange;
     private Guid? _renderedDealId;
     private bool _hasRenderedDeal;
 
@@ -58,6 +80,12 @@ public partial class DealsView : UserControl, IDealsView, IScreenView
         screen.Grid.CellPainting += DealGridCellPainting;
         paymentGrid.CellPainting += PaymentGridCellPainting;
         screen.SearchChanged += (_, _) => BindDeals();
+        _cboBranch.SelectedIndexChanged += (_, _) =>
+        {
+            if (!_suppressBranchChange) BindDeals();
+        };
+        screen.FiltersPanel.Controls.Add(_lblBranch);
+        screen.FiltersPanel.Controls.Add(_cboBranch);
         screen.ErrorRetry = () => AsyncUiEvent.Run(this, ReloadAsync, "Could not load deals. Try again.");
         screen.SetEmptyAction("Refresh", () => AsyncUiEvent.Run(this, ReloadAsync, "Could not load deals. Try again."));
 
@@ -76,6 +104,7 @@ public partial class DealsView : UserControl, IDealsView, IScreenView
         set
         {
             _presenter = value;
+            ConfigureBranchFilterVisibility();
             BindDeals();
             BindPayments();
             ApplyExtensionSlots();
@@ -101,6 +130,7 @@ public partial class DealsView : UserControl, IDealsView, IScreenView
         {
             base.OnLoad(e);
             if (DesignMode || _presenter is null) return;
+            await LoadBranchesAsync();
             await _presenter.LoadAsync();
         }
         catch (Exception)
@@ -392,10 +422,15 @@ public partial class DealsView : UserControl, IDealsView, IScreenView
         var requested = _deals.Count > 0 ? ShowDealSelection : null;
         if (requested is not null) ShowDealSelection = null;
         var selectedId = requested ?? SelectedDealId;
+        var selectedBranchId = SelectedBranchId;
         var search = screen.SearchText;
-        var shown = string.IsNullOrWhiteSpace(search)
+        var branchFiltered = selectedBranchId is null
             ? _deals
-            : _deals.Where(deal => deal.ContactName.Contains(search, StringComparison.OrdinalIgnoreCase)
+            : _deals.Where(deal => deal.BranchId == selectedBranchId).ToList();
+        UpdateTiles(branchFiltered);
+        var shown = string.IsNullOrWhiteSpace(search)
+            ? branchFiltered
+            : branchFiltered.Where(deal => deal.ContactName.Contains(search, StringComparison.OrdinalIgnoreCase)
                                    || deal.ParcelLabel.Contains(search, StringComparison.OrdinalIgnoreCase)).ToList();
 
         screen.Grid.Rows.Clear();
@@ -495,6 +530,8 @@ public partial class DealsView : UserControl, IDealsView, IScreenView
         status.SetStatus("DealStatus", DealStatusPillValue(deal), StatusText(deal));
         detailSection.AddRow("Contact", deal.ContactName);
         detailSection.AddRow("Parcel", deal.ParcelLabel);
+        if (_presenter?.HasBranching == true)
+            detailSection.AddRow("Branch", BranchNameFor(deal.BranchId));
         detailSection.AddRow("Status", status);
         detailSection.AddRow("Deal price", Peso(deal.Price));
         detailSection.AddRow("Discount", Peso(deal.Discount));
@@ -547,6 +584,50 @@ public partial class DealsView : UserControl, IDealsView, IScreenView
     // ------------------------------------------------------------------ action availability
 
     private Guid? SelectedDealId => SelectedDeal?.Id;
+
+    private Guid? SelectedBranchId =>
+        _cboBranch.Visible && _cboBranch.SelectedItem is BranchChoice choice && choice.Id != Guid.Empty
+            ? choice.Id : null;
+
+    private void ConfigureBranchFilterVisibility()
+    {
+        var show = _presenter is { IsAdmin: true, HasBranching: true };
+        _lblBranch.Visible = show;
+        _cboBranch.Visible = show;
+        screen.RefreshFilterLayout();
+    }
+
+    private async Task LoadBranchesAsync()
+    {
+        if (_presenter is not { IsAdmin: true, HasBranching: true }) return;
+        var result = await _presenter.ListBranchesAsync();
+        if (IsDisposed || !result.Ok || result.Value is null) return;
+        _branches = result.Value;
+        _suppressBranchChange = true;
+        try
+        {
+            _cboBranch.Items.Clear();
+            _cboBranch.Items.Add(new BranchChoice(Guid.Empty, "All branches"));
+            foreach (var branch in _branches)
+                _cboBranch.Items.Add(new BranchChoice(branch.Id, branch.Name));
+            _cboBranch.SelectedIndex = 0;
+        }
+        finally
+        {
+            _suppressBranchChange = false;
+        }
+        ConfigureBranchFilterVisibility();
+    }
+
+    private string BranchNameFor(Guid? branchId) =>
+        branchId is { } id
+            ? _branches.FirstOrDefault(branch => branch.Id == id)?.Name ?? "Assigned branch"
+            : "Unassigned";
+
+    private sealed record BranchChoice(Guid Id, string Name)
+    {
+        public override string ToString() => Name;
+    }
 
     private DealListItem? SelectedDeal =>
         screen.Grid.CurrentRow?.Tag as DealListItem

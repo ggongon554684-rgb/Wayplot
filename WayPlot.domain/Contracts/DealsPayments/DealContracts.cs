@@ -41,7 +41,8 @@ public sealed record DealListItem(
     DateTime CreatedAtUtc,
     ParcelStatus ParcelStatus,
     bool HasPaymentActivity,
-    bool HasAwaitingPayment);
+    bool HasAwaitingPayment,
+    Guid? BranchId = null);
 
 public sealed record DealTerminationSummary(
     decimal ConfirmedPaymentsTotal,

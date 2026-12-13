@@ -81,8 +81,21 @@ public sealed class BiTests
             [withRecord, withoutRecord]);
 
         using var dialog = new BiDrilldownDialog();
-        dialog.LoadDrilldown(drilldown, row => row.HasRecord);
+        dialog.LoadDrilldown(
+            drilldown,
+            row => row.HasRecord,
+            row => $"Analysis for {row.Cells[0]}");
 
+        // Single-clicking a row stays in the dialog and updates the analysis box without redirecting.
+        var grid = Descendants(dialog).OfType<DataGridView>().Single();
+        typeof(DataGridView)
+            .GetMethod("OnCellClick", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(grid, [new DataGridViewCellEventArgs(0, 0)]);
+        Assert.Null(dialog.RequestedRecord);
+        var analysisBox = Descendants(dialog).OfType<TextBox>().Single();
+        Assert.Equal("Analysis for Bago Lot 12", analysisBox.Text);
+
+        // Opening explicitly (double-click / Enter) hands back only rows that carry a record.
         OpenRow(dialog, 1);
         Assert.Null(dialog.RequestedRecord);
 

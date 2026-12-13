@@ -990,7 +990,8 @@ public sealed class DealService(
             deal.CreatedAtUtc,
             deal.Lead.Parcel.Status,
             deal.Payments.Any(payment => payment.Status != PaymentStatus.Returned),
-            deal.Payments.Any(payment => payment.Status == PaymentStatus.AwaitingAdmin));
+            deal.Payments.Any(payment => payment.Status == PaymentStatus.AwaitingAdmin),
+            deal.BranchId);
     }
 
     private static PaymentListItem ToPaymentListItem(Payment payment) =>

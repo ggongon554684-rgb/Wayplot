@@ -44,6 +44,7 @@ public sealed class PipelineSummaryPresenter(
     private int _latest;
 
     public bool IsAdmin => user.Role == Roles.TenantAdmin;
+    public bool HasBranching => features?.Branching == true;
     public bool IsReadOnly => user.ReadOnly;
     public bool CanConfigureStages => IsAdmin && !user.ReadOnly;
     public string ConfigureStagesUnavailableReason => user.ReadOnly
@@ -108,6 +109,8 @@ public sealed class PipelineSummaryPresenter(
     public Task<ServiceResult<IReadOnlyList<ParcelDto>>> ParcelsAsync() => parcels.ListAsync();
 
     public Task<ServiceResult<IReadOnlyList<StaffListItem>>> StaffAsync() => staff.ListStaffAsync();
+
+    public Task<ServiceResult<IReadOnlyList<BranchListItem>>> BranchesAsync() => staff.ListBranchesAsync();
 
     public Task<ServiceResult<ServiceCaseListItem>> RecordServiceCaseAsync(RecordServiceCaseRequest request) =>
         serviceCases?.RecordAsync(request)

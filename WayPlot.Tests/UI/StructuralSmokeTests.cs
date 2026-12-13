@@ -78,7 +78,7 @@ public sealed class StructuralSmokeTests
 
         var names = Dialogs.Value.Select(type => type.Name).ToHashSet(StringComparer.Ordinal);
         foreach (var expected in new[] { "LoginForm", "RegisterBusinessDialog", "ApproveRegistrationDialog",
-                     "SubscriptionDialog", "PlanDialog", "CredentialsDialog", "BranchNameDialog", "AddLeadDialog", "ContactDialog",
+                     "SubscriptionDialog", "PlanDialog", "CredentialsDialog", "BranchNameDialog", "TransferParcelBranchDialog", "AddLeadDialog", "ContactDialog",
                      "ContactImportDialog", "DocumentsDialog", "PipelineStagesDialog", "CommissionRulesDialog",
                      "CompanyProfileDialog", "TerminateDealDialog", "ChangePriceDialog", "ConfirmClosedDialog",
                      "AttachLeadDialog", "CreateDealDialog", "LandownerPayoutsDialog", "LeadFileDialog",

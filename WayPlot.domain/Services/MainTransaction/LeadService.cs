@@ -410,6 +410,11 @@ public sealed class LeadService(
         if (!scope.Ok)
             return ServiceResult<PipelineBoardDto>.Fail(scope.Message);
 
+        if (scope.Value.Kind == TenantDataScopeKind.Branch
+            && filter.BranchId is { } requestedBranch
+            && requestedBranch != scope.Value.BranchId)
+            return ServiceResult<PipelineBoardDto>.Fail("Branch Managers can view only their own branch.");
+
         await pipelineStages.EnsureLoadedAsync();
         await using var uow = uowFactory.Create();
         var assignedId = scope.Value.Kind == TenantDataScopeKind.Agent
@@ -418,6 +423,8 @@ public sealed class LeadService(
         var leads = await uow.Leads.ListAsync(null, filter.SearchText, assignedId, scope.Value);
         TimingLog.Info?.Invoke($"LeadService.GetPipelineBoardAsync: queried={leads.Count}, " +
             $"scope={scope.Value.Kind}, assignedId={assignedId}, search='{filter.SearchText}'");
+        if (user.Role == Roles.TenantAdmin && features.Branching && filter.BranchId is { } branchFilterId)
+            leads = leads.Where(lead => lead.BranchId == branchFilterId).ToList();
         if (filter.ParcelId is { } parcelId)
             leads = leads.Where(lead => lead.ParcelId == parcelId).ToList();
 
@@ -432,6 +439,9 @@ public sealed class LeadService(
             .Select(lead => lead.AssignedStaffId!.Value).Distinct().ToArray();
         var staff = await uow.Staff.ListByIdsAsync(staffIds);
         var staffNames = staff.ToDictionary(item => item.Id, item => item.FullName);
+        var branchNames = features.Branching && uow.Branches is not null
+            ? (await uow.Branches.ListAsync()).ToDictionary(branch => branch.Id, branch => branch.Name)
+            : new Dictionary<Guid, string>();
         var columns = new List<PipelineColumnDto>();
         var configuration = pipelineStages.GetConfiguration();
         var activeStages = configuration.Where(stage => stage.IsActive)
@@ -478,7 +488,10 @@ public sealed class LeadService(
                     lead.AppointmentAtUtc,
                     lead.Contact.ConsentSms && !string.IsNullOrWhiteSpace(lead.Contact.Phone),
                     lead.Contact.ConsentEmail && !string.IsNullOrWhiteSpace(lead.Contact.Email),
-                    temperature));
+                    temperature,
+                    features.Branching ? lead.BranchId : null,
+                    features.Branching && lead.BranchId is { } leadBranchId && branchNames.TryGetValue(leadBranchId, out var bName)
+                        ? bName : null));
             }
             // Tier B: a band filter narrows the cards, and Hot first orders them inside the column. The
             // column count follows the filter, so the header never promises cards the column is not showing.

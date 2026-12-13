@@ -4,8 +4,10 @@ using Microsoft.EntityFrameworkCore;
 using WayPlot.api.Auth;
 using WayPlot.api.Tenancy;
 using WayPlot.domain.Common;
+using WayPlot.domain.Interfaces;
 using WayPlot.infrastructure.Data;
 using WayPlot.infrastructure.Identity;
+using WayPlot.infrastructure.Tenancy;
 using WayPlot.domain.Common.Security;
 using WayPlot.domain.Contracts.Common;
 using WayPlot.domain.Entities;
@@ -15,7 +17,7 @@ namespace WayPlot.api.Controllers.Public.Auth;
 
 [ApiController]
 [Route("api/v1/auth")]
-public class AuthController(UserManager<AppUser> users, MasterDbContext master, JwtSetup jwt) : ControllerBase
+public class AuthController(UserManager<AppUser> users, MasterDbContext master, JwtSetup jwt, IClock clock) : ControllerBase
 {
     private const string Invalid = "Invalid username or password.";
 
@@ -52,8 +54,10 @@ public class AuthController(UserManager<AppUser> users, MasterDbContext master, 
     /// <summary>
     /// A Tenant Admin adds another login to their own tenant. The desktop app has no bearer token,
     /// so the admin's own credentials authorise this one call and the new account inherits the
-    /// admin's TenantId. The tenant Staff row is created by SessionStarter at the new user's first
-    /// sign-in, so nothing is written to a tenant database here.
+    /// admin's TenantId. Without a branch, the tenant Staff row is created by SessionStarter at the
+    /// new user's first sign-in. In Tier C a branch can be chosen (and is required for a Branch
+    /// Manager): the Staff row is then written here, in that branch, so the first sign-in already
+    /// lands in the right branch.
     /// </summary>
     [HttpPost("users")]
     public async Task<ActionResult<CreateStaffAccountResult>> CreateUser(
@@ -78,6 +82,30 @@ public class AuthController(UserManager<AppUser> users, MasterDbContext master, 
         if (await users.FindByNameAsync(username) is not null)
             return Conflict($"The username {username} is already taken.");
 
+        // Tier C branch choice: checked before the login exists, so a refusal creates nothing.
+        string? tenantConnection = null;
+        if (request.BranchId is not null || request.Role == Roles.BranchManager)
+        {
+            var tenant = await master.Tenants.AsNoTracking().FirstOrDefaultAsync(t => t.Id == tenantId, ct);
+            if (tenant is null)
+                return BadRequest("This administrator is not linked to a workspace.");
+            var (_, tier) = await WorkspaceReadOnlyCheck.EvaluateWithTierAsync(master, tenant, clock.UtcNow, ct);
+            var hasBranching = tier == Tier.C;
+
+            if (request.BranchId is not null && !hasBranching)
+                return BadRequest("Branches are part of the Tier C plan. Leave the branch empty.");
+            if (hasBranching && request.Role == Roles.BranchManager && request.BranchId is null)
+                return BadRequest("Choose the branch this Branch Manager runs.");
+
+            if (request.BranchId is { } branchId)
+            {
+                tenantConnection = TenantConnection.For(tenant);
+                await using var tenantDb = OpenTenant(tenantConnection);
+                if (!await tenantDb.Branches.AsNoTracking().AnyAsync(branch => branch.Id == branchId, ct))
+                    return BadRequest("That branch does not exist or was deactivated. Reload the Team screen.");
+            }
+        }
+
         var user = new AppUser
         {
             UserName = username,
@@ -96,6 +124,36 @@ public class AuthController(UserManager<AppUser> users, MasterDbContext master, 
             return BadRequest(string.Join(" ", added.Errors.Select(error => error.Description)));
         }
 
+        if (tenantConnection is not null && request.BranchId is { } staffBranchId)
+        {
+            try
+            {
+                await using var tenantDb = OpenTenant(tenantConnection);
+                tenantDb.Staffs.Add(new Staff
+                {
+                    Id = user.Id,
+                    UserId = user.Id,
+                    Username = user.UserName!,
+                    FullName = user.DisplayName,
+                    Role = request.Role,
+                    BranchId = staffBranchId,
+                    IsActive = true
+                });
+                await tenantDb.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException)
+            {
+                // Never leave a login without its branch: undo the Master account.
+                await users.DeleteAsync(user);
+                return StatusCode(StatusCodes.Status500InternalServerError,
+                    "The user could not be placed in the branch. Nothing was created. Try again.");
+            }
+        }
+
         return new CreateStaffAccountResult(user.Id, user.UserName!);
     }
+
+    private TenantDbContext OpenTenant(string connectionString) =>
+        new(new DbContextOptionsBuilder<TenantDbContext>().UseSqlServer(connectionString).Options,
+            SessionContext.SystemUser, clock);
 }

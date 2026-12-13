@@ -339,6 +339,7 @@ public sealed class ScreenExtensionHostTests : IDisposable
         ScreenExtensions.Reset();
         view.Presenter = ParcelPresenterFor(Roles.TenantAdmin);
         Assert.DoesNotContain("EXT map action", FindControls<System.Windows.Forms.Button>(toolbar).Select(item => item.Text));
+        Assert.False(toolbar.Visible);
     }
 
     [Fact]

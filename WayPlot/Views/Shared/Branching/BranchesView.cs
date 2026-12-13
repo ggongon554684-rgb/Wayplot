@@ -126,6 +126,8 @@ public partial class BranchesView : UserControl, IBranchesView, IScreenView
         btnRename.Click += (_, _) => AsyncUiEvent.Run(this, RenameBranchAsync, "Could not rename the branch.");
         btnDeactivate.Click += (_, _) => AsyncUiEvent.Run(this, DeactivateBranchAsync, "Could not deactivate the branch.");
         btnSaveSplit.Click += (_, _) => AsyncUiEvent.Run(this, SaveSplitAsync, "Could not save the commission split.");
+        btnTransferParcel.Click += (_, _) => AsyncUiEvent.Run(this, TransferParcelAsync, "Could not transfer the parcel.");
+        gridParcels.SelectionChanged += (_, _) => UpdateAvailability();
         txtSearch.TextChanged += (_, _) => ApplyFilter(SelectedBranch()?.Id);
         gridBranches.SelectionChanged += (_, _) =>
         {
@@ -338,6 +340,47 @@ public partial class BranchesView : UserControl, IBranchesView, IScreenView
         await _presenter.LoadAsync(summary.Id, result.Message);
     }
 
+    /// <summary>
+    /// Moves the selected parcel (and its open leads) to another active branch. This is how a
+    /// Tenant Admin empties a branch before Deactivate, without editing parcels one by one.
+    /// </summary>
+    private async Task TransferParcelAsync()
+    {
+        if (_presenter is null || !_presenter.CanManageBranches
+            || SelectedBranch() is not { } branch || SelectedParcel() is not { } parcel)
+            return;
+
+        var targets = _allBranches.Where(candidate => candidate.Id != branch.Id).ToList();
+        if (targets.Count == 0)
+        {
+            ShowStatus("Create another branch first: there is nowhere to move this parcel.", true);
+            return;
+        }
+
+        using var dialog = new TransferParcelBranchDialog(parcel.Label, branch.Name, targets, _presenter.GetDetailAsync);
+        if (dialog.ShowDialog(FindForm()) != DialogResult.OK || dialog.TargetBranchId is not { } targetBranchId)
+            return;
+
+        var result = await _presenter.TransferParcelBranchAsync(
+            branch.Id, parcel.Id, targetBranchId, dialog.TargetAgentStaffId);
+        if (IsDisposed) return;
+        if (!result.Ok)
+        {
+            ShowStatus(result.Message, true);
+            return;
+        }
+
+        await _presenter.LoadAsync(branch.Id, result.Message);
+    }
+
+    private BranchParcelItem? SelectedParcel() =>
+        _detail is not null
+            && gridParcels.SelectedRows.Count > 0
+            && gridParcels.SelectedRows[0].Index >= 0
+            && gridParcels.SelectedRows[0].Index < _detail.Parcels.Count
+            ? _detail.Parcels[gridParcels.SelectedRows[0].Index]
+            : null;
+
     private BranchSummaryItem? SelectedBranch() =>
         gridBranches.SelectedRows.Count > 0
             && gridBranches.SelectedRows[0].Index >= 0
@@ -351,6 +394,8 @@ public partial class BranchesView : UserControl, IBranchesView, IScreenView
         var manageReason = _presenter?.ManageUnavailableReason ?? BranchService.OwnerOnlyMessage;
         var selected = SelectedBranch();
         var splitCheck = BranchService.ValidateSplit(nudCompany.Value, nudBranchShare.Value, nudAgentShare.Value);
+        var parcel = SelectedParcel();
+        var hasOtherBranch = selected is not null && _allBranches.Any(candidate => candidate.Id != selected.Id);
 
         nudCompany.Enabled = canManage && selected is not null;
         nudBranchShare.Enabled = canManage && selected is not null;
@@ -363,6 +408,12 @@ public partial class BranchesView : UserControl, IBranchesView, IScreenView
                 !canManage ? manageReason : selected is null ? "Select a branch first." : null, ButtonKind.Secondary),
             new ButtonAvailability(btnDeactivate, true, canManage && selected is not null,
                 !canManage ? manageReason : selected is null ? "Select a branch first." : null, ButtonKind.Danger),
+            new ButtonAvailability(btnTransferParcel, true, canManage && parcel is not null && hasOtherBranch,
+                !canManage ? manageReason
+                    : selected is null ? "Select a branch first."
+                    : parcel is null ? "Select a parcel in Branch parcels first."
+                    : hasOtherBranch ? null : "Create another branch first: there is nowhere to move this parcel.",
+                ButtonKind.Secondary),
             new ButtonAvailability(btnSaveSplit, true, canManage && selected is not null && splitCheck.Ok,
                 !canManage ? manageReason
                     : selected is null ? "Select a branch first."

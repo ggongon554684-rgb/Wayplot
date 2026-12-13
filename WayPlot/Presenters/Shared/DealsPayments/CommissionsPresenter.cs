@@ -37,6 +37,8 @@ public sealed class CommissionsPresenter(
     private int _latest;
 
     public bool HasBranching => features.Branching;
+    public bool IsAdmin => user.Role == Roles.TenantAdmin;
+    public Task<ServiceResult<IReadOnlyList<BranchListItem>>> ListBranchesAsync() => staff.ListBranchesAsync();
     public bool CanReadCompanyProfile =>
         user.Role is Roles.TenantAdmin or Roles.BranchManager or Roles.Agent;
     public bool CanEditCompanyProfile => user.Role == Roles.TenantAdmin;

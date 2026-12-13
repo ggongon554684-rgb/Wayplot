@@ -100,6 +100,15 @@ public sealed class BranchesPresenter(
             branchId,
             new SaveBranchSplitRequest(companyPercent, branchPercent, agentPercent, expectedVersion));
 
+    public Task<ServiceResult<BranchDetailDto>> GetDetailAsync(Guid branchId) =>
+        service.GetDetailAsync(branchId);
+
+    public Task<ServiceResult<bool>> TransferParcelBranchAsync(
+        Guid sourceBranchId, Guid parcelId, Guid targetBranchId, Guid? targetAgentStaffId) =>
+        service.TransferParcelBranchAsync(
+            sourceBranchId,
+            new TransferParcelBranchRequest(parcelId, targetBranchId, targetAgentStaffId));
+
     private static string Summary(int count) =>
         count == 1 ? "1 branch" : $"{count} branches";
 }

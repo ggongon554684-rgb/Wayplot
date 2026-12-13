@@ -50,4 +50,10 @@ public sealed class BranchesController(IBranchService branches) : ControllerBase
     public async Task<ServiceResultEnvelope<BranchSummaryItem>> SaveSplitAsync(
         Guid id, [FromBody] SaveBranchSplitRequest request) =>
         ServiceResultEnvelope<BranchSummaryItem>.From(await branches.SaveSplitAsync(id, request));
+
+    [HttpPost("{id:guid}/transfer-parcel")]
+    [Authorize(Roles = Roles.TenantAdmin)]
+    public async Task<ServiceResultEnvelope<bool>> TransferParcelBranchAsync(
+        Guid id, [FromBody] TransferParcelBranchRequest request) =>
+        ServiceResultEnvelope<bool>.From(await branches.TransferParcelBranchAsync(id, request));
 }
