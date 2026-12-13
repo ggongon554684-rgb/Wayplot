@@ -258,3 +258,60 @@ same way until the repair is applied.
 - The 3NF migration soft-deletes duplicate `ReferralBonuses` rows and duplicate `CampaignAudience`
   rows (`IsDeleted = 1`). No row is hard-deleted.
 - No script writes a connection string, host name or password.
+
+---
+
+## MonsterASP.NET Setup & Upgrade Notes
+
+On shared SQL Server hosting such as **MonsterASP.NET**, your SQL Server login does not have
+server-wide `sysadmin` rights (`CREATE DATABASE`, `BACKUP DATABASE TO DISK`, or Windows integrated
+authentication). Follow these adjustments when deploying or upgrading on MonsterASP.NET:
+
+1. **Create databases in the MonsterASP.NET control panel**
+   - Create the Master database and each initial tenant database from the MonsterASP.NET dashboard
+     first, because shared logins cannot execute `CREATE DATABASE`.
+   - Record each database name, server host (for example `dbXXXXX.public.databaseasp.net`), SQL
+     user ID, and password from the MonsterASP.NET database details page.
+
+2. **Take backups without `BACKUP DATABASE TO DISK`**
+   - Local disk `BACKUP DATABASE ... TO DISK = N'C:\...'` is blocked on shared hosting. Instead, take
+     a backup from the **MonsterASP.NET control panel**, or connect with SSMS and run **Tasks ->
+     Export Data-tier Application** (`.bacpac`) before upgrading.
+
+3. **Run the preflight and upgrade scripts from SSMS**
+   - Connect SSMS to your MonsterASP.NET SQL Server host with SQL Server Authentication.
+   - Select each tenant database and run `docs/sql/cloud_preflight.sql` (Sections 0–7), then
+     `docs/sql/cloud_tenant_upgrade.sql`.
+   - Select the Master database and run `docs/sql/cloud_preflight.sql` (**Section 9 only**), then
+     `docs/sql/cloud_master_upgrade.sql`.
+   - Update `Tenants.ServerName` and `Tenants.DatabaseName` in Master to match your MonsterASP.NET
+     server host and database names.
+
+4. **Configure `WayPlot.api` via environment variables (never commit secrets)**
+   - In MonsterASP.NET (App Settings / `web.config` `<environmentVariables>`), set:
+     - `ConnectionStrings__Master` — full MonsterASP.NET SQL connection string for Master
+       (`Encrypt=True;TrustServerCertificate=True;MultipleActiveResultSets=True`).
+     - `JWT__KEY` — random signing secret of at least 32 characters.
+     - `Tenancy__ServerName` — MonsterASP.NET SQL Server host name.
+   - Because MonsterASP.NET uses SQL Server Authentication (not Windows `IntegratedSecurity`),
+     `TenantConnection` reads either:
+     - **Shared SQL login** (`Tenancy__UserId` and `Tenancy__Password`, plus optional
+       `Tenancy__Encrypt` / `Tenancy__TrustServerCertificate`, both defaulting to `true`), **or**
+     - **Per-database connection strings** (`Tenancy__DatabaseConnections__<DatabaseName>`) when
+       MonsterASP.NET issues a separate SQL login per database. Explicit entries in
+       `DatabaseConnections` override `Tenancy__UserId`/`Password` case-insensitively by database name.
+   - Keep `WayPlot.api/appsettings.json` untouched with LocalDB defaults and zero secrets.
+
+5. **Configure the desktop app (`WayPlot`)**
+   - Set `Api:BaseUrl` in `WayPlot/appsettings.json` to your MonsterASP.NET HTTPS API URL (for
+     example `https://your-api.monsterasp.net`).
+   - The desktop client never receives or stores a cloud SQL connection string. Ensure the `Api:Use*Api`
+     flags stay `true` so every module routes through `WayPlot.api`.
+
+6. **Super Admin tenant approval on MonsterASP.NET**
+   - When approving a new registration via **Admin Panel** in production on MonsterASP.NET, create
+     the matching empty database in the MonsterASP.NET panel first (and add its
+     `Tenancy__DatabaseConnections__<DatabaseName>` if it uses a distinct SQL login) before clicking
+     **Approve** or **Retry**. `TenantMigrator.ProvisionAsync` connects with `TenantConnection.For`
+     and applies the 20 tenant migrations to that database without attempting `CREATE DATABASE`.
+

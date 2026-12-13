@@ -17,7 +17,12 @@ namespace WayPlot.api.Controllers.Public.Auth;
 
 [ApiController]
 [Route("api/v1/auth")]
-public class AuthController(UserManager<AppUser> users, MasterDbContext master, JwtSetup jwt, IClock clock) : ControllerBase
+public class AuthController(
+    UserManager<AppUser> users,
+    MasterDbContext master,
+    JwtSetup jwt,
+    IClock clock,
+    TenantConnectionOptions? connectionOptions = null) : ControllerBase
 {
     private const string Invalid = "Invalid username or password.";
 
@@ -99,7 +104,7 @@ public class AuthController(UserManager<AppUser> users, MasterDbContext master, 
 
             if (request.BranchId is { } branchId)
             {
-                tenantConnection = TenantConnection.For(tenant);
+                tenantConnection = TenantConnection.For(tenant, connectionOptions);
                 await using var tenantDb = OpenTenant(tenantConnection);
                 if (!await tenantDb.Branches.AsNoTracking().AnyAsync(branch => branch.Id == branchId, ct))
                     return BadRequest("That branch does not exist or was deactivated. Reload the Team screen.");

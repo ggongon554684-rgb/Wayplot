@@ -533,7 +533,7 @@ public sealed class ParcelService(
             parcel.ReservationFee, reservationPercent, parcel.Status, parcel.GeoJson, parcel.Latitude, parcel.Longitude,
             parcel.TaxDeclarationNo, parcel.TitleNo, ParcelUtilityNames.Format(parcel.ParcelUtilities), parcel.RoadAccess,
             owner.Id, owner.Name, owner.Phone, owner.Email, owner.ListingAgreementOnFile, parcel.AssignedStaffId,
-            parcel.UpdatedBy, parcel.UpdatedAtUtc.ToLocalTime(), isArchived);
+            parcel.UpdatedBy, parcel.UpdatedAtUtc.ToLocalTime(), isArchived, parcel.BranchId);
     }
 
     private static async Task SyncUtilitiesAsync(ITenantUnitOfWork uow, Parcel parcel, string? rawUtilities)

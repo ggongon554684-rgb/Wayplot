@@ -24,7 +24,8 @@ public sealed class TenantResolutionMiddleware(
         MasterDbContext master,
         ApiCurrentUser user,
         TenantRequestState state,
-        IClock clock)
+        IClock clock,
+        TenantConnectionOptions connectionOptions)
     {
         if (context.User.Identity?.IsAuthenticated != true)
         {
@@ -78,7 +79,7 @@ public sealed class TenantResolutionMiddleware(
         var readOnly = await WorkspaceReadOnlyCheck.EvaluateAsync(
             master, tenant, clock.UtcNow, context.RequestAborted);
 
-        var connectionString = TenantConnection.For(tenant);
+        var connectionString = TenantConnection.For(tenant, connectionOptions);
 
         // The Staff lookup runs as the system user: it is a read, and the request user is not built
         // yet. The connection string comes from the Master row, never from the request.

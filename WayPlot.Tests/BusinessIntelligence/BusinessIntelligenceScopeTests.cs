@@ -119,6 +119,21 @@ public sealed class BusinessIntelligenceScopeTests
         Assert.Null(result.Value!.Filter.AgentStaffId);
     }
 
+    [Theory]
+    [InlineData(Roles.TenantAdmin)]
+    [InlineData(Roles.Agent)]
+    public async Task A_tier_a_workspace_is_refused_before_any_query_runs(string role)
+    {
+        var queries = new RecordingQueries();
+        var service = Service(queries, new FakeCurrentUser(role, Tier.A, userId: AnaId));
+
+        var result = await service.LoadAsync();
+
+        Assert.False(result.Ok);
+        Assert.Equal(BusinessIntelligenceService.TierBRequiredMessage, result.Message);
+        Assert.Null(queries.Scope);
+    }
+
     private static BusinessIntelligenceService Service(IBusinessIntelligenceQueries queries, FakeCurrentUser user) =>
         new(queries, new TenantAccessPolicy(user), new FixedClock(), new DefaultPipelineStageProvider(), user);
 

@@ -5,11 +5,13 @@ using WayPlot.domain.Services.Campaigns;
 using WayPlot.domain.Services.DataCollection;
 using WayPlot.domain.Services.MainTransaction;
 using WayPlot.domain.Common.Security;
+using WayPlot.domain.Contracts.Admin;
 using WayPlot.domain.Contracts.Campaigns;
 using WayPlot.domain.Contracts.DataCollection;
 using WayPlot.domain.Contracts.DealsPayments;
 using WayPlot.domain.Contracts.MainTransaction;
 using WayPlot.domain.Entities;
+using WayPlot.domain.Services.Admin;
 using WayPlot.domain.Services.DealsPayments;
 using WayPlot.UI.Infrastructure;
 
@@ -68,11 +70,40 @@ public sealed class ParcelMapPresenter(
     TenantAccessPolicy access,
     ICurrentUser currentUser,
     ITenantFeatures? features = null,
-    ICampaignService? campaigns = null)
+    ICampaignService? campaigns = null,
+    IStaffService? staff = null)
 {
     private readonly Dictionary<Guid, ParcelDto> _byId = [];
+    private IReadOnlyList<ParcelDto> _allParcels = [];
+    private Guid? _selectedBranchId;
     private int _selectionToken;
     private int _loadToken;
+
+    public bool IsAdmin => access.IsTenantAdmin;
+    public bool HasBranching => features?.Branching == true;
+    public Guid? SelectedBranchId => _selectedBranchId;
+
+    public async Task<ServiceResult<IReadOnlyList<BranchListItem>>> ListBranchesAsync()
+    {
+        if (staff is null)
+            return ServiceResult<IReadOnlyList<BranchListItem>>.Success([]);
+
+        try
+        {
+            return await staff.ListBranchesAsync();
+        }
+        catch (Exception)
+        {
+            return ServiceResult<IReadOnlyList<BranchListItem>>.Fail("Could not load branches.");
+        }
+    }
+
+    public void SetBranchFilter(Guid? branchId)
+    {
+        _selectedBranchId = branchId;
+        if (!view.IsDisposed)
+            RenderFilteredParcels();
+    }
     private Guid? _selectedParcelId;
 
     /// <summary>The signed-in session and plan flags used by screen-extension slots.</summary>
@@ -308,28 +339,8 @@ public sealed class ParcelMapPresenter(
                 ClearAfterFailedLoad(token, "Could not load parcels. Refresh and try again.");
                 return;
             }
-            var all = result.Value;
-            // A sold and fully paid lot is finished business: it leaves the map and stays with its
-            // transaction on Deals & payments, which is where the archive lives.
-            var list = all.Where(parcel => !parcel.IsArchived).ToList();
-            var archivedLots = all
-                .Where(parcel => parcel.IsArchived)
-                .OrderByDescending(parcel => parcel.UpdatedAtUtc)
-                .ToList();
-            var archived = archivedLots.Count;
-
-            _byId.Clear();
-            foreach (var parcel in list)
-                _byId[parcel.Id] = parcel;
-
-            var features = ParcelGeoJsonBuilder.Build(list);
-            var archiveNote = ArchiveMessage(features.FeatureCount, archived);
-            view.ShowParcels(features.FeatureCollection, features.FeatureCount, features.Unplotted);
-            view.ShowArchivedLots(archivedLots);
-            // An empty map explains itself in the middle; an archive note is a footnote, so it goes
-            // to the status line instead of covering the map.
-            view.ShowMessage(features.FeatureCount == 0 ? archiveNote : null);
-            view.ShowArchiveNote(features.FeatureCount == 0 ? null : archiveNote);
+            _allParcels = result.Value;
+            RenderFilteredParcels();
         }
         catch (Exception ex)
         {
@@ -341,10 +352,48 @@ public sealed class ParcelMapPresenter(
         }
     }
 
-    private static string? ArchiveMessage(int featureCount, int archived)
+    private void RenderFilteredParcels()
+    {
+        var scoped = _selectedBranchId is { } branchId
+            ? _allParcels.Where(parcel => parcel.BranchId == branchId).ToList()
+            : _allParcels;
+
+        // A sold and fully paid lot is finished business: it leaves the map and stays with its
+        // transaction on Deals & payments, which is where the archive lives.
+        var list = scoped.Where(parcel => !parcel.IsArchived).ToList();
+        var archivedLots = scoped
+            .Where(parcel => parcel.IsArchived)
+            .OrderByDescending(parcel => parcel.UpdatedAtUtc)
+            .ToList();
+        var archived = archivedLots.Count;
+
+        _byId.Clear();
+        foreach (var parcel in list)
+            _byId[parcel.Id] = parcel;
+
+        if (_selectedParcelId is { } selectedId && !_byId.ContainsKey(selectedId))
+        {
+            _selectedParcelId = null;
+            _selectionToken++;
+            view.ClearParcel();
+        }
+
+        var features = ParcelGeoJsonBuilder.Build(list);
+        var archiveNote = ArchiveMessage(features.FeatureCount, archived, _selectedBranchId is not null);
+        view.ShowParcels(features.FeatureCollection, features.FeatureCount, features.Unplotted);
+        view.ShowArchivedLots(archivedLots);
+        // An empty map explains itself in the middle; an archive note is a footnote, so it goes
+        // to the status line instead of covering the map.
+        view.ShowMessage(features.FeatureCount == 0 ? archiveNote : null);
+        view.ShowArchiveNote(features.FeatureCount == 0 ? null : archiveNote);
+    }
+
+    private static string? ArchiveMessage(int featureCount, int archived, bool branchFiltered)
     {
         if (featureCount == 0)
-            return "No parcels have a map position yet.";
+            return branchFiltered
+                ? "No parcels in this branch have a map position yet."
+                : "No parcels have a map position yet.";
         if (archived == 0)
             return null;
         var lots = archived == 1 ? "1 sold lot is" : $"{archived} sold lots are";
@@ -356,6 +405,7 @@ public sealed class ParcelMapPresenter(
         if (token != _loadToken || view.IsDisposed)
             return;
 
+        _allParcels = [];
         _byId.Clear();
         _selectedParcelId = null;
         _selectionToken++;

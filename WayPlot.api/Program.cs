@@ -46,6 +46,9 @@ builder.Services.AddRateLimiter(options =>
             }));
 });
 
+var tenantConnectionOptions = builder.Configuration.GetSection("Tenancy").Get<TenantConnectionOptions>()
+    ?? new TenantConnectionOptions();
+builder.Services.AddSingleton(tenantConnectionOptions);
 builder.Services.AddWayPlotInfrastructure(builder.Configuration.GetConnectionString("Master")!);
 
 // Request-scoped tenant graph for [Authorize] endpoints. The desktop client's singleton graph is

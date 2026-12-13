@@ -68,7 +68,15 @@ public partial class ParcelMapView : UserControl, IParcelMapView, IScreenView
     private readonly Label _archivedEmpty = new();
     private readonly StyledButton _mapTab = new();
     private readonly StyledButton _archivedTab = new();
+    private readonly Label _lblBranch = new();
+    private readonly ComboBox _cboBranch = new();
+    private bool _suppressBranchFilter;
     private Panel _archivedBody = null!;
+
+    private sealed record BranchChoice(Guid? Id, string Label)
+    {
+        public override string ToString() => Label;
+    }
 
     [Browsable(false)]
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -125,6 +133,27 @@ public partial class ParcelMapView : UserControl, IParcelMapView, IScreenView
         ConfigureTabButton(_archivedTab, "Archived lots", () => ShowLotsTab(true));
         strip.Controls.Add(_mapTab);
         strip.Controls.Add(_archivedTab);
+
+        _lblBranch.Name = "lblBranchFilter";
+        _lblBranch.Text = "Branch";
+        _lblBranch.AutoSize = true;
+        _lblBranch.Font = Theme.Small;
+        _lblBranch.ForeColor = Theme.TextMuted;
+        _lblBranch.UseMnemonic = false;
+        _lblBranch.Margin = new Padding(Theme.SpaceLg, 7, Theme.SpaceXs, 0);
+        _lblBranch.Visible = false;
+
+        _cboBranch.Name = "cboBranchFilter";
+        _cboBranch.DropDownStyle = ComboBoxStyle.DropDownList;
+        _cboBranch.Width = LogicalToDeviceUnits(190);
+        _cboBranch.Font = Theme.Body;
+        _cboBranch.Margin = new Padding(0, 2, 0, 0);
+        _cboBranch.Visible = false;
+        _cboBranch.AccessibleName = "Filter parcels by branch";
+        _cboBranch.SelectedIndexChanged += (_, _) => OnBranchFilterChanged();
+
+        strip.Controls.Add(_lblBranch);
+        strip.Controls.Add(_cboBranch);
 
         var card = new Card
         {
@@ -342,12 +371,57 @@ public partial class ParcelMapView : UserControl, IParcelMapView, IScreenView
         {
             _presenter = value;
             ApplyExtensionSlots();
+            UpdateBranchFilterVisibility();
             UpdateAttachAction();
             UpdateParcelActions();
             UpdatePhotoActions();
             UpdateDocumentActions();
             UpdateMapActions();
         }
+    }
+
+    private void UpdateBranchFilterVisibility()
+    {
+        var show = _presenter is { IsAdmin: true, HasBranching: true };
+        _lblBranch.Visible = show;
+        _cboBranch.Visible = show;
+    }
+
+    private async Task LoadBranchesAsync()
+    {
+        if (_presenter is not { IsAdmin: true, HasBranching: true })
+            return;
+
+        var result = await _presenter.ListBranchesAsync();
+        if (IsDisposed || !result.Ok || result.Value is null)
+            return;
+
+        var selectedBranchId = _presenter.SelectedBranchId;
+        _suppressBranchFilter = true;
+        try
+        {
+            _cboBranch.Items.Clear();
+            _cboBranch.Items.Add(new BranchChoice(null, "All branches"));
+            var selectedIndex = 0;
+            foreach (var branch in result.Value.OrderBy(b => b.Name, StringComparer.CurrentCultureIgnoreCase))
+            {
+                var index = _cboBranch.Items.Add(new BranchChoice(branch.Id, branch.Name));
+                if (selectedBranchId is { } targetId && branch.Id == targetId)
+                    selectedIndex = index;
+            }
+            _cboBranch.SelectedIndex = selectedIndex;
+        }
+        finally
+        {
+            _suppressBranchFilter = false;
+        }
+    }
+
+    private void OnBranchFilterChanged()
+    {
+        if (_suppressBranchFilter || _presenter is null)
+            return;
+        _presenter.SetBranchFilter((_cboBranch.SelectedItem as BranchChoice)?.Id);
     }
 
     [Browsable(false)]
@@ -362,11 +436,13 @@ public partial class ParcelMapView : UserControl, IParcelMapView, IScreenView
             LoadInspectorWidth();
             ApplySplitBounds(moveSplitter: true);
             ApplyExtensionSlots();
+            UpdateBranchFilterVisibility();
             UpdateAttachAction();
             UpdateParcelActions();
             UpdateMapActions();
             if (_presenter is not null && !DesignMode)
             {
+                await LoadBranchesAsync();
                 await _presenter.LoadAsync();
                 if (_pendingParcelId is { } parcelId)
                 {

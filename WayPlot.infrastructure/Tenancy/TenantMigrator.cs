@@ -16,7 +16,11 @@ namespace WayPlot.infrastructure.Tenancy;
 /// Applies the tenant schema to every tenant database listed in Master. MigrateAsync also creates a
 /// missing database, so this doubles as the development provisioner. One failure never stops the others.
 /// </summary>
-public sealed class TenantMigrator(MasterDbContext master, ITenantDbContextFactory factory, ILogger<TenantMigrator> log)
+public sealed class TenantMigrator(
+    MasterDbContext master,
+    ITenantDbContextFactory factory,
+    ILogger<TenantMigrator> log,
+    TenantConnectionOptions? connectionOptions = null)
 {
     private const string StaffProvisioningBoundary = "20261117123239_RunA_StaffBranchesAndIntegrity";
     // Bumped with every tenant migration. It is a discovery check, not a target: a mismatch means the
@@ -126,7 +130,7 @@ public sealed class TenantMigrator(MasterDbContext master, ITenantDbContextFacto
         Tenant tenant, Tier? tier, MigrationProgress progress, bool activateOnSuccess, CancellationToken ct)
     {
         progress.Step = "inspect migration state";
-        await using var db = factory.Create(TenantConnection.For(tenant));
+        await using var db = factory.Create(TenantConnection.For(tenant, connectionOptions));
 
         var discovered = db.Database.GetMigrations().ToArray();
         var lastMigration = discovered.LastOrDefault();

@@ -27,9 +27,12 @@ using WayPlot.domain.Repositories.DealsPayments;
 using WayPlot.domain.Repositories.MainTransaction;
 using WayPlot.domain.Services.Admin;
 using WayPlot.domain.Services.BusinessIntelligence;
+using WayPlot.domain.Services.DataCollection;
 using WayPlot.domain.Services.DealsPayments;
 using WayPlot.domain.Services.MainTransaction;
+using WayPlot.Presenters.Shared.DataCollection;
 using WayPlot.Tests.UI;
+using WayPlot.Views.Shared.DataCollection;
 using Xunit;
 
 namespace WayPlot.Tests.Branching;
@@ -621,6 +624,134 @@ public sealed class TierCBranchingTests
         Assert.Equal(MandaluyongId, back!.BranchId);
     }
 
+    [Fact]
+    public async Task ParcelMapPresenter_filters_map_and_archived_lots_by_branch_and_clears_selected_parcel_outside_branch()
+    {
+        var mandaluyongParcelId = Guid.NewGuid();
+        var antipoloParcelId = Guid.NewGuid();
+        var antipoloArchivedId = Guid.NewGuid();
+        var mandaluyongArchivedId = Guid.NewGuid();
+        var ownerId = Guid.NewGuid();
+
+        static ParcelDto MakeParcel(Guid id, string label, Guid? branchId, double lat, double lng, bool isArchived = false) =>
+            new(
+                id, label, "", 250m, "Residential", 1_500_000m, 6_000m, 50_000m, 3.33m,
+                isArchived ? ParcelStatus.Sold : ParcelStatus.Available,
+                null, lat, lng, "TD-1", "T-1", "", "", Guid.Empty, "Landowner",
+                UpdatedAtUtc: new DateTime(2026, 12, 10, 9, 0, 0, DateTimeKind.Utc),
+                IsArchived: isArchived,
+                BranchId: branchId);
+
+        var parcelList = new List<ParcelDto>
+        {
+            MakeParcel(mandaluyongParcelId, "LOT-M1", MandaluyongId, 14.579, 121.035),
+            MakeParcel(antipoloParcelId, "LOT-A1", AntipoloId, 14.587, 121.176),
+            MakeParcel(mandaluyongArchivedId, "LOT-M-SOLD", MandaluyongId, 14.580, 121.036, isArchived: true),
+            MakeParcel(antipoloArchivedId, "LOT-A-SOLD", AntipoloId, 14.588, 121.177, isArchived: true)
+        };
+
+        var fakeView = new RecordingParcelMapView();
+        var user = new FakeCurrentUser(Roles.TenantAdmin, Tier.C, userId: AdminId);
+        var presenter = new ParcelMapPresenter(
+            fakeView,
+            new StubParcelService(parcelList),
+            new StubLeadService(),
+            null!,
+            null!,
+            null!,
+            null!,
+            null!,
+            new TenantAccessPolicy(user),
+            user,
+            new TenantFeatures(user),
+            staff: new StubStaffService([
+                new BranchListItem(MandaluyongId, "Mandaluyong"),
+                new BranchListItem(AntipoloId, "Antipolo"),
+                new BranchListItem(Guid.NewGuid(), "Cavite")
+            ]));
+
+        Assert.True(presenter.IsAdmin);
+        Assert.True(presenter.HasBranching);
+        var branches = await presenter.ListBranchesAsync();
+        Assert.True(branches.Ok);
+        Assert.Equal(3, branches.Value!.Count);
+
+        await presenter.LoadAsync();
+        Assert.Equal(2, fakeView.LastFeatureCount);
+        Assert.Equal(2, fakeView.LastArchivedLots.Count);
+        Assert.Contains("LOT-M1", fakeView.LastFeatureCollectionJson);
+        Assert.Contains("LOT-A1", fakeView.LastFeatureCollectionJson);
+
+        await presenter.SelectAsync(antipoloParcelId);
+        Assert.Equal(antipoloParcelId, fakeView.ShownParcel?.Id);
+
+        // Filtering to Mandaluyong hides Antipolo lots (map + archive) and clears the Antipolo selection.
+        presenter.SetBranchFilter(MandaluyongId);
+        Assert.Equal(MandaluyongId, presenter.SelectedBranchId);
+        Assert.Equal(1, fakeView.LastFeatureCount);
+        Assert.Contains("LOT-M1", fakeView.LastFeatureCollectionJson);
+        Assert.DoesNotContain("LOT-A1", fakeView.LastFeatureCollectionJson);
+        Assert.Single(fakeView.LastArchivedLots);
+        Assert.Equal("LOT-M-SOLD", fakeView.LastArchivedLots[0].Label);
+        Assert.Null(fakeView.ShownParcel);
+
+        // Reloading preserves the active branch filter.
+        await presenter.LoadAsync();
+        Assert.Equal(1, fakeView.LastFeatureCount);
+        Assert.Contains("LOT-M1", fakeView.LastFeatureCollectionJson);
+        Assert.DoesNotContain("LOT-A1", fakeView.LastFeatureCollectionJson);
+
+        // Branch with zero plotted parcels shows the branch-specific empty message.
+        var emptyBranchId = Guid.NewGuid();
+        presenter.SetBranchFilter(emptyBranchId);
+        Assert.Equal(0, fakeView.LastFeatureCount);
+        Assert.Empty(fakeView.LastArchivedLots);
+        Assert.Equal("No parcels in this branch have a map position yet.", fakeView.LastMessage);
+
+        // Clearing back to All branches restores everything.
+        presenter.SetBranchFilter(null);
+        Assert.Equal(2, fakeView.LastFeatureCount);
+        Assert.Equal(2, fakeView.LastArchivedLots.Count);
+    }
+
+    [Fact]
+    public void ParcelMapView_shows_branch_filter_only_for_tier_c_tenant_admin()
+    {
+        static ParcelMapPresenter PresenterFor(string role, Tier tier, Guid? branchId = null)
+        {
+            var user = new FakeCurrentUser(role, tier, userId: Guid.NewGuid(), branchId: branchId);
+            return new ParcelMapPresenter(
+                null!, null!, null!, null!, null!, null!, null!, null!,
+                new TenantAccessPolicy(user),
+                user,
+                new TenantFeatures(user));
+        }
+
+        using var tierCAdmin = new ParcelMapView();
+        tierCAdmin.Presenter = PresenterFor(Roles.TenantAdmin, Tier.C);
+        Assert.True(FindByName<ComboBox>(tierCAdmin, "cboBranchFilter")!.Visible);
+        Assert.True(FindByName<Label>(tierCAdmin, "lblBranchFilter")!.Visible);
+
+        using var tierBAdmin = new ParcelMapView();
+        tierBAdmin.Presenter = PresenterFor(Roles.TenantAdmin, Tier.B);
+        Assert.False(FindByName<ComboBox>(tierBAdmin, "cboBranchFilter")!.Visible);
+
+        using var tierAAdmin = new ParcelMapView();
+        tierAAdmin.Presenter = PresenterFor(Roles.TenantAdmin, Tier.A);
+        Assert.False(FindByName<ComboBox>(tierAAdmin, "cboBranchFilter")!.Visible);
+
+        using var tierCManager = new ParcelMapView();
+        tierCManager.Presenter = PresenterFor(Roles.BranchManager, Tier.C, MandaluyongId);
+        Assert.False(FindByName<ComboBox>(tierCManager, "cboBranchFilter")!.Visible);
+
+        using var tierCAgent = new ParcelMapView();
+        tierCAgent.Presenter = PresenterFor(Roles.Agent, Tier.C, MandaluyongId);
+        Assert.False(FindByName<ComboBox>(tierCAgent, "cboBranchFilter")!.Visible);
+    }
+
+    private static T? FindByName<T>(Control root, string name) where T : Control =>
+        AllControls(root).OfType<T>().FirstOrDefault(control => control.Name == name);
+
     // ---- Helpers -------------------------------------------------------------------------------
 
     private static LeadService CreateLeadService(
@@ -928,5 +1059,81 @@ public sealed class TierCBranchingTests
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
             respond(request);
+    }
+
+    private sealed class RecordingParcelMapView : IParcelMapView
+    {
+        public bool IsDisposed => false;
+        public string? LastMessage { get; private set; }
+        public string LastFeatureCollectionJson { get; private set; } = string.Empty;
+        public int LastFeatureCount { get; private set; }
+        public IReadOnlyList<ParcelDto> LastArchivedLots { get; private set; } = [];
+        public ParcelDto? ShownParcel { get; private set; }
+
+        public void ShowMessage(string? text) => LastMessage = text;
+        public void ShowParcelLoadError(string message) { }
+        public void ClearParcelLoadError() { }
+        public void ShowParcels(string featureCollectionJson, int featureCount, int unplotted)
+        {
+            LastFeatureCollectionJson = featureCollectionJson;
+            LastFeatureCount = featureCount;
+        }
+        public void ShowArchivedLots(IReadOnlyList<ParcelDto> lots) => LastArchivedLots = lots;
+        public void ShowArchiveNote(string? text) { }
+        public void ShowParcel(ParcelDto parcel, IReadOnlyList<LeadDto>? leads) => ShownParcel = parcel;
+        public void ShowLeadsError(string message) { }
+        public void ShowParcelPromos(IReadOnlyList<WayPlot.domain.Contracts.Campaigns.ParcelCampaign> campaigns) { }
+        public void ShowParcelPromosError(string message) { }
+        public void HideParcelPromos() { }
+        public void ClearParcel() => ShownParcel = null;
+    }
+
+    private sealed class StubParcelService(IReadOnlyList<ParcelDto> list) : IParcelService
+    {
+        public Task<ServiceResult<IReadOnlyList<ParcelDto>>> ListAsync() =>
+            Task.FromResult(ServiceResult<IReadOnlyList<ParcelDto>>.Success(list));
+        public Task<ServiceResult<OwnerDto>> CreateOwnerAsync(CreateOwnerRequest request) => throw new NotSupportedException();
+        public Task<ServiceResult<OwnerDto>> UpdateOwnerAsync(UpdateOwnerRequest request) => throw new NotSupportedException();
+        public Task<ServiceResult<bool>> ArchiveOwnerAsync(Guid ownerId) => throw new NotSupportedException();
+        public Task<ServiceResult<IReadOnlyList<OwnerDto>>> ListOwnersAsync() => throw new NotSupportedException();
+        public Task<ServiceResult<IReadOnlyList<ParcelAgentOption>>> ListActiveAgentsAsync() => throw new NotSupportedException();
+        public Task<ServiceResult<ParcelDto>> CreateAsync(CreateParcelRequest request) => throw new NotSupportedException();
+        public Task<ServiceResult<ParcelDto>> UpdateAsync(UpdateParcelRequest request) => throw new NotSupportedException();
+        public Task<ServiceResult<ParcelDto>> ChangePriceAsync(ChangeParcelPriceRequest request) => throw new NotSupportedException();
+        public Task<ServiceResult<ParcelDto>> ReassignAsync(ReassignParcelRequest request) => throw new NotSupportedException();
+        public Task<ServiceResult<bool>> ArchiveAsync(Guid parcelId) => throw new NotSupportedException();
+        public Task<ServiceResult<IReadOnlyList<ParcelFilterOption>>> ListFilterOptionsAsync() => throw new NotSupportedException();
+        public Task<ServiceResult<ParcelDto>> GetAsync(Guid id) => throw new NotSupportedException();
+    }
+
+    private sealed class StubLeadService : ILeadService
+    {
+        public Task<ServiceResult<IReadOnlyList<LeadDto>>> ListByParcelAsync(Guid parcelId) =>
+            Task.FromResult(ServiceResult<IReadOnlyList<LeadDto>>.Success([]));
+        public Task<ServiceResult<LeadDto>> AttachContactToParcelAsync(AttachLeadRequest request) => throw new NotSupportedException();
+        public Task<ServiceResult<IReadOnlyList<ContactLeadCardDto>>> ListByContactAsync(Guid contactId) => throw new NotSupportedException();
+        public Task<ServiceResult<IReadOnlyList<LeadListItem>>> ListAsync(LeadStage? stage, string? search) => throw new NotSupportedException();
+        public Task<ServiceResult<LeadFileDto>> GetFileAsync(Guid leadId) => throw new NotSupportedException();
+        public Task<ServiceResult<Guid>> AddLeadForContactAsync(Guid contactId, Guid parcelId, string? note = null, Guid? assignToStaffId = null) => throw new NotSupportedException();
+        public Task<ServiceResult<Guid>> SwitchLotAsync(Guid leadId, Guid newParcelId, string? reason = null) => throw new NotSupportedException();
+        public Task<ServiceResult<PipelineBoardDto>> GetPipelineBoardAsync(PipelineFilter filter) => throw new NotSupportedException();
+        public Task<ServiceResult<IReadOnlyList<LeadMoveOptionDto>>> GetAllowedMovesAsync(Guid leadId) => throw new NotSupportedException();
+        public Task<ServiceResult<IReadOnlyList<TimelineItemDto>>> GetLeadTimelineAsync(Guid leadId) => throw new NotSupportedException();
+        public Task<ServiceResult<bool>> SetAppointmentAsync(Guid leadId, DateTime? localDateTime) => throw new NotSupportedException();
+        public Task<ServiceResult<bool>> ReassignLeadAsync(Guid leadId, Guid toStaffId, string? note = null) => throw new NotSupportedException();
+        public Task<ServiceResult<bool>> ReassignContactAsync(Guid contactId, Guid toStaffId, bool includeOpenLeads) => throw new NotSupportedException();
+        public Task<ServiceResult<ReassignmentSummary>> ReassignAllFromAgentAsync(Guid fromStaffId, Guid toStaffId) => throw new NotSupportedException();
+        public Task<ServiceResult<ReassignmentSummary>> PreviewReassignAllFromAgentAsync(Guid fromStaffId, Guid toStaffId) => throw new NotSupportedException();
+        public Task<ServiceResult<LeadDto>> MoveStageAsync(MoveStageRequest request) => throw new NotSupportedException();
+    }
+
+    private sealed class StubStaffService(IReadOnlyList<BranchListItem> branches) : IStaffService
+    {
+        public Task<ServiceResult<IReadOnlyList<BranchListItem>>> ListBranchesAsync() =>
+            Task.FromResult(ServiceResult<IReadOnlyList<BranchListItem>>.Success(branches));
+        public Task<ServiceResult<IReadOnlyList<StaffListItem>>> ListStaffAsync() => throw new NotSupportedException();
+        public Task<ServiceResult<bool>> DeactivateAsync(Guid staffId, int expectedVersion) => throw new NotSupportedException();
+        public Task<ServiceResult<bool>> ReactivateAsync(Guid staffId, int expectedVersion) => throw new NotSupportedException();
+        public Task<ServiceResult<bool>> ChangeBranchAsync(Guid staffId, Guid branchId, int expectedVersion) => throw new NotSupportedException();
     }
 }

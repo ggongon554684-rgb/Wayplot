@@ -28,6 +28,7 @@ public sealed class BusinessIntelligenceService(
     public const string OwnPerformanceOnlyMessage = "Agents can only view their own performance.";
     public const string OwnBranchOnlyMessage = "Branch Managers can view only their own branch.";
     public const string BranchFilterTierCOnlyMessage = "Branch filtering is available only in Tier C.";
+    public const string TierBRequiredMessage = "Business intelligence is available only in Tier B and above.";
 
     /// <summary>True when this session is limited to one person's numbers.</summary>
     public bool IsPersonalScope => user.Role == Roles.Agent;
@@ -38,6 +39,9 @@ public sealed class BusinessIntelligenceService(
         if (!scope.Ok)
             return ServiceResult<BiSnapshot>.Fail(scope.Message);
         var dataScope = scope.Value;
+        var hasBusinessIntelligence = features?.BusinessIntelligence ?? (user.Tier is Tier.B or Tier.C);
+        if (!hasBusinessIntelligence)
+            return ServiceResult<BiSnapshot>.Fail(TierBRequiredMessage);
 
         var target = filter ?? BiFilter.Default;
         // A custom window must be whole: the dashboard never guesses an open end, and a backwards
