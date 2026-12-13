@@ -7,6 +7,7 @@ using WayPlot.domain.Common;
 using WayPlot.domain.Common.Security;
 using WayPlot.domain.Contracts.Common;
 using WayPlot.domain.Contracts.DealsPayments;
+using WayPlot.domain.Contracts.MainTransaction;
 using WayPlot.domain.Entities;
 using WayPlot.domain.Events;
 using WayPlot.domain.Interfaces;
@@ -18,9 +19,11 @@ using WayPlot.domain.Repositories.Campaigns;
 using WayPlot.domain.Repositories.DataCollection;
 using WayPlot.domain.Repositories.DealsPayments;
 using WayPlot.domain.Repositories.MainTransaction;
+using WayPlot.domain.Services.Admin;
 using WayPlot.domain.Services.DealsPayments;
 using WayPlot.domain.Services.MainTransaction;
 using WayPlot.Tests.UI;
+using WayPlot.UI.Controls;
 using WayPlot.UI.Forms;
 using WayPlot.Views.Admin.DealsPayments;
 using WayPlot.Views.Shared.Common;
@@ -149,7 +152,15 @@ public sealed class TransactionFlowEnhancementTests
 
         var section = Field<FormSection>(dialog, "_checklistSection");
         var label = Field<Label>(dialog, "_checklistLabel");
-        Assert.True(section.Visible);
+        dialog.Show();
+        try
+        {
+            Assert.True(section.Visible);
+        }
+        finally
+        {
+            dialog.Hide();
+        }
         Assert.Contains("[Attached] Buyer ID", label.Text, StringComparison.Ordinal);
         Assert.Contains("[Missing] Contract or Deed of Sale", label.Text, StringComparison.Ordinal);
         Assert.Contains("[Missing] Title or Tax Declaration", label.Text, StringComparison.Ordinal);
@@ -187,21 +198,29 @@ public sealed class TransactionFlowEnhancementTests
         var errorRow = Field<FieldRow>(dialog, "_errorRow");
         var save = Field<Button>(dialog, "_save");
 
-        current.Text = "OldPass#1";
-        next.Text = "short";
-        confirm.Text = "short";
-        save.PerformClick();
-        Assert.False(string.IsNullOrWhiteSpace(errorRow.ErrorText));
+        dialog.Show();
+        try
+        {
+            current.Text = "OldPass#1";
+            next.Text = "short";
+            confirm.Text = "short";
+            save.PerformClick();
+            Assert.False(string.IsNullOrWhiteSpace(errorRow.ErrorText));
 
-        next.Text = "OldPass#1";
-        confirm.Text = "OldPass#1";
-        save.PerformClick();
-        Assert.Contains("differs", errorRow.ErrorText, StringComparison.OrdinalIgnoreCase);
+            next.Text = "OldPass#1";
+            confirm.Text = "OldPass#1";
+            save.PerformClick();
+            Assert.Contains("differs", errorRow.ErrorText, StringComparison.OrdinalIgnoreCase);
 
-        next.Text = "NewPass#2026";
-        confirm.Text = "Different#2026";
-        save.PerformClick();
-        Assert.Contains("match", errorRow.ErrorText, StringComparison.OrdinalIgnoreCase);
+            next.Text = "NewPass#2026";
+            confirm.Text = "Different#2026";
+            save.PerformClick();
+            Assert.Contains("match", errorRow.ErrorText, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            dialog.Hide();
+        }
     }
 
     private static T Field<T>(object target, string name) =>
