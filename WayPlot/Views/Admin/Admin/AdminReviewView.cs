@@ -108,10 +108,11 @@ public partial class AdminReviewView : UserControl
         var closedGroup = new ListViewGroup($"Closed requests waiting for confirmation ({result.Value.ClosedRequests.Count})");
         var paymentGroup = new ListViewGroup($"Payments waiting for confirmation ({result.Value.PendingPayments.Count})");
         var payoutGroup = new ListViewGroup($"Commissions and referral bonuses pending or approved ({result.Value.UnpaidPayouts.Count})");
-        var complaintGroup = new ListViewGroup($"Open complaints ({result.Value.OpenComplaints.Count})");
+        var complaintGroup = new ListViewGroup($"Open cases ({result.Value.OpenComplaints.Count})");
         var archivedGroup = new ListViewGroup($"Archived cases ({result.Value.ArchivedCases.Count})");
+        // Complaints come first: an unhappy customer is the item that waits longest for a person.
         listQueue.Groups.AddRange(
-            [closedGroup, paymentGroup, payoutGroup, complaintGroup, archivedGroup]);
+            [complaintGroup, closedGroup, paymentGroup, payoutGroup, archivedGroup]);
         foreach (var closed in result.Value.ClosedRequests)
             AddRow(new ClosedEntry(closed.Deal, closed.Summary), closedGroup, "Closed request");
         foreach (var payment in result.Value.PendingPayments)
@@ -237,8 +238,11 @@ public partial class AdminReviewView : UserControl
                     item.SubItems.Count > 1 ? item.SubItems[1].Text : string.Empty,
                     listQueue.Font).Width) + Theme.SpaceLg * 2);
         colStatus.Width = statusWidth;
+        // Leave room for the vertical scrollbar; without it the item column overflowed and the
+        // list drew a second, horizontal scrollbar over empty space.
+        var scrollBar = listQueue.Items.Count > 0 ? SystemInformation.VerticalScrollBarWidth : 0;
         colItem.Width = Math.Max(LogicalToDeviceUnits(160),
-            listQueue.ClientSize.Width - statusWidth - LogicalToDeviceUnits(Theme.SpaceSm));
+            listQueue.ClientSize.Width - statusWidth - scrollBar - LogicalToDeviceUnits(Theme.SpaceSm));
     }
 
     private void UpdateActions()

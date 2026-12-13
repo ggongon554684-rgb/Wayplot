@@ -168,13 +168,17 @@ public sealed class TenantSeeder(
                 .FirstOrDefaultAsync());
             var parcelCount = await lockContext.Parcels.CountAsync();
 
+            // Tier C branches, staff assignments and branch ownership are ensured on every
+            // sign-in, not only while the tenant is empty: a workspace seeded before branches
+            // existed would otherwise keep empty Branch Manager lists.
+            if (userSession.Tier == Tier.C)
+                await EnsureTierCBranchesAsync();
+
             var initialSeeded = false;
             var initialSeedMessage = string.Empty;
             if (parcelCount == 0)
             {
                 await SetDemoSeedStateAsync(lockContext, DemoSeedInProgress);
-                if (userSession.Tier == Tier.C)
-                    await EnsureTierCBranchesAsync();
 
                 var initialSeed = await SeedCoreAsync(companyName);
                 if (!initialSeed.Ok)

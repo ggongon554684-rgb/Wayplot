@@ -102,8 +102,8 @@ namespace WayPlot.Views.Admin.Admin
             headerCard.Content.Controls.Add(headerRow);
 
             body.ColumnCount = 2;
-            body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 65F));
-            body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 35F));
+            body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 70F));
+            body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 30F));
             body.RowCount = 1;
             body.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
             body.Dock = DockStyle.Fill;

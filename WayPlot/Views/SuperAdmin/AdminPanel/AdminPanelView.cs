@@ -105,6 +105,10 @@ public partial class AdminPanelView : UserControl
             FillWeight = fillWeight,
             SortMode = DataGridViewColumnSortMode.Automatic
         };
+        // Fill mode squeezes a low-weight column until its header is unreadable (the Schema
+        // version header drew as "...ma"). A minimum width keeps every header whole; the grid
+        // scrolls sideways when the columns no longer fit.
+        column.MinimumWidth = TextRenderer.MeasureText(header, grid.Font).Width + 18;
         if (rightAlign)
         {
             column.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;

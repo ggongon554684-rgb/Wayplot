@@ -106,6 +106,7 @@ public partial class BusinessIntelligenceView : UserControl, IBusinessIntelligen
         {
             _fromPicker.Enabled = _customCheck.Checked;
             _toPicker.Enabled = _customCheck.Checked;
+            if (_customCheck.Checked) WidenSingleDayWindow();
             if (_suppressFilterEvents || _presenter is null) return;
             AsyncUiEvent.Run(this, ApplyDateFilterAsync,
                 "Could not reload the dashboard for that date range.");
@@ -597,6 +598,19 @@ public partial class BusinessIntelligenceView : UserControl, IBusinessIntelligen
             CreateCampaignRequested?.Invoke(seed);
         else if (dialog.RequestedRecord is { } record)
             OpenRecord(record);
+    }
+
+    /// <summary>
+    /// A custom window keeps its last dates, and its first default is today alone, which made every
+    /// chart read "No data for this filter". A one-day window opens as the last 30 days instead; the
+    /// reader still picks the exact dates afterwards.
+    /// </summary>
+    private void WidenSingleDayWindow()
+    {
+        if (_fromPicker.Value.Date != _toPicker.Value.Date) return;
+        _suppressFilterEvents = true;
+        try { _fromPicker.Value = _toPicker.Value.Date.AddDays(-29); }
+        finally { _suppressFilterEvents = false; }
     }
 
     /// <summary>Applies whichever date filter is on: the custom window, or the chosen preset.</summary>

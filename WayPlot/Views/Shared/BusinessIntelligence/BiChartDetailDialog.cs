@@ -57,6 +57,8 @@ public partial class BiChartDetailDialog : DialogBase
         bool canCreateCampaign = false)
     {
         Heading = chart.Title;
+        // The window title names the chart, so several open views stay apart in the task bar.
+        Text = $"{chart.Title} — Business intelligence";
         _chart.Chart = chart;
         _chart.AccessibleName = chart.Title;
         _description.Text = drilldown.Description;

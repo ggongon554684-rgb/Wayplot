@@ -71,6 +71,8 @@ public partial class BiDrilldownDialog : DialogBase
         // A hand-off exists only where the Campaigns screen does, so the button follows it.
         _createCampaign.Visible = canCreateCampaign && drilldown.Rows.Count > 0;
         Heading = drilldown.Title;
+        // The window title names the card, so several open tables stay apart in the task bar.
+        Text = $"{drilldown.Title} — Business intelligence";
         _description.Text = drilldown.Description;
 
         _grid.Columns.Clear();
