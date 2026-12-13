@@ -379,6 +379,22 @@ public partial class BusinessIntelligenceView : UserControl, IBusinessIntelligen
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Action<BiCampaignSeed>? CreateCampaignRequested { get; set; }
 
+    /// <summary>
+    /// True when this role may draft a campaign: the same TenantAccessPolicy rule the campaign
+    /// service checks (CanOperationalWork). A Tenant Admin only reviews campaigns, so the dashboard
+    /// hides "Create campaign from this" instead of offering a button that is then refused.
+    /// </summary>
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public bool CanCreateCampaign { get; set; }
+
+    /// <summary>The hand-off is offered only when the screen exists and the role may use it.</summary>
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public bool OffersCreateCampaign =>
+        BusinessIntelligencePresenter.CanOfferCreateCampaign(
+            CreateCampaignRequested is not null, CanCreateCampaign);
+
     /// <summary>The same tile provider the parcel map uses, so the two maps agree.</summary>
     public void ConfigureMapTiles(MapTileOptions options)
     {
@@ -573,7 +589,7 @@ public partial class BusinessIntelligenceView : UserControl, IBusinessIntelligen
         using var dialog = new BiChartDetailDialog();
         dialog.ShowChart(ChartForDisplay(source), drilldown,
             row => BusinessIntelligencePresenter.DescribeRow(drilldown, row),
-            canOpen: null, canCreateCampaign: CreateCampaignRequested is not null);
+            canOpen: null, canCreateCampaign: OffersCreateCampaign);
         dialog.ShowDialog(FindForm());
         // The enlarged view offers the same two hand-offs as the table: open the record, or start a
         // campaign from the row the reader is looking at.
@@ -631,7 +647,7 @@ public partial class BusinessIntelligenceView : UserControl, IBusinessIntelligen
         using var dialog = new BiDrilldownDialog();
         dialog.LoadDrilldown(drilldown, CanOpenRecord,
             row => BusinessIntelligencePresenter.DescribeRow(drilldown, row),
-            CreateCampaignRequested is not null);
+            OffersCreateCampaign);
         dialog.ShowDialog(FindForm());
 
         // A row click closes the table and opens the record; the campaign button hands the card and

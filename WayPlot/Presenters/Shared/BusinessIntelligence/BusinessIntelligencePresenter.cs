@@ -74,6 +74,14 @@ public sealed class BusinessIntelligencePresenter(
         return LoadAsync(Filter with { Period = BiPeriod.Custom, FromUtc = start, ToUtc = end });
     }
 
+    /// <summary>
+    /// The campaign hand-off follows the write rule: the workspace must have a Campaigns screen to
+    /// open, and the role must be allowed to draft a campaign (the same TenantAccessPolicy rule the
+    /// campaign service uses). A Tenant Admin only reviews campaigns, so the button is not offered.
+    /// </summary>
+    public static bool CanOfferCreateCampaign(bool hasCampaignsScreen, bool canOperationalWork) =>
+        hasCampaignsScreen && canOperationalWork;
+
     /// <summary>The three-part explanation of one table row, from the domain rule service.</summary>
     public static string DescribeRow(BiDrilldown drilldown, BiDrillRow row) =>
         BiRowAnalysis.Build(drilldown, row);

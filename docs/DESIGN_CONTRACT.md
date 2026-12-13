@@ -395,9 +395,10 @@ The Actions card says the app prepares the text and records it; it does not send
   adds the `campaigns-deleted` donut chart and table (`Deleted`, `Campaign`, `Channel`, `Reason`,
   `Note`). `BiRowAnalysis` explains that row. The dashboard has eight chart cards.
 - The BI drilldown offers `Create campaign from this` only when the Campaigns screen is in the
-  workspace. It returns a `BiCampaignSeed`; `MainShell.StartCampaignFromDashboard` switches to
-  Campaigns, and `CampaignsView.PendingCampaignSeed` writes the draft with its origin, then opens the
-  editor.
+  workspace and the role may draft a campaign (`TenantAccessPolicy.CanOperationalWork`, the same rule
+  `CampaignService` checks). It returns a `BiCampaignSeed`; `MainShell.StartCampaignFromDashboard`
+  switches to Campaigns, and `CampaignsView.PendingCampaignSeed` writes the draft with its origin,
+  then opens the editor. A Tenant Admin and a Branch Manager are never offered it (LIVE-FIX L3).
 - One additive migration `20261210144257_Phase4CampaignDeletion`, the
   `TenantMigrator.ExpectedLastMigration` bump, and the idempotent `docs/sql/phase4.sql`.
 
@@ -573,3 +574,21 @@ parcels, edit contacts, record payments and draft campaigns (Run B2b and the row
 `admin.a` to record and confirm payments). Branch Manager stays read-only; only the diagram oval is
 reworded to "View branch agents and parcels". The Agent and Tenant Admin demo accounts are used
 as before: `ana.a` does the operational work, `admin.a` reviews and approves.
+
+## LIVE-FIX (LIVE1 defects L1 to L5)
+
+- **Demo seeding is a demo-tenant rule.** `DemoSeedPolicy.IsDemoTenant` accepts only the three
+  databases in `Db1SeedSpec.DatabaseNames`. `TenantSeeder.SeedAsync` returns success without writing
+  for any other tenant, and `LoginForm` asks `TenantSeeder.ShouldSeed` before it calls the seeder, so
+  a tenant created by registration approval never seeds and never shows a seeding error. Such a
+  workspace opens empty and usable; its Tenant Admin may still start work normally.
+- **A failed seed does not lock the workspace.** A seed that stopped leaves `InProgress`; the next
+  sign-in reads it through `DemoSeedPolicy.UsableState` as a seed that never ran, and the failure
+  paths clear both seed marks, so a retry is possible without `Reset demo data`.
+- **Admin Panel tenant rows carry the schema version.** `TenantSubscriptionRow.SchemaVersion` (the
+  applied tenant migration count the Master row already holds, written by `TenantMigrator`) is shown
+  as a read-only **Schema version** column. No contract, API or schema change.
+- **Review queue groups keep their current order and names.** The contract defines the queue as
+  Closed requests and payments awaiting confirmation, and lists open complaints and archived cases as
+  separate reads. It states no group order and no "Open cases" name, so LIVE-FIX changed nothing
+  there.

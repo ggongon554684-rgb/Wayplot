@@ -83,6 +83,8 @@ public partial class AdminPanelView : UserControl
         AddTextColumn(gridTenants, "Plan", 2);
         AddTextColumn(gridTenants, "Tier", 1);
         AddTextColumn(gridTenants, "Tenant status", 1);
+        // The applied tenant migration count the Master row already holds; read-only.
+        AddTextColumn(gridTenants, "Schema version", 1, rightAlign: true);
         AddTextColumn(gridTenants, "Subscription", 1);
         AddTextColumn(gridTenants, "Paid until", 2);
         AddTextColumn(gridTenants, "Days left", 1);
@@ -186,6 +188,7 @@ public partial class AdminPanelView : UserControl
                 tenant.PlanName,
                 tenant.PlanTier.ToString(),
                 tenant.TenantStatus.ToString(),
+                tenant.SchemaVersion,
                 tenant.SubscriptionStatus?.ToString() ?? "None",
                 tenant.ExpiresAtUtc is { } expiry ? ShortDate(expiry) : "Not set",
                 tenant.DaysLeft,

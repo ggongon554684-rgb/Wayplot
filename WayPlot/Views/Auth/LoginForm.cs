@@ -15,6 +15,7 @@ using WayPlot.UI.Controls;
 using WayPlot.UI.Dialogs;
 using WayPlot.UI.Forms;
 using WayPlot.UI.Infrastructure;
+using WayPlot.UI.Layout;
 using WayPlot.Views.Public.Registration;
 using WayPlot.Views.Shell;
 
@@ -130,7 +131,29 @@ public partial class LoginForm : DialogBase
         btnSignIn.Click += btnSignIn_Click;
         AcceptButton = btnSignIn;
         FitToContent();
+        GrowUntilCardBodyFits(card, cardBody);
         ApplyTheme();
+    }
+
+    /// <summary>
+    /// The credentials card docks Fill beside the brand panel, so it reports no preferred height and
+    /// FitToContent sizes the dialog from the content host alone. The register link then sits under
+    /// the footer. Measure the card body and grow the dialog by the shortfall, so the link is on
+    /// screen at the default size and at 125 percent DPI.
+    /// </summary>
+    private void GrowUntilCardBodyFits(Card card, Control cardBody)
+    {
+        ContentPanel.PerformLayout();
+        if (cardBody.Width <= 0) return;
+
+        var bodyHeight = cardBody.GetPreferredSize(new Size(cardBody.Width, 0)).Height;
+        var required = LoginCardLayout.RequiredHeight(
+            card.Content.Top + cardBody.Top, bodyHeight, card.Padding.Bottom);
+        var available = ContentPanel.ClientSize.Height - ContentPanel.Padding.Vertical;
+        var shortfall = LoginCardLayout.Shortfall(required, available);
+        if (shortfall <= 0) return;
+
+        ClientSize = new Size(ClientSize.Width, LoginCardLayout.GrownHeight(ClientSize.Height, shortfall));
     }
 
     /// <summary>Colors and fonts come from the shared Theme class, so they change in one place.</summary>
@@ -163,9 +186,14 @@ public partial class LoginForm : DialogBase
             if (login.Role != Roles.SuperAdmin)
             {
                 lblMessage.Text = "Preparing your workspace...";
-                var seeded = await _seeder.SeedAsync(login.TenantName);
-                if (!seeded.Ok)
-                    MessageBox.Show(this, seeded.Message, "WayPlot CRM", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                // Only the seeded demo tenants carry demo data. A workspace created by registration
+                // approval starts empty, so the seeder is not called there and no seed error appears.
+                if (_seeder.ShouldSeed)
+                {
+                    var seeded = await _seeder.SeedAsync(login.TenantName);
+                    if (!seeded.Ok)
+                        MessageBox.Show(this, seeded.Message, "WayPlot CRM", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
 
                 _ = Task.Run(async () =>
                 {

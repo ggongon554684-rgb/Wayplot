@@ -162,6 +162,10 @@ public static class AppModules
                     view.Presenter = new BusinessIntelligencePresenter(
                         view,
                         services.GetRequiredService<IBusinessIntelligenceService>());
+                    // Drafting a campaign is Agent work, so a Tenant Admin is not offered the
+                    // dashboard's "Create campaign from this" at all.
+                    view.CanCreateCampaign =
+                        services.GetRequiredService<TenantAccessPolicy>().CanOperationalWork;
                     return view;
                 },
                 Roles.TenantAdmin, Roles.BranchManager)
@@ -178,6 +182,9 @@ public static class AppModules
                     view.Presenter = new BusinessIntelligencePresenter(
                         view,
                         services.GetRequiredService<IBusinessIntelligenceService>());
+                    // An Agent drafts campaigns, so the hand-off works on their own dashboard.
+                    view.CanCreateCampaign =
+                        services.GetRequiredService<TenantAccessPolicy>().CanOperationalWork;
                     return view;
                 },
                 Roles.Agent)

@@ -461,3 +461,12 @@ Shell at the minimum window
 - Sign in as `mgr.mandaluyong.c`: verify **Branches & splits** shows only `Mandaluyong` (agents, parcels, split) with owner buttons muted and explained, and confirm branch-scoped **Pipeline summary**, **Business intelligence**, **Deals & payments**, and **Commissions**.
 - Verify Tier A, Tier B, and Agents never see **Branches & splits**, and verify approving a new Tier C registration in **Admin Panel** provisions cleanly without demo staff.
 - See [TIER_C_BRANCHING.md](./tests/TIER_C_BRANCHING.md) for the full checklist.
+
+## Run LIVE-FIX — behaviour changes for LIVE1 defects L1 to L5
+
+- **Demo seeding** runs only for `WayPlot_TenantA`, `WayPlot_TenantB` and `WayPlot_TenantC`. A tenant created by registration approval opens an empty workspace with no seeding error, and a seed that failed can run again at the next sign-in.
+- **The sign-in screen** shows **Register your business** fully inside the credentials card, above the footer, at 100 % and 125 % display scale.
+- **Business intelligence** offers **Create campaign from this** only to a role that may draft a campaign. A Tenant Admin and a Branch Manager do not see it; an Agent sees it on **My performance** and clicking it opens Campaigns with a draft.
+- **Admin Panel -> Tenants and subscriptions** has a read-only **Schema version** column.
+- **Review** group order and names are unchanged.
+- See [LIVE_FIXES.md](./tests/LIVE_FIXES.md) for the step-by-step verification.

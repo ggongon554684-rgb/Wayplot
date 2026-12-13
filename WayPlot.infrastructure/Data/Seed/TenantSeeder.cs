@@ -36,10 +36,10 @@ public sealed class TenantSeeder(
 {
     // ---- Fixed demo data (hand-written, so every run is identical) ----
 
-    private const string DemoSeedStateKey = "demo.seed-state";
-    private const string DemoExpansionStateKey = "demo.expansion-40-state";
-    private const string DemoSeedInProgress = "InProgress";
-    private const string DemoSeedComplete = "Complete";
+    private const string DemoSeedStateKey = DemoSeedPolicy.StateKey;
+    private const string DemoExpansionStateKey = DemoSeedPolicy.ExpansionStateKey;
+    private const string DemoSeedInProgress = DemoSeedPolicy.InProgress;
+    private const string DemoSeedComplete = DemoSeedPolicy.Complete;
 
     private const double CenterLatitude = 14.58;
     private const double CenterLongitude = 121.17;
@@ -132,11 +132,24 @@ public sealed class TenantSeeder(
 
     // ---- Public API ----
 
+    /// <summary>
+    /// True when this sign-in belongs to one of the three seeded demo tenants. The sign-in screen
+    /// asks first, so a workspace created by registration approval never calls the seeder at all.
+    /// </summary>
+    public bool ShouldSeed => session.IsStarted && DemoSeedPolicy.ShouldSeed(session.DatabaseName);
+
     /// <summary>Seeds demo data only when Parcels is empty; a Tenant Admin prepares the full dataset.</summary>
     public async Task<RuleResult> SeedAsync(string? companyName)
     {
         if (!session.IsStarted)
             return RuleResult.Fail("Sign in first. The seeder needs an open tenant database.");
+
+        // Only the seeded demo tenants have a demo dataset. A tenant created by registration
+        // approval has a Tenant Admin and no Agent, so seeding it failed with an error the owner
+        // could never clear. It opens empty and usable instead.
+        if (!DemoSeedPolicy.IsDemoTenant(session.DatabaseName))
+            return RuleResult.Success(DemoSeedPolicy.NotADemoTenantMessage);
+
         if (userSession.Role != Roles.TenantAdmin)
             return RuleResult.Success("The full demo dataset is prepared by a Tenant Admin.");
 
@@ -146,20 +159,14 @@ public sealed class TenantSeeder(
         try
         {
             await using var lockContext = await AcquireSeedLockAsync();
-            var state = await lockContext.Settings.AsNoTracking()
-                .Where(setting => setting.Key == DemoSeedStateKey)
-                .Select(setting => setting.Value)
-                .FirstOrDefaultAsync();
-            var expansionState = await lockContext.Settings.AsNoTracking()
+            // A seed that stopped partway (a failure or a crash) leaves InProgress behind. It is read
+            // as a seed that never ran, so a later sign-in tries again instead of being refused and
+            // leaving the tenant half-seeded for ever.
+            var expansionState = DemoSeedPolicy.UsableState(await lockContext.Settings.AsNoTracking()
                 .Where(setting => setting.Key == DemoExpansionStateKey)
                 .Select(setting => setting.Value)
-                .FirstOrDefaultAsync();
+                .FirstOrDefaultAsync());
             var parcelCount = await lockContext.Parcels.CountAsync();
-
-            if (state == DemoSeedInProgress)
-                return RuleResult.Fail("A previous demo seed stopped partway through. Use Reset demo data before trying again.");
-            if (expansionState == DemoSeedInProgress)
-                return RuleResult.Fail("The 40-record demo expansion stopped partway through. Use Reset demo data before trying again.");
 
             var initialSeeded = false;
             var initialSeedMessage = string.Empty;
@@ -192,14 +199,17 @@ public sealed class TenantSeeder(
         }
         catch (SeedFailure ex)
         {
+            await ClearSeedStateAsync();
             return RuleResult.Fail($"Demo data stopped early. {ex.Message} Use Reset demo data to start clean.");
         }
         catch (Exception ex) when (ex is SqlException or DbUpdateException)
         {
+            await ClearSeedStateAsync();
             return RuleResult.Fail("Demo data stopped early because the database refused a save. Use Reset demo data to start clean.");
         }
         catch (Exception)
         {
+            await ClearSeedStateAsync();
             return RuleResult.Fail("Demo data could not be prepared. Use Reset demo data to start clean.");
         }
         finally
@@ -308,6 +318,25 @@ public sealed class TenantSeeder(
         {
             await db.DisposeAsync();
             throw;
+        }
+    }
+
+    /// <summary>
+    /// Clears the seed marks after a failure, so the next sign-in is not refused and the workspace
+    /// stays usable. Best effort: the failure that reached here may also block this write.
+    /// </summary>
+    private async Task ClearSeedStateAsync()
+    {
+        try
+        {
+            await using var db = dbFactory.Create(session.ConnectionString);
+            await db.Settings.IgnoreQueryFilters()
+                .Where(setting => setting.Key == DemoSeedStateKey || setting.Key == DemoExpansionStateKey)
+                .ExecuteDeleteAsync();
+        }
+        catch (Exception ex) when (ex is SqlException or DbUpdateException or InvalidOperationException)
+        {
+            // The workspace still opens; the marks are only a guard against a seed running twice.
         }
     }
 
