@@ -23,7 +23,8 @@ public sealed class AdminReviewPresenter(
     ICommissionService commissions,
     IPipelineStageProvider pipelineStages,
     IServiceCaseService? serviceCases = null,
-    IStaffService? staff = null)
+    IStaffService? staff = null,
+    IDocumentService? documents = null)
 {
     public async Task<ServiceResult<AdminReviewData>> LoadAsync()
     {
@@ -75,9 +76,9 @@ public sealed class AdminReviewPresenter(
         catch (Exception) { return ServiceResult<DealListItem>.Fail("The request could not be confirmed. Reload and try again."); }
     }
 
-    public async Task<ServiceResult<DealListItem>> ReturnClosedAsync(Guid dealId)
+    public async Task<ServiceResult<DealListItem>> ReturnClosedAsync(Guid dealId, string? reviewNote = null)
     {
-        try { return await deals.ReturnRequestAsync(dealId); }
+        try { return await deals.ReturnRequestAsync(dealId, reviewNote); }
         catch (Exception) { return ServiceResult<DealListItem>.Fail("The request could not be returned. Reload and try again."); }
     }
 
@@ -116,6 +117,30 @@ public sealed class AdminReviewPresenter(
     public Task<ServiceResult<IReadOnlyList<StaffListItem>>> ListStaffAsync() =>
         staff?.ListStaffAsync()
         ?? Task.FromResult(ServiceResult<IReadOnlyList<StaffListItem>>.Fail("Staff list is unavailable."));
+
+    public async Task<ServiceResult<IReadOnlyList<DocumentListItem>>> ListDocumentsForDealAsync(Guid dealId)
+    {
+        if (documents is null)
+            return ServiceResult<IReadOnlyList<DocumentListItem>>.Fail("Document service is unavailable.");
+        try { return await documents.ListForDealAsync(dealId); }
+        catch (Exception) { return ServiceResult<IReadOnlyList<DocumentListItem>>.Fail("Could not load deal documents."); }
+    }
+
+    public async Task<ServiceResult<IReadOnlyList<DocumentListItem>>> ListDocumentsForParcelAsync(Guid parcelId)
+    {
+        if (documents is null)
+            return ServiceResult<IReadOnlyList<DocumentListItem>>.Fail("Document service is unavailable.");
+        try { return await documents.ListForParcelAsync(parcelId); }
+        catch (Exception) { return ServiceResult<IReadOnlyList<DocumentListItem>>.Fail("Could not load parcel documents."); }
+    }
+
+    public async Task<ServiceResult<DocumentContent>> OpenDocumentAsync(Guid documentId)
+    {
+        if (documents is null)
+            return ServiceResult<DocumentContent>.Fail("Document service is unavailable.");
+        try { return await documents.OpenAsync(documentId); }
+        catch (Exception) { return ServiceResult<DocumentContent>.Fail("Could not open the document."); }
+    }
 
     public static bool CanAssignComplaintTo(StaffListItem staff) =>
         staff.IsActive && (staff.Role is Roles.TenantAdmin or Roles.Agent);

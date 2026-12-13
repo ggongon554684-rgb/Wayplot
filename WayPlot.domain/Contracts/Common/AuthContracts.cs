@@ -36,3 +36,6 @@ public sealed record CreateStaffAccountRequest(
 
 /// <summary>The new login's identity. Without a BranchId the Staff row in the tenant database is created at first sign-in.</summary>
 public sealed record CreateStaffAccountResult(Guid UserId, string Username);
+
+/// <summary>Self-service password rotation for any signed-in user (including Super Admin).</summary>
+public sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword);

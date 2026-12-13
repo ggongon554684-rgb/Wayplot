@@ -27,6 +27,7 @@ public sealed class AccountDialog : DialogBase
         UseMnemonic = false
     };
     private readonly StyledButton? _openProfile;
+    private readonly StyledButton _changePassword;
     public AccountDialog(LoginResult account, bool canEditProfile, bool showCompanyProfile = true)
     {
         Heading = "Account";
@@ -40,8 +41,11 @@ public sealed class AccountDialog : DialogBase
             new FieldRow(Value(account.TenantName ?? "Platform")) { LabelText = "Workspace" },
             new FieldRow(Value(account.Tier is { } tier ? $"Tier {tier}" : "No plan")) { LabelText = "Plan" },
             new FieldRow(Value(account.ReadOnly ? "Read-only until the subscription is active" : "Active"))
-                { LabelText = "Access" }
+                { LabelText = "Access" },
+            new FieldRow(_passwordStatus) { LabelText = "Security" }
         ]);
+        _passwordStatus.MaximumSize = new Size(LogicalToDeviceUnits(560), 0);
+        _passwordStatus.Text = "You can change your login password at any time.";
         AddSection(details);
 
         if (showCompanyProfile)
@@ -63,11 +67,26 @@ public sealed class AccountDialog : DialogBase
                 AsyncUiEvent.Run(this, OpenProfileAsync, "The company profile could not be opened.");
         }
 
+        _changePassword = AddFooterButton("Change password", false, DialogResult.None);
+        _changePassword.Click += (_, _) => OpenChangePassword();
+
         var close = AddFooterButton("Close", !showCompanyProfile, DialogResult.Cancel);
         AcceptButton = _openProfile ?? close;
         CancelButton = close;
         FitToContent();
     }
+
+    private readonly Label _passwordStatus = new()
+    {
+        AutoSize = true,
+        Font = Theme.Small,
+        ForeColor = Theme.TextMuted,
+        UseMnemonic = false
+    };
+
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Func<ChangePasswordRequest, Task<ServiceResult<bool>>>? ChangePasswordHandler { get; set; }
 
     [Browsable(false)]
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -116,6 +135,32 @@ public sealed class AccountDialog : DialogBase
         {
             _status.ForeColor = Theme.ErrorText;
             _status.Text = failed.Message;
+        }
+    }
+
+    private void OpenChangePassword()
+    {
+        if (ChangePasswordHandler is null)
+        {
+            _passwordStatus.ForeColor = Theme.ErrorText;
+            _passwordStatus.Text = "Password changes require an active API connection.";
+            return;
+        }
+
+        using var dialog = new ChangePasswordDialog
+        {
+            ChangePasswordHandler = ChangePasswordHandler
+        };
+        var changed = dialog.ShowDialog(this);
+        if (changed == DialogResult.OK && dialog.Result is { Ok: true } done)
+        {
+            _passwordStatus.ForeColor = Theme.TextMuted;
+            _passwordStatus.Text = done.Message;
+        }
+        else if (dialog.Result is { Ok: false } failed)
+        {
+            _passwordStatus.ForeColor = Theme.ErrorText;
+            _passwordStatus.Text = failed.Message;
         }
     }
 }

@@ -18,7 +18,7 @@ public interface IDealService
     Task<ServiceResult<IReadOnlyList<DealCandidateItem>>> ListCandidatesAsync();
     Task<ServiceResult<DealListItem>> RequestClosedAsync(CreateDealRequest request);
     Task<ServiceResult<DealListItem>> ConfirmClosedAsync(Guid dealId, ParcelStatus closingStatus);
-    Task<ServiceResult<DealListItem>> ReturnRequestAsync(Guid dealId);
+    Task<ServiceResult<DealListItem>> ReturnRequestAsync(Guid dealId, string? reviewNote = null);
     Task<ServiceResult<DealListItem>> CancelDealAsync(
         Guid dealId, string reason, DealMoneyOutcome? moneyOutcome, decimal? refundedAmount);
     Task<ServiceResult<DealListItem>> DefaultDealAsync(

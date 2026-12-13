@@ -50,6 +50,7 @@ namespace WayPlot.Views.Shared.DealsPayments
             btnRecordPayment = new Button();
             btnLandownerPayouts = new Button();
             btnDocuments = new Button();
+            btnStatementOfAccount = new Button();
             btnConfirmPayment = new Button();
             btnReturnPayment = new Button();
 
@@ -257,6 +258,7 @@ namespace WayPlot.Views.Shared.DealsPayments
             screen.ActionsPanel.Controls.Add(btnRecordPayment);
             screen.ActionsPanel.Controls.Add(btnLandownerPayouts);
             screen.ActionsPanel.Controls.Add(btnDocuments);
+            screen.ActionsPanel.Controls.Add(btnStatementOfAccount);
 
             btnRequestClosed.Name = "btnRequestClosed";
             btnRequestClosed.Text = "Request Closed";
@@ -282,6 +284,9 @@ namespace WayPlot.Views.Shared.DealsPayments
             btnDocuments.Name = "btnDocuments";
             btnDocuments.Text = "Documents";
             btnDocuments.UseMnemonic = false;
+            btnStatementOfAccount.Name = "btnStatementOfAccount";
+            btnStatementOfAccount.Text = "Statement of account";
+            btnStatementOfAccount.UseMnemonic = false;
             btnConfirmPayment.Name = "btnConfirmPayment";
             btnConfirmPayment.Text = "Confirm payment";
             btnConfirmPayment.UseMnemonic = false;
@@ -357,6 +362,7 @@ namespace WayPlot.Views.Shared.DealsPayments
         private Button btnRecordPayment;
         private Button btnLandownerPayouts;
         private Button btnDocuments;
+        private Button btnStatementOfAccount;
         private Button btnConfirmPayment;
         private Button btnReturnPayment;
         private DataGridViewTextBoxColumn colContact;

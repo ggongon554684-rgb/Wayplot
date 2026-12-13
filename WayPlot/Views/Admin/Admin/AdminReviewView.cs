@@ -11,6 +11,7 @@ using WayPlot.UI.Dialogs;
 using WayPlot.UI.Forms;
 using WayPlot.UI.Infrastructure;
 using WayPlot.Views.Admin.DealsPayments;
+using WayPlot.Views.Shared.Common;
 
 namespace WayPlot.Views.Admin.Admin;
 
@@ -56,6 +57,8 @@ public partial class AdminReviewView : UserControl
             this, AssignComplaintAsync, "Could not assign the complaint. Try again.");
         btnResolveComplaint.Click += (_, _) => AsyncUiEvent.Run(
             this, ResolveComplaintAsync, "Could not resolve the complaint. Try again.");
+        btnViewDocuments.Click += (_, _) => AsyncUiEvent.Run(
+            this, OpenDocumentsAsync, "Could not load deal documents. Try again.");
         listQueue.SelectedIndexChanged += (_, _) => SelectionChanged();
         FitReviewColumns();
         SelectionChanged();
@@ -67,6 +70,10 @@ public partial class AdminReviewView : UserControl
     {
         set => _presenter = value;
     }
+
+    [Browsable(false)]
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Func<DocumentsDialog>? DocumentsDialogFactory { get; set; }
 
     protected override void OnLoad(EventArgs e)
     {
@@ -85,7 +92,7 @@ public partial class AdminReviewView : UserControl
         listQueue.ForeColor = Theme.Text;
         foreach (var button in new[] { btnRefresh, btnConfirmClosed, btnReturnClosed, btnConfirmPayment,
                      btnReturnPayment, btnApprove, btnMarkPaid, btnStartComplaintReview,
-                     btnAssignComplaint, btnResolveComplaint })
+                     btnAssignComplaint, btnResolveComplaint, btnViewDocuments })
             ButtonStyle.Apply(button, button == btnRefresh || button == btnConfirmClosed || button == btnMarkPaid);
         UpdateActions();
     }
@@ -280,8 +287,33 @@ public partial class AdminReviewView : UserControl
             new(btnResolveComplaint, true,
                 complaint?.Status == ServiceCaseStatus.InReview,
                 complaint is null ? "Select a complaint in review."
-                    : complaint.Status != ServiceCaseStatus.InReview ? "Start review before resolving." : null, true)
+                    : complaint.Status != ServiceCaseStatus.InReview ? "Start review before resolving." : null, true),
+            new(btnViewDocuments, closed || payment, closed || payment,
+                closed || payment ? null : "Select a Closed request or payment to inspect attached files.", false)
         ], actionToolTip);
+    }
+
+    private async Task OpenDocumentsAsync()
+    {
+        if (_presenter is null) return;
+        var dealId = _selectedEntry switch
+        {
+            ClosedEntry closed => closed.Deal.Id,
+            PaymentEntry payment => payment.Item.Payment.DealId,
+            _ => (Guid?)null
+        };
+        if (dealId is not { } targetDealId) return;
+
+        using var dialog = DocumentsDialogFactory?.Invoke() ?? new DocumentsDialog();
+        dialog.Target = DocumentTargetKind.Deal;
+        dialog.LoadHandler = () => _presenter.ListDocumentsForDealAsync(targetDealId);
+        dialog.OpenHandler = _presenter.OpenDocumentAsync;
+        dialog.SetAccess(canAdd: false,
+            addUnavailableReason: "Review documents in read-only mode here. Agents attach files on Deals & payments.",
+            canRemove: false);
+        await dialog.LoadAsync();
+        if (!IsDisposed)
+            dialog.ShowDialog(FindForm());
     }
 
     private async Task StartComplaintReviewAsync()
@@ -335,7 +367,14 @@ public partial class AdminReviewView : UserControl
         if (_presenter is null || _selectedEntry is not ClosedEntry entry) return;
         try
         {
+            var dealDocs = await _presenter.ListDocumentsForDealAsync(entry.Deal.Id);
+            var parcelDocs = await _presenter.ListDocumentsForParcelAsync(entry.Summary.ParcelId);
+            if (IsDisposed) return;
+
             using var dialog = new ConfirmClosedDialog();
+            dialog.SetClosingDocuments(
+                dealDocs.Ok && dealDocs.Value is not null ? dealDocs.Value : [],
+                parcelDocs.Ok && parcelDocs.Value is not null ? parcelDocs.Value : []);
             if (dialog.ShowDialog(FindForm()) != DialogResult.OK) return;
             var result = await _presenter.ConfirmClosedAsync(entry.Deal.Id, dialog.SelectedStatus);
             if (IsDisposed) return;
@@ -350,12 +389,14 @@ public partial class AdminReviewView : UserControl
         if (_presenter is null || _selectedEntry is not ClosedEntry entry) return;
         try
         {
-            if (MessageBox.Show(
-                    FindForm(),
-                    $"Return this Closed request to {_presenter.StageDisplayName(entry.Deal.LeadStage)}?",
-                    "Return request", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+            var (dialogResult, reason) = ReasonDialog.Show(
+                FindForm(),
+                "Return Closed request",
+                $"Return this Closed request to {_presenter.StageDisplayName(entry.Deal.LeadStage)}? Say what the agent should fix.",
+                true, "Return request", "Cancel");
+            if (dialogResult != DialogResult.OK)
                 return;
-            var result = await _presenter.ReturnClosedAsync(entry.Deal.Id);
+            var result = await _presenter.ReturnClosedAsync(entry.Deal.Id, reason);
             if (IsDisposed) return;
             if (!result.Ok) { ShowStatus(result.Message, true); return; }
             await LoadAsync(result.Message);

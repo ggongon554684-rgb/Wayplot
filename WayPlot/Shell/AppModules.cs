@@ -130,7 +130,8 @@ public static class AppModules
                         services.GetRequiredService<ICurrentUser>(),
                         services.GetRequiredService<IPipelineStageProvider>(),
                         services.GetRequiredService<ITenantFeatures>(),
-                        services.GetRequiredService<IStaffService>());
+                        services.GetRequiredService<IStaffService>(),
+                        services.GetRequiredService<ICompanyProfileService>());
                     view.DocumentsDialogFactory = () => services.GetRequiredService<DocumentsDialog>();
                     return view;
                 },
@@ -265,7 +266,9 @@ public static class AppModules
                         services.GetRequiredService<ICommissionService>(),
                         services.GetRequiredService<IPipelineStageProvider>(),
                         services.GetRequiredService<IServiceCaseService>(),
-                        services.GetRequiredService<IStaffService>());
+                        services.GetRequiredService<IStaffService>(),
+                        services.GetRequiredService<IDocumentService>());
+                    view.DocumentsDialogFactory = () => services.GetRequiredService<DocumentsDialog>();
                     return view;
                 },
                 Roles.TenantAdmin)

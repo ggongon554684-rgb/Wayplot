@@ -1,3 +1,5 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -156,6 +158,39 @@ public class AuthController(
         }
 
         return new CreateStaffAccountResult(user.Id, user.UserName!);
+    }
+
+    /// <summary>Rotates the signed-in user's own password (including Tenant Admins with a one-time SA1 password).</summary>
+    [Authorize]
+    [HttpPost("change-password")]
+    public async Task<ServiceResultEnvelope<bool>> ChangePassword(
+        [FromBody] ChangePasswordRequest request, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(request.CurrentPassword))
+            return ServiceResultEnvelope<bool>.Fail("Enter your current password.");
+        if (string.IsNullOrWhiteSpace(request.NewPassword))
+            return ServiceResultEnvelope<bool>.Fail("Enter a new password.");
+        if (string.Equals(request.CurrentPassword, request.NewPassword, StringComparison.Ordinal))
+            return ServiceResultEnvelope<bool>.Fail("Choose a new password that differs from your current password.");
+
+        var subject = User.FindFirstValue(TenantRequestIdentity.SubjectClaim)
+            ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(subject, out var userId))
+            return ServiceResultEnvelope<bool>.Fail("Your account could not be identified. Sign in again.");
+
+        var user = await users.FindByIdAsync(userId.ToString());
+        if (user is null || !user.IsActive)
+            return ServiceResultEnvelope<bool>.Fail("This account is not active.");
+
+        var changed = await users.ChangePasswordAsync(user, request.CurrentPassword, request.NewPassword);
+        if (!changed.Succeeded)
+        {
+            var message = string.Join(" ", changed.Errors.Select(error => error.Description));
+            return ServiceResultEnvelope<bool>.Fail(
+                string.IsNullOrWhiteSpace(message) ? "The password could not be changed." : message);
+        }
+
+        return ServiceResultEnvelope<bool>.From(ServiceResult<bool>.Success(true, "Password changed."));
     }
 
     private TenantDbContext OpenTenant(string connectionString) =>

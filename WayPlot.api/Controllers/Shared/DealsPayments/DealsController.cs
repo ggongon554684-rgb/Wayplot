@@ -69,8 +69,11 @@ public sealed class DealsController(IDealService deals) : ControllerBase
 
     [HttpPost("{id:guid}/return-request")]
     [Authorize(Roles = Roles.TenantAdmin)]
-    public async Task<ServiceResultEnvelope<DealListItem>> ReturnRequestAsync(Guid id) =>
-        ServiceResultEnvelope<DealListItem>.From(await deals.ReturnRequestAsync(id));
+    public async Task<ServiceResultEnvelope<DealListItem>> ReturnRequestAsync(
+        Guid id,
+        [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)]
+        ReturnDealRequestApiRequest? request = null) =>
+        ServiceResultEnvelope<DealListItem>.From(await deals.ReturnRequestAsync(id, request?.ReviewNote));
 
     [HttpPost("{id:guid}/cancel")]
     [Authorize(Roles = Roles.TenantAdmin)]

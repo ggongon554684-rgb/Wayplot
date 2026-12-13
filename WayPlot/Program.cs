@@ -258,6 +258,8 @@ internal static class Program
             shell.AccountRequested = () =>
             {
                 using var dialog = new AccountDialog(login, canEditProfile, showCompanyProfile: !isSuperAdmin);
+                dialog.ChangePasswordHandler = request =>
+                    sp.GetRequiredService<AuthClient>().ChangePasswordAsync(request);
                 if (!isSuperAdmin)
                 {
                     var companyProfile = sp.GetRequiredService<ICompanyProfileService>();

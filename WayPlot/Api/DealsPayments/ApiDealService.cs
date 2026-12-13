@@ -48,8 +48,11 @@ public sealed class ApiDealService(HttpClient http, AuthClient auth) : IDealServ
             $"{BaseRoute}/{dealId}/confirm-closed",
             new ConfirmClosedDealRequest(closingStatus));
 
-    public Task<ServiceResult<DealListItem>> ReturnRequestAsync(Guid dealId) =>
-        call.SendAsync<DealListItem>(HttpMethod.Post, $"{BaseRoute}/{dealId}/return-request");
+    public Task<ServiceResult<DealListItem>> ReturnRequestAsync(Guid dealId, string? reviewNote = null) =>
+        call.SendAsync<DealListItem>(
+            HttpMethod.Post,
+            $"{BaseRoute}/{dealId}/return-request",
+            new ReturnDealRequestApiRequest(reviewNote));
 
     public Task<ServiceResult<DealListItem>> CancelDealAsync(
         Guid dealId, string reason, DealMoneyOutcome? moneyOutcome, decimal? refundedAmount) =>

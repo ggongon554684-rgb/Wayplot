@@ -1582,10 +1582,14 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
             PrefillAmount = summary.OverdueAmount > 0
                 ? summary.OverdueAmount
                 : summary.NextDueAmount,
-            SaveHandler = _presenter.RecordPaymentAsync
+            SaveHandler = _presenter.RecordPaymentAsync,
+            AttachProofHandler = _presenter.AddDocumentForDealAsync
         };
         if (dialog.ShowDialog(FindForm()) != DialogResult.OK) return;
-        ShowStatus("Payment recorded.", false);
+        var status = string.IsNullOrWhiteSpace(dialog.ProofAttachmentNote)
+            ? "Payment recorded."
+            : $"Payment recorded. {dialog.ProofAttachmentNote}";
+        ShowStatus(status, false);
         await RefreshSelectedDealSectionAsync();
         await RefreshListAsync();
         await _presenter.RefreshDealStatusesAsync();
@@ -1594,7 +1598,14 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
     private async Task ConfirmDealAsync(DealSummaryDto summary)
     {
         if (_presenter is null) return;
+        var dealDocs = await _presenter.ListDocumentsForDealAsync(summary.DealId);
+        var parcelDocs = await _presenter.ListDocumentsForParcelAsync(summary.ParcelId);
+        if (IsDisposed) return;
+
         using var dialog = new ConfirmClosedDialog();
+        dialog.SetClosingDocuments(
+            dealDocs.Ok && dealDocs.Value is not null ? dealDocs.Value : [],
+            parcelDocs.Ok && parcelDocs.Value is not null ? parcelDocs.Value : []);
         if (dialog.ShowDialog(FindForm()) != DialogResult.OK) return;
         var result = await _presenter.ConfirmClosedAsync(summary.DealId, dialog.SelectedStatus);
         ShowStatus(result.Ok ? result.Message : result.Message, !result.Ok);
@@ -1606,11 +1617,17 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
     private async Task ReturnDealRequestAsync(DealSummaryDto summary)
     {
         if (_presenter is null) return;
-        if (MessageBox.Show(FindForm(), "Return this pending Closed request?",
-                "Return request", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+        var (dialogResult, reason) = ReasonDialog.Show(
+            FindForm(),
+            "Return Closed request",
+            "Return this pending Closed request? The parcel will become Available. Say what the agent should fix.",
+            true,
+            "Return request",
+            "Cancel");
+        if (dialogResult != DialogResult.OK)
             return;
-        var result = await _presenter.ReturnRequestAsync(summary.DealId);
-        ShowStatus(result.Message, true);
+        var result = await _presenter.ReturnRequestAsync(summary.DealId, reason);
+        ShowStatus(result.Message, !result.Ok);
         await RefreshSelectedDealSectionAsync();
         await RefreshListAsync();
     }

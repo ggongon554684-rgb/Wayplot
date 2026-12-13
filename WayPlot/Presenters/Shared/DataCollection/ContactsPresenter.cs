@@ -190,6 +190,16 @@ public sealed class ContactsPresenter(
         }
     }
 
+    public async Task<ServiceResult<IReadOnlyList<DocumentListItem>>> ListDocumentsForParcelAsync(Guid parcelId)
+    {
+        try { return await documents.ListForParcelAsync(parcelId); }
+        catch (Exception)
+        {
+            return ServiceResult<IReadOnlyList<DocumentListItem>>.Fail(
+                "Could not load parcel documents. Reload and try again.");
+        }
+    }
+
     public async Task<ServiceResult<DocumentListItem>> AddDocumentForDealAsync(AddDealDocumentRequest request)
     {
         try { return await documents.AddForDealAsync(request); }
@@ -239,8 +249,8 @@ public sealed class ContactsPresenter(
     public async Task<ServiceResult<DealListItem>> ConfirmClosedAsync(Guid dealId, ParcelStatus status) =>
         await deals.ConfirmClosedAsync(dealId, status);
 
-    public async Task<ServiceResult<DealListItem>> ReturnRequestAsync(Guid dealId) =>
-        await deals.ReturnRequestAsync(dealId);
+    public async Task<ServiceResult<DealListItem>> ReturnRequestAsync(Guid dealId, string? reviewNote = null) =>
+        await deals.ReturnRequestAsync(dealId, reviewNote);
 
     public async Task<ServiceResult<PaymentListItem>> RecordPaymentAsync(RecordPaymentRequest request) =>
         await deals.RecordPaymentAsync(request);

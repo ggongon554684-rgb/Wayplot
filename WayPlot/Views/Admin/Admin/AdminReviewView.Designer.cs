@@ -29,6 +29,7 @@ namespace WayPlot.Views.Admin.Admin
         private StyledButton btnStartComplaintReview;
         private StyledButton btnAssignComplaint;
         private StyledButton btnResolveComplaint;
+        private StyledButton btnViewDocuments;
         private ToolTip actionToolTip;
 
         protected override void Dispose(bool disposing)
@@ -62,6 +63,7 @@ namespace WayPlot.Views.Admin.Admin
             btnStartComplaintReview = new StyledButton();
             btnAssignComplaint = new StyledButton();
             btnResolveComplaint = new StyledButton();
+            btnViewDocuments = new StyledButton();
             actionToolTip = new ToolTip(components);
             root.SuspendLayout();
             body.SuspendLayout();
@@ -135,11 +137,12 @@ namespace WayPlot.Views.Admin.Admin
             actionsCard.Dock = DockStyle.Fill;
             actionsCard.Margin = new Padding(0, WayPlot.UI.Theme.SpaceMd, 0, 0);
             actions.Dock = DockStyle.Fill;
+            actions.AutoSize = true;
             actions.FlowDirection = FlowDirection.RightToLeft;
-            actions.WrapContents = false;
+            actions.WrapContents = true;
             foreach (var button in new[] { btnConfirmClosed, btnReturnClosed, btnConfirmPayment,
                          btnReturnPayment, btnApprove, btnMarkPaid, btnStartComplaintReview,
-                         btnAssignComplaint, btnResolveComplaint })
+                         btnAssignComplaint, btnResolveComplaint, btnViewDocuments })
             {
                 button.Margin = new Padding(WayPlot.UI.Theme.SpaceSm, 0, 0, 0);
                 actions.Controls.Add(button);
@@ -153,6 +156,7 @@ namespace WayPlot.Views.Admin.Admin
             btnStartComplaintReview.Text = "Start review";
             btnAssignComplaint.Text = "Assign complaint";
             btnResolveComplaint.Text = "Resolve complaint";
+            btnViewDocuments.Text = "Documents";
             actionsCard.Content.Controls.Add(actions);
 
             root.Controls.Add(headerCard, 0, 0);

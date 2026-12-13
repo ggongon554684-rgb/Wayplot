@@ -13,3 +13,6 @@ public sealed record TerminateDealApiRequest(
 
 public sealed record ReturnPaymentApiRequest(
     string? ReviewNote);
+
+public sealed record ReturnDealRequestApiRequest(
+    string? ReviewNote = null);

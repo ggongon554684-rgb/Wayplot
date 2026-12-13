@@ -388,7 +388,7 @@ public sealed class DealsCommissionsPayoutsDocumentsApiTests
         public Task<ServiceResult<IReadOnlyList<DealCandidateItem>>> ListCandidatesAsync() => throw new NotImplementedException();
         public Task<ServiceResult<DealListItem>> RequestClosedAsync(CreateDealRequest request) => throw new NotImplementedException();
         public Task<ServiceResult<DealListItem>> ConfirmClosedAsync(Guid dealId, ParcelStatus closingStatus) => throw new NotImplementedException();
-        public Task<ServiceResult<DealListItem>> ReturnRequestAsync(Guid dealId) => throw new NotImplementedException();
+        public Task<ServiceResult<DealListItem>> ReturnRequestAsync(Guid dealId, string? reviewNote = null) => throw new NotImplementedException();
         public Task<ServiceResult<DealListItem>> CancelDealAsync(Guid dealId, string reason, DealMoneyOutcome? moneyOutcome, decimal? refundedAmount) => throw new NotImplementedException();
         public Task<ServiceResult<DealListItem>> DefaultDealAsync(Guid dealId, string reason, DealMoneyOutcome? moneyOutcome, decimal? refundedAmount) => throw new NotImplementedException();
         public Task<ServiceResult<IReadOnlyList<DealPaymentDto>>> GetPaymentsAsync(Guid dealId) => throw new NotImplementedException();

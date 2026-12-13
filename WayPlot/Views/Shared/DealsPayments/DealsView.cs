@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Globalization;
 using WayPlot.domain.Common;
 using WayPlot.UI;
@@ -8,6 +9,7 @@ using WayPlot.domain.Entities;
 using WayPlot.Presenters.Shared.DealsPayments;
 using WayPlot.UI.Access;
 using WayPlot.UI.Controls;
+using WayPlot.UI.Dialogs;
 using WayPlot.UI.Forms;
 using WayPlot.UI.Infrastructure;
 using WayPlot.UI.Layout;
@@ -70,6 +72,7 @@ public partial class DealsView : UserControl, IDealsView, IScreenView
         btnRecordPayment.Click += (_, _) => AsyncUiEvent.Run(this, RecordPaymentAsync, "Could not record the payment. Try again.");
         btnLandownerPayouts.Click += (_, _) => AsyncUiEvent.Run(this, OpenLandownerPayoutsAsync, "Could not load landowner payouts. Try again.");
         btnDocuments.Click += (_, _) => AsyncUiEvent.Run(this, OpenDocumentsAsync, "Could not load deal documents. Try again.");
+        btnStatementOfAccount.Click += (_, _) => AsyncUiEvent.Run(this, ExportStatementOfAccountAsync, "Could not export the statement of account. Try again.");
         btnConfirmPayment.Click += (_, _) => AsyncUiEvent.Run(this, ConfirmPaymentAsync, "Could not confirm the payment. Try again.");
         btnReturnPayment.Click += (_, _) => AsyncUiEvent.Run(this, ReturnPaymentAsync, "Could not return the payment. Try again.");
 
@@ -201,7 +204,11 @@ public partial class DealsView : UserControl, IDealsView, IScreenView
     private async Task ConfirmClosedAsync()
     {
         if (_presenter is null || SelectedDealId is not { } dealId) return;
+        var (dealDocs, parcelDocs) = await _presenter.LoadClosingDocumentsAsync(dealId);
+        if (IsDisposed) return;
+
         using var dialog = new ConfirmClosedDialog();
+        dialog.SetClosingDocuments(dealDocs, parcelDocs);
         if (dialog.ShowDialog(FindForm()) != DialogResult.OK) return;
 
         var result = await _presenter.ConfirmClosedAsync(dealId, dialog.SelectedStatus);
@@ -217,15 +224,17 @@ public partial class DealsView : UserControl, IDealsView, IScreenView
     private async Task ReturnRequestAsync()
     {
         if (_presenter is null || SelectedDealId is not { } dealId) return;
-        if (MessageBox.Show(
-                FindForm(),
-                "Return this pending Closed request? The parcel will become Available.",
-                "Return request",
-                MessageBoxButtons.YesNo,
-                MessageBoxIcon.Question) != DialogResult.Yes)
+        var (dialogResult, reason) = ReasonDialog.Show(
+            FindForm(),
+            "Return Closed request",
+            "Return this pending Closed request? The parcel will become Available. Say what the agent should fix.",
+            true,
+            "Return request",
+            "Cancel");
+        if (dialogResult != DialogResult.OK)
             return;
 
-        var result = await _presenter.ReturnRequestAsync(dealId);
+        var result = await _presenter.ReturnRequestAsync(dealId, reason);
         if (IsDisposed) return;
         if (!result.Ok)
         {
@@ -299,12 +308,16 @@ public partial class DealsView : UserControl, IDealsView, IScreenView
         using var dialog = new RecordPaymentDialog
         {
             Deal = deal,
-            SaveHandler = presenter.RecordPaymentAsync
+            SaveHandler = presenter.RecordPaymentAsync,
+            AttachProofHandler = presenter.AddDocumentForDealAsync
         };
         if (dialog.ShowDialog(FindForm()) != DialogResult.OK || dialog.Result is not { } result || !result.Ok)
             return;
 
-        await presenter.LoadAsync(result.Message);
+        var status = string.IsNullOrWhiteSpace(dialog.ProofAttachmentNote)
+            ? result.Message
+            : $"{result.Message} {dialog.ProofAttachmentNote}";
+        await presenter.LoadAsync(status);
         await presenter.LoadPaymentsAsync(deal.Id);
     }
 
@@ -668,8 +681,65 @@ public partial class DealsView : UserControl, IDealsView, IScreenView
             actions.LandownerPayouts.Enabled, actions.LandownerPayouts.DisabledReason, readOnly));
         Apply(btnDocuments, DealActionPresentation.Documents(actions.Documents.Visible,
             actions.Documents.Enabled, actions.Documents.DisabledReason, readOnly));
+        var selected = SelectedDeal;
+        ButtonStyle.ApplyAvailability(
+            [new ButtonAvailability(btnStatementOfAccount, _presenter is not null, selected is { IsConfirmed: true },
+                selected is null ? "Select a confirmed deal first."
+                    : !selected.IsConfirmed ? "Confirm the Closed request before exporting a statement of account."
+                    : null,
+                ButtonKind.Secondary)],
+            actionToolTip);
         ApplyCompactActionPadding();
         screen.RefreshFilterLayout();
+    }
+
+    private async Task ExportStatementOfAccountAsync()
+    {
+        if (_presenter is null || SelectedDeal is not { } deal) return;
+        var built = await _presenter.BuildStatementOfAccountAsync(deal);
+        if (IsDisposed) return;
+        if (!built.Ok || string.IsNullOrWhiteSpace(built.Value))
+        {
+            ShowStatus(built.Message, true);
+            return;
+        }
+
+        using var save = new SaveFileDialog
+        {
+            Title = "Save Statement of Account",
+            Filter = "HTML file (*.html)|*.html",
+            FileName = $"SOA_{SafeFileNamePart(deal.ContactName)}_{SafeFileNamePart(deal.ParcelLabel)}.html"
+        };
+        if (save.ShowDialog(FindForm()) != DialogResult.OK)
+            return;
+
+        await File.WriteAllTextAsync(save.FileName, built.Value);
+        if (IsDisposed) return;
+        ShowStatus($"Saved Statement of Account to {Path.GetFileName(save.FileName)}.", false);
+        if (MessageBox.Show(
+                FindForm(),
+                "Statement of Account saved. Open it in your browser so you can print or save as PDF?",
+                "Statement of Account",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question) == DialogResult.Yes)
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo(save.FileName) { UseShellExecute = true });
+            }
+            catch (Exception)
+            {
+                if (!IsDisposed)
+                    ShowStatus($"Saved to {save.FileName}. Open it from File Explorer to print.", false);
+            }
+        }
+    }
+
+    private static string SafeFileNamePart(string text)
+    {
+        var invalid = Path.GetInvalidFileNameChars();
+        return string.Concat((text ?? string.Empty).Trim().Select(ch => invalid.Contains(ch) ? '_' : ch))
+            .Replace(' ', '_');
     }
 
     /// <summary>

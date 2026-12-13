@@ -45,7 +45,8 @@ public sealed class DealsPresenter(
     ICurrentUser user,
     IPipelineStageProvider pipelineStages,
     ITenantFeatures? features = null,
-    IStaffService? staff = null)
+    IStaffService? staff = null,
+    ICompanyProfileService? companyProfile = null)
 {
     private int _latest;
     private int _latestPayments;
@@ -93,6 +94,28 @@ public sealed class DealsPresenter(
         {
             return ServiceResult<IReadOnlyList<DocumentListItem>>.Fail(
                 "Could not load deal documents. Reload and try again.");
+        }
+    }
+
+    public async Task<(IReadOnlyList<DocumentListItem> DealDocs, IReadOnlyList<DocumentListItem> ParcelDocs)> LoadClosingDocumentsAsync(
+        Guid dealId)
+    {
+        try
+        {
+            var dealDocs = await documents.ListForDealAsync(dealId);
+            IReadOnlyList<DocumentListItem> parcelDocs = [];
+            var summary = await deals.GetDealSummaryAsync(dealId);
+            if (summary.Ok && summary.Value is not null)
+            {
+                var parcelResult = await documents.ListForParcelAsync(summary.Value.ParcelId);
+                if (parcelResult.Ok && parcelResult.Value is not null)
+                    parcelDocs = parcelResult.Value;
+            }
+            return (dealDocs.Ok && dealDocs.Value is not null ? dealDocs.Value : [], parcelDocs);
+        }
+        catch (Exception)
+        {
+            return ([], []);
         }
     }
 
@@ -191,11 +214,11 @@ public sealed class DealsPresenter(
         }
     }
 
-    public async Task<ServiceResult<DealListItem>> ReturnRequestAsync(Guid dealId)
+    public async Task<ServiceResult<DealListItem>> ReturnRequestAsync(Guid dealId, string? reviewNote = null)
     {
         try
         {
-            return await deals.ReturnRequestAsync(dealId);
+            return await deals.ReturnRequestAsync(dealId, reviewNote);
         }
         catch (Exception)
         {
@@ -343,6 +366,40 @@ public sealed class DealsPresenter(
         {
             return ServiceResult<PaymentListItem>.Fail(
                 "The payment could not be returned. Reload and try again.");
+        }
+    }
+
+    public async Task<ServiceResult<string>> BuildStatementOfAccountAsync(DealListItem deal)
+    {
+        ArgumentNullException.ThrowIfNull(deal);
+        if (!deal.IsConfirmed)
+            return ServiceResult<string>.Fail("Confirm the Closed request before exporting a statement of account.");
+
+        try
+        {
+            var summary = await deals.GetDealSummaryAsync(deal.Id);
+            if (!summary.Ok || summary.Value is null)
+                return ServiceResult<string>.Fail(summary.Message);
+
+            var payments = await deals.GetPaymentsAsync(deal.Id);
+            if (!payments.Ok || payments.Value is null)
+                return ServiceResult<string>.Fail(payments.Message);
+
+            string? companyName = null;
+            if (companyProfile is not null)
+            {
+                var profile = await companyProfile.GetAsync();
+                if (profile.Ok && profile.Value?.Current is { } current)
+                    companyName = current.Name;
+            }
+
+            var html = StatementOfAccountBuilder.BuildHtml(
+                deal, summary.Value, payments.Value, companyName, DateTime.Now);
+            return ServiceResult<string>.Success(html, "Statement of account prepared.");
+        }
+        catch (Exception)
+        {
+            return ServiceResult<string>.Fail("The statement of account could not be prepared. Try again.");
         }
     }
 

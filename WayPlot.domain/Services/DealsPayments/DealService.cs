@@ -474,28 +474,41 @@ public sealed class DealService(
         return ServiceResult<DealListItem>.Success(ToListItem(deal), $"Deal confirmed as {closingStatus}; lead closed.");
     }
 
-    public async Task<ServiceResult<DealListItem>> ReturnRequestAsync(Guid dealId)
+    public async Task<ServiceResult<DealListItem>> ReturnRequestAsync(Guid dealId, string? reviewNote = null)
     {
         var permission = access.RequireTenantAdmin("return a Closed request");
         if (!permission.Ok)
             return ServiceResult<DealListItem>.Fail(permission.Message);
+
+        var cleanedNote = string.IsNullOrWhiteSpace(reviewNote) ? null : reviewNote.Trim();
+        if (cleanedNote?.Length > 500)
+            return ServiceResult<DealListItem>.Fail("The return reason must be 500 characters or fewer.");
 
         await pipelineStages.EnsureLoadedAsync();
         await using var uow = uowFactory.Create();
         var deal = await uow.Deals.GetAsync(dealId);
         if (deal is null)
             return ServiceResult<DealListItem>.Fail("That deal was not found.");
-        var leadPermission = access.RequireLeadMutation(deal.Lead, "return a Closed request");
-        if (!leadPermission.Ok)
-            return ServiceResult<DealListItem>.Fail(leadPermission.Message);
         if (deal.Status != DealStatus.Current || deal.ConfirmedAtUtc is not null || !deal.IsActive || !deal.Lead.CloseRequested)
             return ServiceResult<DealListItem>.Fail("Only a pending Closed request can be returned.");
 
+        var now = clock.UtcNow;
         deal.Status = DealStatus.Cancelled;
         deal.IsActive = false;
         deal.Lead.CloseRequested = false;
-        deal.Lead.LastActivityAtUtc = clock.UtcNow;
+        deal.Lead.LastActivityAtUtc = now;
         SetParcelStatus(deal, ParcelStatus.Available);
+        uow.StageHistories.Add(new StageHistory
+        {
+            LeadId = deal.LeadId,
+            FromStage = deal.Lead.Stage,
+            ToStage = deal.Lead.Stage,
+            ChangedAtUtc = now,
+            ChangedByStaffId = user.UserId,
+            Note = cleanedNote is null
+                ? "Closed request returned"
+                : $"Closed request returned: {cleanedNote}"
+        });
         var payoutEvents = await commissions.HandleDealEndedAsync(uow, deal.Id, deal.Lead.LastActivityAtUtc);
         try
         {
