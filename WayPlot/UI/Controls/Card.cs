@@ -28,6 +28,7 @@ public class Card : RoundedPanel
             // A long title ellipsizes instead of being cut mid-glyph in a narrow card.
             AutoEllipsis = true,
             Height = LogicalToDeviceUnits(40),
+            UseMnemonic = false,
             Visible = false
         };
         _content = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Surface };

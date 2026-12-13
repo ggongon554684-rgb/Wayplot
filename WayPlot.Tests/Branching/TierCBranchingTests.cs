@@ -517,6 +517,44 @@ public sealed class TierCBranchingTests
     private static T? FindByAccessibleName<T>(Control root, string name) where T : Control =>
         AllControls(root).OfType<T>().FirstOrDefault(control => control.AccessibleName == name);
 
+    private static T Field<T>(object target, string name) =>
+        (T)target.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(target)!;
+
+    [Fact]
+    public void BranchesView_renders_non_collapsed_header_and_split_cards_and_keeps_ampersand_literal()
+    {
+        using var view = new WayPlot.Views.Shared.Branching.BranchesView { Size = new Size(1366, 768) };
+        view.CreateControl();
+        view.PerformLayout();
+
+        var headerCard = Field<WayPlot.UI.Controls.Card>(view, "headerCard");
+        Assert.True(headerCard.Height >= 56, $"headerCard collapsed to {headerCard.Height}px.");
+        Assert.True(headerCard.Content.Height >= 30, $"headerCard.Content collapsed to {headerCard.Content.Height}px.");
+        foreach (var name in new[] { "btnNewBranch", "btnRename", "btnDeactivate", "btnTransferParcel", "btnRefresh", "txtSearch" })
+        {
+            var control = Field<Control>(view, name);
+            Assert.True(control.Width > 0 && control.Height > 0, $"{name} has zero bounds {control.Bounds}.");
+            Assert.True(control.Bottom <= headerCard.Content.ClientSize.Height + 2,
+                $"{name} bottom ({control.Bottom}) clipped in headerCard.Content ({headerCard.Content.ClientSize.Height}).");
+        }
+
+        var splitCard = Field<WayPlot.UI.Controls.Card>(view, "splitCard");
+        Assert.True(splitCard.Height >= 110, $"splitCard collapsed to {splitCard.Height}px.");
+        Assert.True(splitCard.Content.Height >= 60, $"splitCard.Content collapsed to {splitCard.Content.Height}px.");
+        foreach (var name in new[] { "lblSplitNote", "nudCompany", "nudBranchShare", "nudAgentShare", "btnSaveSplit" })
+        {
+            var control = Field<Control>(view, name);
+            Assert.True(control.Width > 0 && control.Height > 0, $"{name} has zero bounds {control.Bounds}.");
+            Assert.True(control.Bottom <= splitCard.Content.ClientSize.Height + 2,
+                $"{name} bottom ({control.Bottom}) clipped in splitCard.Content ({splitCard.Content.ClientSize.Height}).");
+        }
+
+        var agentsCard = Field<WayPlot.UI.Controls.Card>(view, "agentsCard");
+        var titleLabel = agentsCard.Controls.OfType<Label>().Single();
+        Assert.Equal("Branch agents & manager", titleLabel.Text);
+        Assert.False(titleLabel.UseMnemonic);
+    }
+
     [Fact]
     public async Task PipelineBoard_tier_c_filters_by_branch_populates_branch_name_and_blocks_cross_branch_manager()
     {

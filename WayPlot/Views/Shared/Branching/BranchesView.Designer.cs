@@ -124,6 +124,10 @@ namespace WayPlot.Views.Shared.Branching
             headerCard.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             headerCard.Title = string.Empty;
             headerCard.Margin = new Padding(0, 0, 0, Theme.SpaceMd);
+            headerCard.Content.Dock = DockStyle.Top;
+            headerCard.Content.AutoSize = true;
+            headerCard.Content.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            headerCard.Content.Margin = Padding.Empty;
 
             headerBody.Dock = DockStyle.Top;
             headerBody.AutoSize = true;
@@ -146,32 +150,32 @@ namespace WayPlot.Views.Shared.Branching
             btnNewBranch.Text = "New branch";
             btnNewBranch.Kind = ButtonKind.Primary;
             btnNewBranch.Width = 112;
-            btnNewBranch.Margin = new Padding(0, 0, Theme.SpaceSm, 0);
+            btnNewBranch.Margin = new Padding(0, 0, Theme.SpaceSm, Theme.SpaceXs);
             btnNewBranch.Name = "btnNewBranch";
 
             btnRename.Text = "Rename";
             btnRename.Kind = ButtonKind.Secondary;
             btnRename.Width = 96;
-            btnRename.Margin = new Padding(0, 0, Theme.SpaceSm, 0);
+            btnRename.Margin = new Padding(0, 0, Theme.SpaceSm, Theme.SpaceXs);
             btnRename.Name = "btnRename";
 
             btnDeactivate.Text = "Deactivate";
             btnDeactivate.Kind = ButtonKind.Danger;
             btnDeactivate.Width = 104;
-            btnDeactivate.Margin = new Padding(0, 0, Theme.SpaceSm, 0);
+            btnDeactivate.Margin = new Padding(0, 0, Theme.SpaceSm, Theme.SpaceXs);
             btnDeactivate.Name = "btnDeactivate";
 
             btnTransferParcel.Text = "Transfer parcel...";
             btnTransferParcel.Kind = ButtonKind.Secondary;
             btnTransferParcel.Width = 136;
-            btnTransferParcel.Margin = new Padding(0, 0, Theme.SpaceSm, 0);
+            btnTransferParcel.Margin = new Padding(0, 0, Theme.SpaceSm, Theme.SpaceXs);
             btnTransferParcel.Name = "btnTransferParcel";
             btnTransferParcel.AccessibleName = "Transfer the selected parcel to another branch";
 
             btnRefresh.Text = "Refresh";
             btnRefresh.Kind = ButtonKind.Secondary;
             btnRefresh.Width = 92;
-            btnRefresh.Margin = Padding.Empty;
+            btnRefresh.Margin = new Padding(0, 0, 0, Theme.SpaceXs);
             btnRefresh.Name = "btnRefresh";
 
             headerActions.Controls.Add(btnNewBranch);
@@ -221,6 +225,7 @@ namespace WayPlot.Views.Shared.Branching
             listCard.Dock = DockStyle.Fill;
             listCard.Title = "Branches";
             listCard.Margin = new Padding(0, 0, Theme.SpaceMd, 0);
+            listCard.Content.Padding = new Padding(0, Theme.SpaceSm, 0, 0);
 
             ConfigureGrid(gridBranches, "gridBranches", "Branches list");
             listCard.Content.Controls.Add(gridBranches);
@@ -240,8 +245,8 @@ namespace WayPlot.Views.Shared.Branching
             detailStack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             detailStack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             detailStack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            detailStack.RowStyles.Add(new RowStyle(SizeType.Absolute, 210F));
-            detailStack.RowStyles.Add(new RowStyle(SizeType.Absolute, 210F));
+            detailStack.RowStyles.Add(new RowStyle(SizeType.Absolute, 240F));
+            detailStack.RowStyles.Add(new RowStyle(SizeType.Absolute, 240F));
 
             summarySection.Heading = "Branch overview";
             summarySection.Dock = DockStyle.Top;
@@ -253,6 +258,11 @@ namespace WayPlot.Views.Shared.Branching
             splitCard.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             splitCard.Title = "Commission split";
             splitCard.Margin = new Padding(0, 0, 0, Theme.SpaceMd);
+            splitCard.Content.Dock = DockStyle.Top;
+            splitCard.Content.AutoSize = true;
+            splitCard.Content.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            splitCard.Content.Margin = Padding.Empty;
+            splitCard.Content.Padding = new Padding(0, Theme.SpaceSm, 0, 0);
 
             splitLayout.Dock = DockStyle.Top;
             splitLayout.AutoSize = true;
@@ -361,6 +371,7 @@ namespace WayPlot.Views.Shared.Branching
             agentsCard.Dock = DockStyle.Fill;
             agentsCard.Title = "Branch agents & manager";
             agentsCard.Margin = new Padding(0, 0, 0, Theme.SpaceMd);
+            agentsCard.Content.Padding = new Padding(0, Theme.SpaceSm, 0, 0);
             ConfigureGrid(gridAgents, "gridAgents", "Branch agents and manager");
             agentsCard.Content.Controls.Add(gridAgents);
 
@@ -368,6 +379,7 @@ namespace WayPlot.Views.Shared.Branching
             parcelsCard.Dock = DockStyle.Fill;
             parcelsCard.Title = "Branch parcels";
             parcelsCard.Margin = Padding.Empty;
+            parcelsCard.Content.Padding = new Padding(0, Theme.SpaceSm, 0, 0);
             ConfigureGrid(gridParcels, "gridParcels", "Branch parcels");
             parcelsCard.Content.Controls.Add(gridParcels);
 
@@ -421,6 +433,7 @@ namespace WayPlot.Views.Shared.Branching
             grid.Name = name;
             grid.AccessibleName = accessibleName;
             grid.Dock = DockStyle.Fill;
+            Theme.StyleGrid(grid);
             grid.AllowUserToAddRows = false;
             grid.AllowUserToDeleteRows = false;
             grid.AllowUserToResizeRows = false;
@@ -429,9 +442,6 @@ namespace WayPlot.Views.Shared.Branching
             grid.RowHeadersVisible = false;
             grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
             grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
-            grid.BackgroundColor = Theme.Surface;
-            grid.BorderStyle = BorderStyle.None;
-            grid.Font = Theme.Body;
         }
 
         private static void ConfigurePercent(NumericUpDown input, string name, string accessibleName)
