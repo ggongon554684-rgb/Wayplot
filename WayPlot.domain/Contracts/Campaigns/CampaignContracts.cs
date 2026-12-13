@@ -82,7 +82,8 @@ public sealed record CampaignDraft(
     string Reason = "",
     string? OriginKpiKey = null,
     string? OriginRowKey = null,
-    CampaignGoal? Goal = null);
+    CampaignGoal? Goal = null,
+    bool DeferAudience = false);
 
 /// <summary>
 /// The first step of a campaign: a name, why it exists and how it would reach people. An audience is
@@ -98,7 +99,8 @@ public sealed record CampaignCreateRequest(
     DateTime? ValidToUtc = null,
     string? OriginKpiKey = null,
     string? OriginRowKey = null,
-    CampaignGoal? Goal = null);
+    CampaignGoal? Goal = null,
+    bool DeferAudience = false);
 
 /// <summary>A delete always says why. <see cref="CampaignDeletionReason.Other"/> needs a note.</summary>
 public sealed record CampaignDeleteRequest(
@@ -173,7 +175,8 @@ public sealed record CampaignDetail(
     CampaignGoal? Goal = null,
     string? BaselineSnapshot = null,
     DateTime? DeletedAtUtc = null,
-    string? MetricsSnapshotAtDelete = null);
+    string? MetricsSnapshotAtDelete = null,
+    bool AudienceFilterSet = false);
 
 /// <summary>The text a person copies for a payment reminder. The app prepares it and never sends it.</summary>
 public sealed record PaymentReminderText(Guid DealId, Guid ContactId, string Address, string Text);

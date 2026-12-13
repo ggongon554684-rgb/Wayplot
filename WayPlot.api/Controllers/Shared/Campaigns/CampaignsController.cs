@@ -58,7 +58,7 @@ public sealed class CampaignsController(ICampaignService campaigns) : Controller
         ServiceResultEnvelope<CampaignDeletionBasis>.From(await campaigns.GetDeletionBasisAsync(id));
 
     [HttpPost("{id:guid}/delete")]
-    [Authorize(Roles = Roles.Agent)]
+    [Authorize(Roles = $"{Roles.Agent},{Roles.TenantAdmin}")]
     public async Task<ServiceResultEnvelope<bool>> DeleteAsync(
         Guid id, [FromBody] CampaignDeleteRequest request) =>
         ServiceResultEnvelope<bool>.From(await campaigns.DeleteAsync(id, request));

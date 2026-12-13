@@ -57,10 +57,19 @@ public sealed record BiChart(
 /// The dashboard card and row a campaign was started from. The campaign stores both, so a later
 /// reader can tell which number prompted the offer.
 /// </summary>
-public sealed record BiCampaignSeed(string KpiKey, string RowKey, string Title, string Note)
+public sealed record BiCampaignSeed(
+    string KpiKey,
+    string RowKey,
+    string Title,
+    string Note,
+    string? CampaignName = null,
+    LeadSource? SuggestedSource = null,
+    string? SuggestedParcelLabel = null)
 {
-    /// <summary>The name a new campaign starts with, from the card that started it.</summary>
-    public string SuggestedName => $"{Title} — {Note}";
+    /// <summary>The name a new campaign starts with, from the segment or card that started it.</summary>
+    public string SuggestedName => string.IsNullOrWhiteSpace(CampaignName)
+        ? $"{Title} — {Note}"
+        : CampaignName;
 }
 
 /// <summary>A drilldown table column. Numeric columns are right-aligned by the dialog.</summary>

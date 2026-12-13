@@ -8,6 +8,7 @@ using WayPlot.UI.Controls;
 using WayPlot.UI.Dialogs;
 using WayPlot.UI.Forms;
 using WayPlot.UI.Infrastructure;
+using WayPlot.Views.Admin.Branching;
 
 namespace WayPlot.Views.Shared.Branching;
 

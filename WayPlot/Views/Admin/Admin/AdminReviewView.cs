@@ -10,7 +10,7 @@ using WayPlot.UI.Controls;
 using WayPlot.UI.Dialogs;
 using WayPlot.UI.Forms;
 using WayPlot.UI.Infrastructure;
-using WayPlot.Views.Shared.DealsPayments;
+using WayPlot.Views.Admin.DealsPayments;
 
 namespace WayPlot.Views.Admin.Admin;
 

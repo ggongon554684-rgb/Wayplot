@@ -354,7 +354,8 @@ public sealed class CampaignService(
                 SelectedAtUtc = now
             };
             uow.Campaigns.AddAudience(row);
-            campaign.Audience.Add(row);
+            if (!campaign.Audience.Contains(row))
+                campaign.Audience.Add(row);
         }
     }
 
@@ -380,7 +381,8 @@ public sealed class CampaignService(
                 ParcelId = parcelId
             };
             uow.Campaigns.AddFilterParcel(row);
-            campaign.FilterParcels.Add(row);
+            if (!campaign.FilterParcels.Contains(row))
+                campaign.FilterParcels.Add(row);
         }
 
         foreach (var existing in await uow.Campaigns.ListFilterTemperaturesAsync(campaign.Id))
@@ -398,7 +400,8 @@ public sealed class CampaignService(
                 Temperature = temperature
             };
             uow.Campaigns.AddFilterTemperature(row);
-            campaign.FilterTemperatures.Add(row);
+            if (!campaign.FilterTemperatures.Contains(row))
+                campaign.FilterTemperatures.Add(row);
         }
     }
 
@@ -485,10 +488,22 @@ public sealed class CampaignService(
                 // A goal may be set, changed or cleared here. Changing it re-reads the baseline, so
                 // the comparison always starts from a figure that was true when the goal was chosen.
                 await ApplyGoalAsync(uow, scope.Value, campaign, draft.Goal, clock.UtcNow);
+                await ReplacePromotionsAsync(uow, campaign, draft.Promotions);
+
+                if (draft.DeferAudience)
+                {
+                    if (draft.Id is null)
+                        campaign.AudienceFilterSet = false;
+
+                    await uow.SaveAsync();
+                    saved = campaign;
+                    result = ServiceResult<CampaignDetail>.Success(ToDetail(campaign),
+                        "Campaign saved as a draft. Choose its audience next.");
+                    return;
+                }
 
                 var filter = draft.Filter ?? CampaignAudienceFilter.Everyone;
                 await ReplaceFilterAsync(uow, campaign, filter);
-                await ReplacePromotionsAsync(uow, campaign, draft.Promotions);
 
                 var candidates = await CandidatesAsync(uow, scope.Value);
                 var eligible = CampaignAudience.Eligible(
@@ -937,7 +952,9 @@ public sealed class CampaignService(
             await uow.SaveAsync();
 
             var logs = await uow.MessageLogs.ListByCampaignAsync(campaign.Id);
-            var names = candidates.ToDictionary(candidate => candidate.ContactId, candidate => candidate.Name);
+            var names = candidates
+                .GroupBy(candidate => candidate.ContactId)
+                .ToDictionary(group => group.Key, group => group.First().Name);
             var recipients = logs
                 .Where(log => log.Status != MessageLogStatus.Failed)
                 .Select(log => new CampaignRecipient(
@@ -1414,7 +1431,7 @@ public sealed class CampaignService(
         campaign.Reason, campaign.OriginKpiKey, campaign.OriginRowKey,
         campaign.DeletionReason, campaign.DeletionNote, null,
         GoalOf(campaign), campaign.BaselineSnapshot,
-        campaign.DeletedAtUtc, campaign.MetricsSnapshotAtDelete);
+        campaign.DeletedAtUtc, campaign.MetricsSnapshotAtDelete, campaign.AudienceFilterSet);
 
     /// <summary>Reconstructs the typed audience filter from normalized filter columns and junction rows.</summary>
     public static CampaignAudienceFilter FilterOf(Campaign campaign)
@@ -1641,7 +1658,8 @@ public sealed class CampaignService(
                 Label = label
             };
             uow.Campaigns.AddPromotion(row);
-            campaign.Promotions.Add(row);
+            if (!campaign.Promotions.Contains(row))
+                campaign.Promotions.Add(row);
         }
     }
 }

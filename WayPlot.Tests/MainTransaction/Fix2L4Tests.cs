@@ -24,6 +24,7 @@ using WayPlot.UI.Controls;
 using WayPlot.UI.Presentation;
 using WayPlot.Views.Shared.DataCollection;
 using WayPlot.Views.Shared.MainTransaction;
+using WayPlot.Views.Staff.MainTransaction;
 
 namespace WayPlot.Tests.MainTransaction;
 

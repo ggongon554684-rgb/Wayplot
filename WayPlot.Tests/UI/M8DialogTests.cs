@@ -10,6 +10,7 @@ using WayPlot.domain.Entities;
 using WayPlot.UI.Forms;
 using WayPlot.Views.Shared.Common;
 using WayPlot.Views.Shared.MainTransaction;
+using WayPlot.Views.Staff.MainTransaction;
 
 namespace WayPlot.Tests.UI;
 

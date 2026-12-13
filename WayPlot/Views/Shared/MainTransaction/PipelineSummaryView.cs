@@ -13,6 +13,8 @@ using WayPlot.UI.Forms;
 using WayPlot.UI.Infrastructure;
 using WayPlot.UI.Layout;
 using WayPlot.UI.Presentation;
+using WayPlot.Views.Admin.BusinessIntelligence;
+using WayPlot.Views.Admin.MainTransaction;
 
 namespace WayPlot.Views.Shared.MainTransaction;
 

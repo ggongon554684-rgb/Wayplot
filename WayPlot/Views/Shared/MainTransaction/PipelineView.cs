@@ -13,7 +13,10 @@ using WayPlot.Presenters.Shared.MainTransaction;
 using WayPlot.UI.Controls;
 using WayPlot.UI.Forms;
 using WayPlot.UI.Infrastructure;
+using WayPlot.Views.Admin.MainTransaction;
 using WayPlot.Views.Shared.DealsPayments;
+using WayPlot.Views.Staff.DealsPayments;
+using WayPlot.Views.Staff.MainTransaction;
 
 namespace WayPlot.Views.Shared.MainTransaction;
 

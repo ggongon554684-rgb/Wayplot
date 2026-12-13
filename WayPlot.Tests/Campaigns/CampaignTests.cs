@@ -1,4 +1,7 @@
 using System.Data;
+using System.Reflection;
+using Microsoft.AspNetCore.Authorization;
+using WayPlot.api.Controllers.Shared.Campaigns;
 using WayPlot.domain.Common;
 using WayPlot.domain.Entities;
 using WayPlot.domain.Events;
@@ -1016,6 +1019,93 @@ public sealed class CampaignTests
         Assert.Equal(0, basis.Value.RepliesAfterSend);
     }
 
+    [Fact]
+    public async Task Saving_a_draft_with_deferred_audience_keeps_audience_unset_until_step2()
+    {
+        var harness = new Harness();
+        harness.AddLead("Maria Reyes", consentSms: true);
+
+        var saved = await harness.Service.SaveCampaignAsync(
+            Draft() with { DeferAudience = true });
+
+        Assert.True(saved.Ok, saved.Message);
+        Assert.False(saved.Value!.AudienceFilterSet);
+        Assert.Equal(0, saved.Value.RecipientCount);
+        Assert.Contains("Choose its audience next", saved.Message, StringComparison.OrdinalIgnoreCase);
+
+        // Step 2 must still run before the draft can be submitted.
+        var prematureSubmit = await harness.Service.SubmitAsync(saved.Value.Id, saved.Value.Version);
+        Assert.False(prematureSubmit.Ok);
+        Assert.Contains("audience", prematureSubmit.Message, StringComparison.OrdinalIgnoreCase);
+
+        var withAudience = await harness.Service.SaveAudienceAsync(
+            saved.Value.Id, new CampaignAudienceSaveRequest(saved.Value.Version, CampaignAudienceFilter.Everyone));
+        Assert.True(withAudience.Ok, withAudience.Message);
+        Assert.True(withAudience.Value!.AudienceFilterSet);
+        Assert.Equal(1, withAudience.Value.RecipientCount);
+
+        var submitted = await harness.Service.SubmitAsync(withAudience.Value.Id, withAudience.Value.Version);
+        Assert.True(submitted.Ok, submitted.Message);
+    }
+
+    [Fact]
+    public async Task Exporting_succeeds_when_a_contact_has_multiple_leads()
+    {
+        var harness = new Harness();
+        var contact = harness.AddLead("Maria Reyes", consentSms: true);
+        harness.Leads.Rows.Add(new Lead
+        {
+            Id = Guid.NewGuid(),
+            ContactId = contact.Id,
+            Contact = contact,
+            ParcelId = Guid.NewGuid(),
+            Stage = LeadStage.Viewing,
+            LastActivityAtUtc = Now,
+            AssignedStaffId = AgentId
+        });
+
+        var approved = await harness.ApprovedCampaignAsync();
+        var exported = await harness.Service.ExportAsync(approved.Id);
+
+        Assert.True(exported.Ok, exported.Message);
+        var recipient = Assert.Single(exported.Value!.Recipients);
+        Assert.Equal("Maria Reyes", recipient.Name);
+    }
+
+    [Fact]
+    public async Task Saving_audience_does_not_double_count_when_repository_attaches_navigation_like_ef()
+    {
+        var harness = new Harness();
+        harness.Campaigns.SimulateEfFixup = true;
+        harness.AddLead("Maria Reyes", consentSms: true);
+
+        var saved = await harness.Service.SaveCampaignAsync(Draft() with { DeferAudience = true });
+        Assert.True(saved.Ok, saved.Message);
+
+        var withAudience = await harness.Service.SaveAudienceAsync(
+            saved.Value!.Id, new CampaignAudienceSaveRequest(saved.Value.Version, CampaignAudienceFilter.Everyone));
+
+        Assert.True(withAudience.Ok, withAudience.Message);
+        Assert.Equal(1, withAudience.Value!.RecipientCount);
+        Assert.Single(harness.Campaigns.Rows.Single().Audience);
+    }
+
+    [Fact]
+    public void Delete_endpoint_authorizes_both_agent_and_tenant_admin()
+    {
+        var method = typeof(CampaignsController).GetMethod(nameof(CampaignsController.DeleteAsync));
+        Assert.NotNull(method);
+
+        var authorize = method!.GetCustomAttribute<AuthorizeAttribute>();
+        Assert.NotNull(authorize);
+
+        var allowed = authorize!.Roles!.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        Assert.Contains(Roles.Agent, allowed);
+        Assert.Contains(Roles.TenantAdmin, allowed);
+        Assert.DoesNotContain(Roles.BranchManager, allowed);
+        Assert.DoesNotContain(Roles.SuperAdmin, allowed);
+    }
+
     // ---- fakes -------------------------------------------------------------------------------------
 
     private sealed class FakeUnitOfWork(
@@ -1151,7 +1241,14 @@ public sealed class CampaignTests
             Task.FromResult<IReadOnlyList<CampaignAudienceMember>>(
                 Audience.Where(row => row.CampaignId == campaignId).ToList());
 
-        public void AddAudience(CampaignAudienceMember member) => Audience.Add(member);
+        public bool SimulateEfFixup { get; set; }
+
+        public void AddAudience(CampaignAudienceMember member)
+        {
+            Audience.Add(member);
+            if (SimulateEfFixup && member.Campaign is not null)
+                member.Campaign.Audience.Add(member);
+        }
 
         public void RemoveAudience(CampaignAudienceMember member) => Audience.Remove(member);
 

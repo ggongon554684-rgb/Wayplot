@@ -1,6 +1,7 @@
 using WayPlot.UI;
 using WayPlot.domain.Contracts.BusinessIntelligence;
 using WayPlot.domain.Entities;
+using WayPlot.domain.Services.BusinessIntelligence;
 using WayPlot.UI.Controls;
 using WayPlot.UI.Dialogs;
 
@@ -13,10 +14,9 @@ namespace WayPlot.Views.Shared.BusinessIntelligence;
 public partial class BiChartDetailDialog : DialogBase
 {
     private IReadOnlyList<BiDrillRow> _rows = [];
+    private BiDrilldown? _drilldown;
     private Func<BiDrillRow, string>? _explain;
     private Func<BiDrillRow, bool>? _canOpen;
-    private string _key = string.Empty;
-    private string _title = string.Empty;
     private readonly StyledButton _createCampaign;
 
     public BiChartDetailDialog()
@@ -63,10 +63,9 @@ public partial class BiChartDetailDialog : DialogBase
         _chart.AccessibleName = chart.Title;
         _description.Text = drilldown.Description;
         _rows = drilldown.Rows;
+        _drilldown = drilldown;
         _explain = explain;
         _canOpen = canOpen;
-        _key = drilldown.Key;
-        _title = drilldown.Title;
         _createCampaign.Visible = canCreateCampaign && drilldown.Rows.Count > 0;
 
         _grid.Columns.Clear();
@@ -95,16 +94,13 @@ public partial class BiChartDetailDialog : DialogBase
             + (_grid.Rows.Count > 0 ? " · select a row to read what it means" : string.Empty);
     }
 
-    /// <summary>Builds the campaign seed from the selected row, exactly like the table dialog does.</summary>
+    /// <summary>Builds a segment-focused campaign seed from the selected row.</summary>
     private void CreateCampaign()
     {
         var index = _grid.CurrentCell?.RowIndex ?? -1;
-        if (index < 0 || index >= _rows.Count) return;
+        if (_drilldown is null || index < 0 || index >= _rows.Count) return;
 
-        var row = _rows[index];
-        var note = string.Join(", ", row.Cells.Where(cell => !string.IsNullOrWhiteSpace(cell)));
-        if (note.Length > 200) note = note[..200];
-        RequestedCampaign = new BiCampaignSeed(_key, $"{_key}:{index}:{note}", _title, note);
+        RequestedCampaign = BiCampaignSeedBuilder.FromRow(_drilldown, index);
         DialogResult = DialogResult.OK;
         Close();
     }

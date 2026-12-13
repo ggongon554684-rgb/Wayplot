@@ -17,8 +17,11 @@ using WayPlot.UI.Controls;
 using WayPlot.UI.Forms;
 using WayPlot.UI.Infrastructure;
 using WayPlot.UI.Maps;
+using WayPlot.Views.Admin.DataCollection;
 using WayPlot.Views.Shared.Common;
 using WayPlot.Views.Shared.MainTransaction;
+using WayPlot.Views.Staff.DataCollection;
+using WayPlot.Views.Staff.MainTransaction;
 
 namespace WayPlot.Views.Shared.DataCollection;
 

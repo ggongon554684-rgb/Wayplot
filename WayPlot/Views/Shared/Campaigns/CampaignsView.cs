@@ -4,12 +4,14 @@ using WayPlot.domain.Services.Campaigns;
 using WayPlot.UI;
 using WayPlot.domain.Contracts.BusinessIntelligence;
 using WayPlot.domain.Contracts.Campaigns;
+using WayPlot.domain.Contracts.DataCollection;
 using WayPlot.domain.Entities;
 using WayPlot.Presenters.Shared.Campaigns;
 using WayPlot.UI.Controls;
 using WayPlot.UI.Dialogs;
 using WayPlot.UI.Forms;
 using WayPlot.UI.Infrastructure;
+using WayPlot.Views.Staff.Campaigns;
 
 namespace WayPlot.Views.Shared.Campaigns;
 
@@ -391,14 +393,17 @@ public partial class CampaignsView : UserControl, ICampaignsView
     {
         if (Presenter is null) return;
         var parcels = await Presenter.ParcelsAsync();
+        var parcelList = parcels.Ok ? parcels.Value ?? [] : [];
+
         using var dialog = new CampaignDialog();
-        dialog.LoadNew(parcels.Ok ? parcels.Value ?? [] : []);
-        dialog.PreviewRequested = Presenter.PreviewAsync;
+        dialog.LoadNew(parcelList);
         if (dialog.ShowDialog(this) != DialogResult.OK || dialog.Draft is null)
             return;
 
         var saved = await Presenter.SaveAsync(dialog.Draft);
         ShowStatus(saved.Message, !saved.Ok);
+        if (saved.Ok && saved.Value is not null)
+            await ChooseAudienceForAsync(saved.Value, parcelList);
     }
 
     private async Task EditAsync()
@@ -414,9 +419,9 @@ public partial class CampaignsView : UserControl, ICampaignsView
         }
 
         var parcels = await Presenter.ParcelsAsync();
+        var parcelList = parcels.Ok ? parcels.Value ?? [] : [];
         using var dialog = new CampaignDialog();
-        dialog.LoadDetail(loaded.Value, parcels.Ok ? parcels.Value ?? [] : []);
-        dialog.PreviewRequested = Presenter.PreviewAsync;
+        dialog.LoadDetail(loaded.Value, parcelList);
         if (dialog.ShowDialog(this) != DialogResult.OK || dialog.Draft is null)
             return;
 
@@ -444,34 +449,28 @@ public partial class CampaignsView : UserControl, ICampaignsView
     }
 
     /// <summary>
-    /// Starts a draft from a dashboard card: the draft is written with the reason and the card it
-    /// came from, then the editor opens so the message and the audience are chosen there.
+    /// Starts Step 1 pre-filled from a Business Intelligence segment without persisting an orphan
+    /// draft first; saving Step 1 flows directly into Step 2 (audience selection) with any matching
+    /// segment filter pre-selected.
     /// </summary>
     public async Task StartFromDashboardAsync(BiCampaignSeed seed)
     {
         if (Presenter is null || IsDisposed) return;
 
-        var created = await Presenter.CreateDraftAsync(new CampaignCreateRequest(
-            seed.SuggestedName, seed.Note, CampaignChannel.Sms,
-            OriginKpiKey: seed.KpiKey, OriginRowKey: seed.RowKey));
-        if (!created.Ok || created.Value is null)
-        {
-            ShowStatus(created.Message, true);
-            return;
-        }
-
-        ShowStatus(created.Message, false);
-        await RefreshAsync();
-
         var parcels = await Presenter.ParcelsAsync();
+        var parcelList = parcels.Ok ? parcels.Value ?? [] : [];
+
         using var dialog = new CampaignDialog();
-        dialog.LoadDetail(created.Value, parcels.Ok ? parcels.Value ?? [] : []);
-        dialog.PreviewRequested = Presenter.PreviewAsync;
+        dialog.LoadFromSeed(seed, parcelList);
         if (dialog.ShowDialog(this) != DialogResult.OK || dialog.Draft is null)
             return;
 
         var saved = await Presenter.SaveAsync(dialog.Draft);
         ShowStatus(saved.Message, !saved.Ok);
+        if (!saved.Ok || saved.Value is null)
+            return;
+
+        await ChooseAudienceForAsync(saved.Value, parcelList, SuggestedFilterFromSeed(seed, parcelList));
     }
 
     /// <summary>
@@ -491,15 +490,43 @@ public partial class CampaignsView : UserControl, ICampaignsView
         }
 
         var parcels = await Presenter.ParcelsAsync();
+        await ChooseAudienceForAsync(loaded.Value, parcels.Ok ? parcels.Value ?? [] : []);
+    }
+
+    private async Task ChooseAudienceForAsync(
+        CampaignDetail detail,
+        IReadOnlyList<ParcelDto> parcels,
+        CampaignAudienceFilter? suggestedFilter = null)
+    {
+        if (Presenter is null || IsDisposed)
+            return;
+
         using var dialog = new CampaignAudienceDialog();
-        dialog.Load(loaded.Value, parcels.Ok ? parcels.Value ?? [] : []);
+        dialog.Load(detail, parcels, suggestedFilter);
         dialog.PreviewRequested = Presenter.PreviewAsync;
         if (dialog.ShowDialog(this) != DialogResult.OK)
             return;
 
         var saved = await Presenter.SaveAudienceAsync(
-            id, new CampaignAudienceSaveRequest(loaded.Value.Version, dialog.Filter));
+            detail.Id, new CampaignAudienceSaveRequest(detail.Version, dialog.Filter));
         ShowStatus(saved.Message, !saved.Ok);
+    }
+
+    private static CampaignAudienceFilter? SuggestedFilterFromSeed(
+        BiCampaignSeed seed, IReadOnlyList<ParcelDto> parcels)
+    {
+        var parcelIds = new List<Guid>();
+        if (!string.IsNullOrWhiteSpace(seed.SuggestedParcelLabel))
+        {
+            var matched = parcels.FirstOrDefault(parcel =>
+                string.Equals(parcel.Label, seed.SuggestedParcelLabel, StringComparison.OrdinalIgnoreCase));
+            if (matched is not null)
+                parcelIds.Add(matched.Id);
+        }
+
+        return seed.SuggestedSource is null && parcelIds.Count == 0
+            ? null
+            : new CampaignAudienceFilter(ParcelIds: parcelIds, Source: seed.SuggestedSource);
     }
 
     private async Task SubmitAsync()

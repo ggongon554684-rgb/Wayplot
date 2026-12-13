@@ -18,9 +18,13 @@ using WayPlot.UI.Forms;
 using WayPlot.UI.Infrastructure;
 using WayPlot.UI.Layout;
 using WayPlot.UI.Presentation;
+using WayPlot.Views.Admin.DealsPayments;
 using WayPlot.Views.Shared.Common;
 using WayPlot.Views.Shared.DealsPayments;
 using WayPlot.Views.Shared.MainTransaction;
+using WayPlot.Views.Staff.DataCollection;
+using WayPlot.Views.Staff.DealsPayments;
+using WayPlot.Views.Staff.MainTransaction;
 
 namespace WayPlot.Views.Shared.DataCollection;
 

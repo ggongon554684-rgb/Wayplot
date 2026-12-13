@@ -1,3 +1,6 @@
+using WayPlot.domain.Common;
+using WayPlot.domain.Contracts.BusinessIntelligence;
+using WayPlot.domain.Services.BusinessIntelligence;
 using WayPlot.domain.Services.Campaigns;
 using Xunit;
 using WayPlot.domain.Entities;
@@ -45,5 +48,62 @@ public sealed class CampaignOriginTests
 
         Assert.DoesNotContain("Where leads come from", text);
         Assert.Equal("Paolo Garcia, Walk in, Lost, Ana Reyes", text);
+    }
+
+    [Fact]
+    public void Lead_source_bi_seed_focuses_on_segment_instead_of_single_contact()
+    {
+        var drilldown = new BiDrilldown(
+            "lead-source",
+            "Leads by source",
+            "Lead records grouped by source.",
+            [
+                new BiColumn("Lead", false),
+                new BiColumn("Source", false),
+                new BiColumn("Stage", false),
+                new BiColumn("Agent", false)
+            ],
+            [new BiDrillRow(["Gina Delgado", "Signboard", "Contacted", "Unassigned"])]);
+
+        var seed = BiCampaignSeedBuilder.FromRow(drilldown, 0);
+
+        Assert.Equal("Signboard leads campaign", seed.SuggestedName);
+        Assert.DoesNotContain("Gina Delgado", seed.SuggestedName, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Gina Delgado", seed.Note, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Gina Delgado", seed.RowKey, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(LeadSource.Signboard, seed.SuggestedSource);
+        Assert.Equal("Signboard", CampaignOrigin.Describe(seed.KpiKey, seed.RowKey));
+    }
+
+    [Fact]
+    public void Open_leads_bi_seed_extracts_stage_and_parcel_and_parses_spaced_sources()
+    {
+        var openLeads = new BiDrilldown(
+            "open-leads",
+            "Open leads",
+            "Active leads.",
+            [
+                new BiColumn("Lead", false),
+                new BiColumn("Parcel", false),
+                new BiColumn("Agent", false),
+                new BiColumn("Stage", false),
+                new BiColumn("Last activity", false)
+            ],
+            [new BiDrillRow(["Carlos Reyes", "Blk 1 Lot 3", "Ana", "Viewing", "Dec 12, 2026"])]);
+
+        var seed = BiCampaignSeedBuilder.FromRow(openLeads, 0);
+
+        Assert.Equal("Viewing leads — Blk 1 Lot 3", seed.SuggestedName);
+        Assert.Equal("Blk 1 Lot 3", seed.SuggestedParcelLabel);
+        Assert.DoesNotContain("Carlos Reyes", seed.SuggestedName, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("Viewing, Blk 1 Lot 3", CampaignOrigin.Describe(seed.KpiKey, seed.RowKey));
+
+        var walkInSource = new BiDrilldown(
+            "lead-source",
+            "Leads by source",
+            "Lead records grouped by source.",
+            [new BiColumn("Lead", false), new BiColumn("Source", false)],
+            [new BiDrillRow(["Maya Lim", "Walk in"])]);
+        Assert.Equal(LeadSource.WalkIn, BiCampaignSeedBuilder.FromRow(walkInSource, 0).SuggestedSource);
     }
 }
