@@ -29,6 +29,7 @@ namespace WayPlot.Views.SuperAdmin.AdminPanel
         private StyledButton btnChangePlan;
         private StyledButton btnSuspend;
         private StyledButton btnReactivate;
+        private StyledButton btnResetPassword;
         private TabPage tabPlans;
         private TableLayoutPanel plansBody;
         private DataGridView gridPlans;
@@ -69,6 +70,7 @@ namespace WayPlot.Views.SuperAdmin.AdminPanel
             btnChangePlan = new StyledButton();
             btnSuspend = new StyledButton();
             btnReactivate = new StyledButton();
+            btnResetPassword = new StyledButton();
             tabPlans = new TabPage();
             plansBody = new TableLayoutPanel();
             gridPlans = new DataGridView();
@@ -183,7 +185,7 @@ namespace WayPlot.Views.SuperAdmin.AdminPanel
             tenantActions.AutoSize = true;
             tenantActions.Padding = new Padding(0, WayPlot.UI.Theme.SpaceSm, 0, 0);
             tenantActions.BackColor = WayPlot.UI.Theme.Surface;
-            foreach (var button in new[] { btnRenew, btnChangePlan, btnSuspend, btnReactivate })
+            foreach (var button in new[] { btnRenew, btnChangePlan, btnSuspend, btnReactivate, btnResetPassword })
             {
                 button.Margin = new Padding(WayPlot.UI.Theme.SpaceSm, 0, 0, 0);
                 tenantActions.Controls.Add(button);
@@ -192,6 +194,7 @@ namespace WayPlot.Views.SuperAdmin.AdminPanel
             btnChangePlan.Text = "Change plan...";
             btnSuspend.Text = "Suspend...";
             btnReactivate.Text = "Reactivate";
+            btnResetPassword.Text = "Reset password...";
             tenantsBody.Controls.Add(gridTenants, 0, 0);
             tenantsBody.Controls.Add(tenantActions, 0, 1);
             tabTenants.Text = "Tenants and subscriptions";

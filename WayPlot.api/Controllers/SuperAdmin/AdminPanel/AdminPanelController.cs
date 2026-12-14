@@ -80,6 +80,12 @@ public sealed class AdminPanelController(IPlatformAdminService platform) : Contr
     public async Task<ServiceResultEnvelope<bool>> ReactivateAsync(Guid id) =>
         ServiceResultEnvelope<bool>.From(await platform.ReactivateAsync(id));
 
+    /// <summary>A new one-time password for the tenant's Tenant Admin login.</summary>
+    [HttpPost("tenants/{id:guid}/reset-admin-password")]
+    public async Task<ServiceResultEnvelope<TenantAdminPasswordReset>> ResetAdminPasswordAsync(Guid id) =>
+        ServiceResultEnvelope<TenantAdminPasswordReset>.From(
+            await platform.ResetTenantAdminPasswordAsync(id));
+
     [HttpGet("overview")]
     public async Task<ServiceResultEnvelope<PlatformOverview>> OverviewAsync() =>
         ServiceResultEnvelope<PlatformOverview>.From(await platform.GetOverviewAsync());

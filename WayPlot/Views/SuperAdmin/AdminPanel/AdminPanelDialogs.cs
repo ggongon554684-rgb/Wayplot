@@ -328,10 +328,11 @@ public sealed class PlanDialog : DialogBase
 /// <summary>Shows the new login once. The password is not stored anywhere in the app.</summary>
 public sealed class CredentialsDialog : DialogBase
 {
-    public CredentialsDialog(string tenantName, string username, string temporaryPassword, DateTime expiresAtUtc)
+    public CredentialsDialog(string tenantName, string username, string temporaryPassword,
+        DateTime? expiresAtUtc, string heading = "Tenant created")
     {
-        Heading = "Tenant created";
-        Text = Heading;
+        Heading = heading;
+        Text = heading;
         var usernameBox = ReadOnlyBox(username);
         var passwordBox = ReadOnlyBox(temporaryPassword);
 
@@ -351,7 +352,9 @@ public sealed class CredentialsDialog : DialogBase
             new FieldRow(passwordBox) { LabelText = "Temporary password" },
             new FieldRow(new Label
             {
-                Text = expiresAtUtc.ToLocalTime().ToString("MMM d, yyyy"),
+                Text = expiresAtUtc is { } expiry
+                    ? expiry.ToLocalTime().ToString("MMM d, yyyy")
+                    : "Not set",
                 AutoSize = true,
                 Font = Theme.Body,
                 ForeColor = Theme.TextPrimary

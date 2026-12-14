@@ -13,6 +13,14 @@ public interface ITenantLoginProvisioner
         Guid tenantId,
         string businessName,
         CancellationToken ct = default);
+
+    /// <summary>
+    /// Sets a new random temporary password on the tenant's Tenant Admin login. The old password
+    /// stops working and the new one exists only in the returned result.
+    /// </summary>
+    Task<ServiceResult<CreatedTenantLogin>> ResetTenantAdminPasswordAsync(
+        Guid tenantId,
+        CancellationToken ct = default);
 }
 
 public sealed record CreatedTenantLogin(string Username, string TemporaryPassword);
@@ -65,6 +73,13 @@ public interface IPlatformAdminService
     Task<ServiceResult<bool>> SuspendAsync(SuspendTenantRequest request);
 
     Task<ServiceResult<bool>> ReactivateAsync(Guid tenantId);
+
+    /// <summary>
+    /// Gives a tenant's Tenant Admin login a new temporary password, for a tenant whose password
+    /// was lost. The password is shown once and is never stored in plain text.
+    /// </summary>
+    Task<ServiceResult<TenantAdminPasswordReset>> ResetTenantAdminPasswordAsync(
+        Guid tenantId, CancellationToken ct = default);
 
     Task<ServiceResult<PlatformOverview>> GetOverviewAsync();
 }

@@ -38,6 +38,7 @@ public partial class AdminPanelView : UserControl
         btnChangePlan.Click += (_, _) => AsyncUiEvent.Run(this, ChangePlanAsync, "Could not change the plan.");
         btnSuspend.Click += (_, _) => AsyncUiEvent.Run(this, SuspendAsync, "Could not suspend the tenant.");
         btnReactivate.Click += (_, _) => AsyncUiEvent.Run(this, ReactivateAsync, "Could not reactivate the tenant.");
+        btnResetPassword.Click += (_, _) => AsyncUiEvent.Run(this, ResetPasswordAsync, "Could not reset the password.");
         btnNewPlan.Click += (_, _) => AsyncUiEvent.Run(this, NewPlanAsync, "Could not create the plan.");
         btnEditPlan.Click += (_, _) => AsyncUiEvent.Run(this, EditPlanAsync, "Could not save the plan.");
         btnTogglePlan.Click += (_, _) => AsyncUiEvent.Run(this, TogglePlanAsync, "Could not change the plan.");
@@ -126,7 +127,7 @@ public partial class AdminPanelView : UserControl
         ButtonStyle.Apply(btnRefresh, true);
         foreach (var button in new[] { btnApprove, btnRetry, btnRenew, btnChangePlan, btnReactivate, btnNewPlan })
             ButtonStyle.Apply(button, true);
-        foreach (var button in new[] { btnEditPlan, btnTogglePlan })
+        foreach (var button in new[] { btnEditPlan, btnTogglePlan, btnResetPassword })
             ButtonStyle.Apply(button, false);
         foreach (var button in new[] { btnReject, btnSuspend })
             ButtonStyle.Apply(button, ButtonKind.Danger);
@@ -423,6 +424,40 @@ public partial class AdminPanelView : UserControl
         await RefreshAsync();
     }
 
+    /// <summary>
+    /// A lost password cannot be read back, so a new one is made and shown once. Only the Master
+    /// login changes; the tenant's own records are not touched.
+    /// </summary>
+    private async Task ResetPasswordAsync()
+    {
+        if (_service is null || SelectedTenant() is not { } tenant) return;
+        if (MessageBox.Show(
+                FindForm(),
+                $"Give the Tenant Admin of {tenant.TenantName} a new temporary password?{Environment.NewLine}"
+                + "The old password stops working at once.",
+                "Reset password",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question) != DialogResult.Yes)
+            return;
+
+        var result = await _service.ResetTenantAdminPasswordAsync(tenant.TenantId);
+        if (IsDisposed) return;
+        if (!result.Ok || result.Value is null)
+        {
+            ShowStatus(result.Message, true);
+            return;
+        }
+
+        ShowStatus(result.Message, false);
+        using var credentials = new CredentialsDialog(
+            result.Value.TenantName,
+            result.Value.LoginUsername,
+            result.Value.TemporaryPassword,
+            result.Value.ExpiresAtUtc,
+            "Password reset");
+        credentials.ShowDialog(FindForm());
+    }
+
     private async Task NewPlanAsync()
     {
         if (_service is null) return;
@@ -494,6 +529,7 @@ public partial class AdminPanelView : UserControl
             && !isSuspended
             && tenant.SubscriptionStatus is not null;
         var canReactivate = isSuspended || tenant is { TenantStatus: TenantStatus.Failed };
+        var canResetPassword = tenant is { TenantStatus: TenantStatus.Active or TenantStatus.Suspended };
 
         ButtonStyle.ApplyAvailability(
         [
@@ -519,6 +555,9 @@ public partial class AdminPanelView : UserControl
                     : "This tenant has no subscription to suspend.", ButtonKind.Danger),
             new(btnReactivate, true, canReactivate,
                 tenant is null ? "Select a tenant." : "Only a suspended or failed tenant can be reactivated.", ButtonKind.Primary),
+            new(btnResetPassword, true, canResetPassword,
+                tenant is null ? "Select a tenant."
+                    : "Only a tenant with an active workspace can have its password reset.", ButtonKind.Secondary),
             new(btnEditPlan, true, plan is not null, plan is null ? "Select a plan." : null, ButtonKind.Secondary),
             new(btnTogglePlan, true, plan is not null, plan is null ? "Select a plan." : null, ButtonKind.Secondary)
         ], actionToolTip);

@@ -87,6 +87,11 @@ public sealed class ApiPlatformAdminService(HttpClient http, AuthClient auth) : 
     public Task<ServiceResult<bool>> ReactivateAsync(Guid tenantId) =>
         call.SendAsync<bool>(HttpMethod.Post, $"{AdminRoute}/tenants/{tenantId}/reactivate");
 
+    public Task<ServiceResult<TenantAdminPasswordReset>> ResetTenantAdminPasswordAsync(
+        Guid tenantId, CancellationToken ct = default) =>
+        call.SendAsync<TenantAdminPasswordReset>(
+            HttpMethod.Post, $"{AdminRoute}/tenants/{tenantId}/reset-admin-password");
+
     public Task<ServiceResult<PlatformOverview>> GetOverviewAsync() =>
         call.SendAsync<PlatformOverview>(HttpMethod.Get, $"{AdminRoute}/overview");
 }

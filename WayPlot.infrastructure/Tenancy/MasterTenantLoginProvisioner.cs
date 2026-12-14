@@ -61,6 +61,41 @@ public sealed class MasterTenantLoginProvisioner(UserManager<AppUser> users) : I
         return ServiceResult<CreatedTenantLogin>.Success(new CreatedTenantLogin(username, password));
     }
 
+    /// <summary>
+    /// Sets a new temporary password on one existing login of the tenant. The oldest Tenant Admin
+    /// login by name is chosen, which is the login created at approval when the business made only
+    /// one. Other Tenant Admin logins of the same tenant keep their passwords.
+    /// </summary>
+    public async Task<ServiceResult<CreatedTenantLogin>> ResetTenantAdminPasswordAsync(
+        Guid tenantId, CancellationToken ct = default)
+    {
+        var admins = await users.GetUsersInRoleAsync(Roles.TenantAdmin);
+        var target = admins
+            .Where(user => user.TenantId == tenantId && user.IsActive)
+            .OrderBy(user => user.UserName, StringComparer.OrdinalIgnoreCase)
+            .FirstOrDefault();
+        if (target is null)
+            return ServiceResult<CreatedTenantLogin>.Fail(
+                "This tenant has no active Tenant Admin login to reset.");
+
+        ct.ThrowIfCancellationRequested();
+        var password = GeneratePassword();
+        var token = await users.GeneratePasswordResetTokenAsync(target);
+        var reset = await users.ResetPasswordAsync(target, token, password);
+        if (!reset.Succeeded)
+            return ServiceResult<CreatedTenantLogin>.Fail(string.Join(" ",
+                reset.Errors.Select(error => error.Description)));
+
+        // A lost password often comes with a locked account, so clear the lockout as well. The new
+        // password must work at the next sign-in.
+        await users.ResetAccessFailedCountAsync(target);
+        if (await users.GetLockoutEndDateAsync(target) is not null)
+            await users.SetLockoutEndDateAsync(target, null);
+
+        return ServiceResult<CreatedTenantLogin>.Success(
+            new CreatedTenantLogin(target.UserName ?? string.Empty, password));
+    }
+
     /// <summary>Meets the Identity policy by construction: upper, lower, digit, symbol.</summary>
     public static string GeneratePassword()
     {
