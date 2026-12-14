@@ -12,6 +12,7 @@ namespace WayPlot.Views.Staff.DealsPayments
         private NumericUpDown nudDiscount;
         private NumericUpDown nudReservationFee;
         private NumericUpDown nudDownPayment;
+        private NumericUpDown nudLatePenalty;
         private ComboBox cboPaymentPlan;
         private NumericUpDown nudInstallmentCount;
         private NumericUpDown nudDueDay;

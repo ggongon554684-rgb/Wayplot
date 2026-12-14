@@ -20,7 +20,8 @@ public sealed record CreateDealRequest(
     decimal DownPayment = 0,
     bool IsInstallment = false,
     int InstallmentCount = 0,
-    int DueDay = 1);
+    int DueDay = 1,
+    decimal LatePenaltyPercentPerMonth = 0m);
 
 public sealed record DealListItem(
     Guid Id,

@@ -67,7 +67,7 @@ Non-deleted contacts have unique phone numbers under `UX_Contact_Phone` and uniq
 |---|---|---|
 | Deals | `DealService.ListAsync`, `ListCandidatesAsync`, `RequestClosedAsync`, `ConfirmClosedAsync`, `ReturnRequestAsync` | Admin confirms/returns Closed; Agents request own eligible leads. |
 | Termination | `DealService.GetTerminationSummaryAsync`, `CancelDealAsync`, `DefaultDealAsync` | Tenant Admin only; confirmed Current/Overdue deals; pending payments and invalid money outcomes refuse. |
-| Payments | `DealService.ListPaymentsAsync`, `RecordPaymentAsync`, `ConfirmPaymentAsync`, `ReturnPaymentAsync` | Agent records own deal payment; Tenant Admin confirms/returns; Admin may record any accessible deal. |
+| Payments | `DealService.ListPaymentsAsync`, `RecordPaymentAsync`, `ConfirmPaymentAsync`, `ReturnPaymentAsync` | Agent records own deal payment; Tenant Admin confirms/returns; Admin may record any accessible deal. A Tenant Admin may also reverse a payment already `Confirmed` (for example a bounced check or a chargeback): the reason is required, the payment row stays as `Returned` with that reason, and the deal returns to `Current` or `Overdue` unless the remaining confirmed payments cover every due obligation. The reversal is refused while a commission or referral bonus for the deal is `Paid`, and when recorded landowner payouts would exceed the confirmed payments left. It is refused on a cancelled or defaulted deal. No refund entry is created; the reversal only corrects the deal balance and the payment status. |
 | Payouts | `CommissionService.GetRulesAsync`, `SaveRulesAsync`, `ListAsync`, `ApproveAsync`, `MarkPaidAsync` | Admin manages and pays; Agents see own payouts; payable timing controls Paid. |
 
 ## Schedule and overdue decisions
@@ -76,7 +76,8 @@ Non-deleted contacts have unique phone numbers under `UX_Contact_Phone` and uniq
 - Installment 1 is due on the next DueDay strictly after confirmation; later installments use the same due day and clamp to month length.
 - The last installment takes the remainder so the obligation total equals net price.
 - Confirmed payments are allocated to obligations in order. Pending payments are informational only.
-- A due obligation before today's local date is overdue while not fully covered. Late penalties are not calculated.
+- A due obligation before today's local date is overdue while not fully covered.
+- The late-penalty percent is a deal term. `RequestClosedAsync` takes `LatePenaltyPercentPerMonth` from 0 to 100 with at most two decimal places, and the Request Closed dialog asks for it. It is an estimate only: `LatePenaltyRules.Amount` prorates the monthly percent by the days overdue over a 30-day month, and the deal card and the statement of account show the peso amount. No penalty is posted to the balance, the schedule, or a payment.
 - `DealType` is inferred only from current parcel status: Sold = Sale, Leased = Lease.
 
 ## Screen mapping

@@ -39,6 +39,14 @@ public partial class CreateDealDialog : DialogBase
         nudDiscount = NewMoneyInput();
         nudReservationFee = NewMoneyInput();
         nudDownPayment = NewMoneyInput();
+        nudLatePenalty = new NumericUpDown
+        {
+            Dock = DockStyle.Fill,
+            DecimalPlaces = 2,
+            Minimum = 0M,
+            Maximum = 100M,
+            Increment = 0.5M
+        };
         nudInstallmentCount = new NumericUpDown
         {
             Dock = DockStyle.Fill,
@@ -65,6 +73,7 @@ public partial class CreateDealDialog : DialogBase
             new FieldRow(nudDiscount) { LabelText = "Discount" },
             new FieldRow(nudReservationFee) { LabelText = "Reservation fee" },
             new FieldRow(nudDownPayment) { LabelText = "Down payment amount" },
+            new FieldRow(nudLatePenalty) { LabelText = "Late penalty (% per month)" },
             new FieldRow(cboPaymentPlan) { LabelText = "Payment plan", Required = true },
             _installmentRow,
             _dueDayRow
@@ -155,7 +164,8 @@ public partial class CreateDealDialog : DialogBase
                 nudDownPayment.Value,
                 cboPaymentPlan.SelectedIndex == 1,
                 cboPaymentPlan.SelectedIndex == 1 ? decimal.ToInt32(nudInstallmentCount.Value) : 0,
-                cboPaymentPlan.SelectedIndex == 1 ? decimal.ToInt32(nudDueDay.Value) : 1));
+                cboPaymentPlan.SelectedIndex == 1 ? decimal.ToInt32(nudDueDay.Value) : 1,
+                nudLatePenalty.Value));
             if (IsDisposed) return;
             if (!result.Ok)
             {

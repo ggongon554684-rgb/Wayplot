@@ -27,6 +27,9 @@ Run date: 2026-12-14. Branch: `copilot/money-fixes`.
 6. Open Contacts and the contact's deal card. A confirmed payment now offers **Reverse payment**.
 7. On an overdue deal with a monthly penalty percent above zero, the deal card shows
    "Late penalty: N% per month, about ₱X so far". The Statement of Account shows the same line.
+   Set that percent when the agent files the Closed request: the dialog now has a **Late penalty
+   (% per month)** field from 0 to 100. The service refuses a value above 100 or more than two
+   decimal places.
 8. A Branch Manager sees no reverse action. A read-only workspace mutes the action.
 9. On a deal whose commission is already Paid, a reversal is refused with "The payment cannot be
    reversed: a commission for this deal is already marked Paid. Handle the paid payout first."

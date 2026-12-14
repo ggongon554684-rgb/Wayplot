@@ -332,6 +332,12 @@ public sealed class DealService(
                 result = ServiceResult<DealListItem>.Fail("A full-payment deal cannot have an installment count.");
                 return;
             }
+            if (request.LatePenaltyPercentPerMonth is < 0 or > 100
+                || decimal.Round(request.LatePenaltyPercentPerMonth, 2) != request.LatePenaltyPercentPerMonth)
+            {
+                result = ServiceResult<DealListItem>.Fail("The late penalty must be between 0 and 100 percent per month, with at most two decimal places.");
+                return;
+            }
 
             var now = clock.UtcNow;
             var deal = new Deal
@@ -353,6 +359,7 @@ public sealed class DealService(
                     ? decimal.Round((netPrice - request.DownPayment) / request.InstallmentCount, 2, MidpointRounding.AwayFromZero)
                     : 0,
                 DueDay = request.IsInstallment ? request.DueDay : 1,
+                LatePenaltyPercentPerMonth = request.LatePenaltyPercentPerMonth,
                 Status = DealStatus.Current,
                 IsActive = true
             };
