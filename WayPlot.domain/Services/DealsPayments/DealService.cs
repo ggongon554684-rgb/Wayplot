@@ -852,6 +852,13 @@ public sealed class DealService(
             if (PaymentReversalRules.ValidateReason(reviewNote) is { } reasonFailure)
                 return ServiceResult<PaymentListItem>.Fail(reasonFailure);
 
+            var commissions = await uow.Commissions.ListByDealAsync(payment.DealId);
+            var bonuses = await uow.ReferralBonuses.ListByDealAsync(payment.DealId);
+            if (PaymentReversalRules.ValidateNoPaidPayouts(
+                    commissions.Count(commission => commission.Status == CommissionStatus.Paid),
+                    bonuses.Count(bonus => bonus.Status == CommissionStatus.Paid)) is { } paidPayoutFailure)
+                return ServiceResult<PaymentListItem>.Fail(paidPayoutFailure);
+
             var payouts = await uow.LandownerPayouts.ListByDealAsync(payment.DealId);
             var confirmedAfterReversal = deal.Payments
                 .Where(item => item.Status == PaymentStatus.Confirmed && item.Id != payment.Id)

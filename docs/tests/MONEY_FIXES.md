@@ -8,7 +8,8 @@ Run date: 2026-12-14. Branch: `copilot/money-fixes`.
    check. The reversal asks for a required reason. The payment keeps its row and becomes
    `Returned`. The deal balance goes back up, and the deal becomes `Current` or `Overdue` again.
    The reversal is refused when landowner payouts already recorded would exceed the confirmed
-   payments left. The reason is kept in the payment history.
+   payments left, and when a commission or referral bonus for the deal is already marked Paid.
+   The reason is kept in the payment history.
 2. The deal card and the Statement of Account now show an estimated late penalty in pesos. It is
    the contract's monthly percent, prorated by the days overdue over a 30-day month. It is an
    estimate for display only; nothing is posted.
@@ -27,6 +28,8 @@ Run date: 2026-12-14. Branch: `copilot/money-fixes`.
 7. On an overdue deal with a monthly penalty percent above zero, the deal card shows
    "Late penalty: N% per month, about ₱X so far". The Statement of Account shows the same line.
 8. A Branch Manager sees no reverse action. A read-only workspace mutes the action.
+9. On a deal whose commission is already Paid, a reversal is refused with "The payment cannot be
+   reversed: a commission for this deal is already marked Paid. Handle the paid payout first."
 
 ## Not covered
 

@@ -34,6 +34,40 @@ public sealed class PaymentReversalRulesTests
     }
 
     [Fact]
+    public void Reversal_is_refused_when_a_commission_was_already_paid()
+    {
+        var failure = PaymentReversalRules.ValidateNoPaidPayouts(paidCommissions: 1, paidReferralBonuses: 0);
+
+        Assert.NotNull(failure);
+        Assert.Contains("a commission", failure);
+        Assert.Contains("already marked Paid", failure);
+    }
+
+    [Fact]
+    public void Reversal_is_refused_when_a_referral_bonus_was_already_paid()
+    {
+        var failure = PaymentReversalRules.ValidateNoPaidPayouts(paidCommissions: 0, paidReferralBonuses: 2);
+
+        Assert.NotNull(failure);
+        Assert.Contains("a referral bonus", failure);
+    }
+
+    [Fact]
+    public void Reversal_names_both_paid_payouts()
+    {
+        var failure = PaymentReversalRules.ValidateNoPaidPayouts(paidCommissions: 1, paidReferralBonuses: 1);
+
+        Assert.NotNull(failure);
+        Assert.Contains("a commission and a referral bonus", failure);
+    }
+
+    [Fact]
+    public void Reversal_is_allowed_when_no_payout_is_paid()
+    {
+        Assert.Null(PaymentReversalRules.ValidateNoPaidPayouts(paidCommissions: 0, paidReferralBonuses: 0));
+    }
+
+    [Fact]
     public void Reversal_is_allowed_when_payouts_stay_covered()
     {
         Assert.Null(PaymentReversalRules.ValidatePayoutCoverage(

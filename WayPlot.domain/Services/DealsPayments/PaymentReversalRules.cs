@@ -21,6 +21,24 @@ public static class PaymentReversalRules
         return null;
     }
 
+    /// <summary>
+    /// A commission or referral bonus already marked Paid cannot be un-paid by the app, so a
+    /// reversal that would follow it is refused until the paid payout is handled by a person.
+    /// </summary>
+    public static string? ValidateNoPaidPayouts(int paidCommissions, int paidReferralBonuses)
+    {
+        if (paidCommissions <= 0 && paidReferralBonuses <= 0)
+            return null;
+        var what = (paidCommissions > 0, paidReferralBonuses > 0) switch
+        {
+            (true, true) => "a commission and a referral bonus for this deal are",
+            (true, false) => "a commission for this deal is",
+            _ => "a referral bonus for this deal is"
+        };
+        return "The payment cannot be reversed: " + what +
+               " already marked Paid. Handle the paid payout first.";
+    }
+
     public static string? ValidatePayoutCoverage(decimal confirmedAfterReversal, decimal totalLandownerPayouts)
     {
         if (totalLandownerPayouts <= confirmedAfterReversal)
