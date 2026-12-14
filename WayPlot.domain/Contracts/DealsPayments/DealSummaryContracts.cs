@@ -57,7 +57,12 @@ public sealed record DealSummaryDto(
     string? TerminationReason,
     DealMoneyOutcome? TerminationMoneyOutcome,
     decimal? RefundedAmount,
-    DateTime? TerminatedAtUtc);
+    DateTime? TerminatedAtUtc)
+{
+    /// <summary>Estimated late penalty on the overdue amount, prorated from the monthly percent.</summary>
+    public decimal LatePenaltyAmount =>
+        Services.DealsPayments.LatePenaltyRules.Amount(OverdueAmount, LatePenaltyPercentPerMonth, DaysOverdue);
+}
 
 public sealed record DealPaymentDto(
     Guid Id,

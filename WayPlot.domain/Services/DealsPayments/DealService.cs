@@ -840,12 +840,35 @@ public sealed class DealService(
         var payment = await uow.Payments.GetAsync(paymentId);
         if (payment is null)
             return ServiceResult<PaymentListItem>.Fail("That payment was not found.");
-        if (payment.Status != PaymentStatus.AwaitingAdmin)
-            return ServiceResult<PaymentListItem>.Fail("Only a payment awaiting review can be returned. Refunds for confirmed payments are outside this phase.");
+        if (payment.Status is not (PaymentStatus.AwaitingAdmin or PaymentStatus.Confirmed))
+            return ServiceResult<PaymentListItem>.Fail("Only a payment awaiting review or a confirmed payment can be returned.");
+
+        var deal = payment.Deal;
+        var reversing = payment.Status == PaymentStatus.Confirmed;
+        if (reversing)
+        {
+            if (deal.Status is DealStatus.Cancelled or DealStatus.Defaulted)
+                return ServiceResult<PaymentListItem>.Fail("A cancelled or defaulted deal cannot have a payment reversed.");
+            if (PaymentReversalRules.ValidateReason(reviewNote) is { } reasonFailure)
+                return ServiceResult<PaymentListItem>.Fail(reasonFailure);
+
+            var payouts = await uow.LandownerPayouts.ListByDealAsync(payment.DealId);
+            var confirmedAfterReversal = deal.Payments
+                .Where(item => item.Status == PaymentStatus.Confirmed && item.Id != payment.Id)
+                .Sum(item => item.Amount);
+            if (PaymentReversalRules.ValidatePayoutCoverage(
+                    confirmedAfterReversal, payouts.Sum(payout => payout.Amount)) is { } coverageFailure)
+                return ServiceResult<PaymentListItem>.Fail(coverageFailure);
+        }
 
         payment.Status = PaymentStatus.Returned;
         payment.ReviewNote = string.IsNullOrWhiteSpace(reviewNote) ? null : reviewNote.Trim();
-        uow.Deals.Touch(payment.Deal);
+        if (reversing)
+        {
+            var summary = BuildDealSummary(deal, null);
+            deal.Status = summary.OverdueAmount > 0 ? DealStatus.Overdue : DealStatus.Current;
+        }
+        uow.Deals.Touch(deal);
         try
         {
             await uow.SaveAsync();
@@ -862,7 +885,9 @@ public sealed class DealService(
         await events.DispatchAsync(new DealChanged(payment.DealId, payment.Deal.ParcelId, payment.Deal.ContactId, clock.UtcNow));
         return ServiceResult<PaymentListItem>.Success(
             ToPaymentListItem(payment),
-            "Payment returned to the Agent. No parcel status was changed.");
+            reversing
+                ? "Payment reversed. The deal balance is recalculated and the receipt stays in the history."
+                : "Payment returned to the Agent. No parcel status was changed.");
     }
 
     private async Task<string?> GetAgentNameAsync(ITenantUnitOfWork uow, Guid staffId)

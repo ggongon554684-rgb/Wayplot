@@ -472,7 +472,12 @@ public sealed class DealsPresenter(
         if (deal is null) return "Select a deal first.";
         if (payment is null) return "Select a payment first.";
         if (payment.DealId != deal.Id) return "Select a payment from this deal.";
-        if (payment.Status == PaymentStatus.Confirmed) return "Confirmed payments cannot be returned here.";
+        if (payment.Status == PaymentStatus.Confirmed)
+        {
+            if (deal.Status is DealStatus.Cancelled or DealStatus.Defaulted)
+                return "A cancelled or defaulted deal cannot have a payment reversed.";
+            return null;
+        }
         if (payment.Status == PaymentStatus.Returned) return "This payment was already returned.";
         if (payment.Status != PaymentStatus.AwaitingAdmin) return "Only a payment awaiting review can be returned.";
         return null;

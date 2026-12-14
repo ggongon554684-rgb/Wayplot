@@ -375,7 +375,8 @@ public partial class DealsView : UserControl, IDealsView, IScreenView
         var presenter = _presenter;
         if (presenter is null || SelectedPaymentId is not { } paymentId || SelectedDealId is not { } dealId)
             return;
-        using var dialog = new ReturnPaymentDialog
+        var isReversal = _payments.FirstOrDefault(item => item.Id == paymentId)?.Status == PaymentStatus.Confirmed;
+        using var dialog = new ReturnPaymentDialog(isReversal)
         {
             SaveHandler = note => presenter.ReturnPaymentAsync(paymentId, note)
         };

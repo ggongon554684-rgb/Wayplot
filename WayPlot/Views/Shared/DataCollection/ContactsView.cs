@@ -1665,7 +1665,7 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
     private async Task ReturnPaymentAsync(DealPaymentDto payment)
     {
         if (_presenter is null) return;
-        using var dialog = new ReturnPaymentDialog
+        using var dialog = new ReturnPaymentDialog(payment.Status == PaymentStatus.Confirmed)
         {
             SaveHandler = async note => await _presenter.ReturnPaymentAsync(payment.Id, note)
         };
@@ -1852,6 +1852,18 @@ public partial class ContactsView : UserControl, IContactsView, IScreenView
                     true, null, true,
                     roleAllowed: _presenter.IsAdmin,
                     label: "Return payment");
+            }
+
+            // A confirmed payment can still be wrong: a bounced check or a chargeback. The
+            // service asks for a reason and refuses when landowner payouts would be uncovered.
+            foreach (var payment in payments.Where(item => item.Status == PaymentStatus.Confirmed))
+            {
+                AddAction(
+                    "return-payment", $"Reverse payment — {payment.ReceiptNo}",
+                    () => ReturnPaymentAsync(payment),
+                    true, null, true,
+                    roleAllowed: _presenter.IsAdmin,
+                    label: "Reverse payment");
             }
         }
 

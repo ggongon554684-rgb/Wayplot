@@ -69,6 +69,9 @@ public static class StatementOfAccountBuilder
         AppendField(sb, "Remaining Balance", Peso(summary.Balance));
         AppendField(sb, "Next Due", nextDue);
         AppendField(sb, "Overdue / Aging", summary.OverdueAmount > 0 ? $"{Peso(summary.OverdueAmount)} · {aging}" : aging);
+        if (summary.LatePenaltyAmount > 0)
+            AppendField(sb, "Late penalty (estimate)",
+                $"{Peso(summary.LatePenaltyAmount)} · {summary.LatePenaltyPercentPerMonth:N2}% per month");
         sb.AppendLine("</div>");
 
         sb.AppendLine("<h2>Payment History</h2>");

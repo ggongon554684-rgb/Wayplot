@@ -134,7 +134,9 @@ public partial class DealCardControl : UserControl
             : "";
         lblOverdue.Visible = _deal.OverdueAmount > 0;
         lblPenalty.Text = _deal.LatePenaltyPercentPerMonth > 0
-            ? $"Late penalty: {_deal.LatePenaltyPercentPerMonth:N0}% per month"
+            ? _deal.LatePenaltyAmount > 0
+                ? $"Late penalty: {_deal.LatePenaltyPercentPerMonth:N0}% per month, about {Peso(_deal.LatePenaltyAmount)} so far"
+                : $"Late penalty: {_deal.LatePenaltyPercentPerMonth:N0}% per month"
             : "";
         lblPenalty.Visible = !string.IsNullOrEmpty(lblPenalty.Text);
 
