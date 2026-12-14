@@ -359,7 +359,7 @@ public sealed class CredentialsDialog : DialogBase
             { LabelText = "Paid until" },
             new FieldRow(new Label
             {
-                Text = "This password is shown only once. There is no change-password screen yet, so keep it safe.",
+                Text = "This password is shown only once. The Tenant Admin can change it after sign-in: click the name in the top bar, then Change password.",
                 AutoSize = true,
                 MaximumSize = new Size(LogicalToDeviceUnits(360), 0),
                 Font = Theme.Small,

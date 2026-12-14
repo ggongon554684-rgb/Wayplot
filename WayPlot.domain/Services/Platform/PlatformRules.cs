@@ -23,7 +23,9 @@ public static partial class RegistrationRules
     public const string DuplicateMessage =
         "This request could not be submitted. Check the details and try again, or contact support.";
 
-    public const string InvalidLoginGap = "No change-password screen exists yet. Hand the temporary password over directly.";
+    /// <summary>What the Super Admin tells the new Tenant Admin about the one-time password.</summary>
+    public const string TemporaryPasswordNote =
+        "Hand the temporary password over directly. The Tenant Admin can change it after sign-in: click the name in the top bar, then Change password.";
 
     public static RuleResult Validate(TenantRegistrationRequest? request, Plan? plan)
     {

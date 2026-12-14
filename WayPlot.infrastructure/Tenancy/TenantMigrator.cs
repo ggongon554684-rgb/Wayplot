@@ -193,7 +193,12 @@ public sealed class TenantMigrator(
         log.LogInformation("Tenant {Tenant}: {Count} staff provisioned", tenant.Name, staffProvisioned);
 
         progress.Step = "ensure branches";
-        if (tier == Tier.C && activateOnSuccess)
+        // Tier C branches are created in the same pass as the schema, also when the caller is the
+        // approval (activateOnSuccess = false): the approval makes the tenant Active straight after
+        // this call, so waiting for the next startup migration would leave a new Tier C business
+        // with an empty Branches screen. Provisioning is idempotent, so a retry or the next startup
+        // migration only tops the branches up.
+        if (tier == Tier.C)
         {
             var branches = await TenantBranchProvisioner.EnsureTierCAsync(db, ct);
             log.LogInformation(
