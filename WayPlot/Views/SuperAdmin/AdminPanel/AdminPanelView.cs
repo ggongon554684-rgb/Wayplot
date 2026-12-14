@@ -450,10 +450,10 @@ public partial class AdminPanelView : UserControl
 
         ShowStatus(result.Message, false);
         using var credentials = new CredentialsDialog(
-            result.Value.TenantName,
-            result.Value.LoginUsername,
+            tenant.TenantName,
+            result.Value.Username,
             result.Value.TemporaryPassword,
-            result.Value.ExpiresAtUtc,
+            null,
             "Password reset");
         credentials.ShowDialog(FindForm());
     }

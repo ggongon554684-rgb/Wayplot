@@ -81,17 +81,6 @@ public sealed record ChangePlanRequest(Guid TenantId, Guid PlanId, int PaidMonth
 
 public sealed record SuspendTenantRequest(Guid TenantId, string Reason);
 
-/// <summary>
-/// A new temporary password for a tenant's Tenant Admin login. The plain text exists only in this
-/// result, so the Super Admin hands it over once.
-/// </summary>
-public sealed record TenantAdminPasswordReset(
-    Guid TenantId,
-    string TenantName,
-    string LoginUsername,
-    string TemporaryPassword,
-    DateTime? ExpiresAtUtc);
-
 /// <summary>One labelled count on the platform overview.</summary>
 public sealed record PlatformCount(string Label, int Count);
 

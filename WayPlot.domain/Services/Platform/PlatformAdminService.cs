@@ -578,34 +578,26 @@ public sealed class PlatformAdminService(
             : "The tenant was reactivated.");
     }
 
-    public async Task<ServiceResult<TenantAdminPasswordReset>> ResetTenantAdminPasswordAsync(
+    public async Task<ServiceResult<CreatedTenantLogin>> ResetTenantAdminPasswordAsync(
         Guid tenantId, CancellationToken ct = default)
     {
         var permission = RequireSuperAdmin();
         if (!permission.Ok)
-            return ServiceResult<TenantAdminPasswordReset>.Fail(permission.Message);
+            return ServiceResult<CreatedTenantLogin>.Fail(permission.Message);
 
         await using var uow = uowFactory.Create();
         var tenant = await uow.Tenants.GetAsync(tenantId);
         if (tenant is null)
-            return ServiceResult<TenantAdminPasswordReset>.Fail("That tenant was not found.");
+            return ServiceResult<CreatedTenantLogin>.Fail("That tenant was not found.");
         if (tenant.Status == TenantStatus.Provisioning)
-            return ServiceResult<TenantAdminPasswordReset>.Fail(
+            return ServiceResult<CreatedTenantLogin>.Fail(
                 "This tenant is still provisioning. Retry the registration instead.");
 
         // Only the Master login changes; no tenant database is opened and no record is touched.
-        var reset = await loginProvisioner.ResetTenantAdminPasswordAsync(tenant.Id, ct);
+        var reset = await loginProvisioner.ResetTenantAdminPasswordAsync(tenant.Id, tenant.Name, ct);
         if (!reset.Ok || reset.Value is null)
-            return ServiceResult<TenantAdminPasswordReset>.Fail(reset.Message);
-
-        var latest = SelectCurrentSubscription(await uow.Subscriptions.ListForTenantAsync(tenant.Id));
-        return ServiceResult<TenantAdminPasswordReset>.Success(
-            new TenantAdminPasswordReset(
-                tenant.Id,
-                tenant.Name,
-                reset.Value.Username,
-                reset.Value.TemporaryPassword,
-                latest?.ExpiresAtUtc),
+            return ServiceResult<CreatedTenantLogin>.Fail(reset.Message);
+        return ServiceResult<CreatedTenantLogin>.Success(reset.Value,
             "The new password is ready. It is shown once; hand it over now.");
     }
 

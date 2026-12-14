@@ -62,38 +62,51 @@ public sealed class MasterTenantLoginProvisioner(UserManager<AppUser> users) : I
     }
 
     /// <summary>
-    /// Sets a new temporary password on one existing login of the tenant. The oldest Tenant Admin
-    /// login by name is chosen, which is the login created at approval when the business made only
-    /// one. Other Tenant Admin logins of the same tenant keep their passwords.
+    /// Sets a new temporary password on the login approval created for this tenant. That login is
+    /// named after the business, so it is found by name and not by sort order: a login another
+    /// admin added later keeps its password. Without such a login, the first active Tenant Admin
+    /// login is reset.
     /// </summary>
     public async Task<ServiceResult<CreatedTenantLogin>> ResetTenantAdminPasswordAsync(
-        Guid tenantId, CancellationToken ct = default)
+        Guid tenantId, string businessName, CancellationToken ct = default)
     {
-        var admins = await users.GetUsersInRoleAsync(Roles.TenantAdmin);
-        var target = admins
+        var baseName = TenantProvisioningRules.Slug(businessName).Replace('_', '.');
+        var admins = (await users.GetUsersInRoleAsync(Roles.TenantAdmin))
             .Where(user => user.TenantId == tenantId && user.IsActive)
             .OrderBy(user => user.UserName, StringComparer.OrdinalIgnoreCase)
-            .FirstOrDefault();
+            .ToList();
+        var target = admins.FirstOrDefault(user => IsApprovalLogin(user.UserName, baseName))
+            ?? admins.FirstOrDefault();
         if (target is null)
             return ServiceResult<CreatedTenantLogin>.Fail(
                 "This tenant has no active Tenant Admin login to reset.");
 
         ct.ThrowIfCancellationRequested();
         var password = GeneratePassword();
-        var token = await users.GeneratePasswordResetTokenAsync(target);
-        var reset = await users.ResetPasswordAsync(target, token, password);
-        if (!reset.Succeeded)
-            return ServiceResult<CreatedTenantLogin>.Fail(string.Join(" ",
-                reset.Errors.Select(error => error.Description)));
 
-        // A lost password often comes with a locked account, so clear the lockout as well. The new
-        // password must work at the next sign-in.
-        await users.ResetAccessFailedCountAsync(target);
-        if (await users.GetLockoutEndDateAsync(target) is not null)
-            await users.SetLockoutEndDateAsync(target, null);
+        // The new hash is written in one save. This app registers no token provider, so a reset
+        // token cannot be used. A lost password often comes with a locked account, so the same
+        // save clears the lockout: the new password works at the next sign-in.
+        target.PasswordHash = users.PasswordHasher.HashPassword(target, password);
+        target.SecurityStamp = Guid.NewGuid().ToString();
+        target.AccessFailedCount = 0;
+        target.LockoutEnd = null;
+        var saved = await users.UpdateAsync(target);
+        if (!saved.Succeeded)
+            return ServiceResult<CreatedTenantLogin>.Fail(string.Join(" ",
+                saved.Errors.Select(error => error.Description)));
 
         return ServiceResult<CreatedTenantLogin>.Success(
             new CreatedTenantLogin(target.UserName ?? string.Empty, password));
+    }
+
+    /// <summary>True for the approval name, and for the name plus digits a retry appends.</summary>
+    private static bool IsApprovalLogin(string? username, string baseName)
+    {
+        if (username is null) return false;
+        if (string.Equals(username, baseName, StringComparison.OrdinalIgnoreCase)) return true;
+        return username.StartsWith(baseName, StringComparison.OrdinalIgnoreCase)
+            && username[baseName.Length..].All(char.IsAsciiDigit);
     }
 
     /// <summary>Meets the Identity policy by construction: upper, lower, digit, symbol.</summary>

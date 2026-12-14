@@ -13,9 +13,9 @@ Admin uses it when the first password was lost. No schema change.
 3. Select a tenant that is **Active**. Click **Reset password...**.
 4. Expect: a yes/no question names the tenant and says the old password stops working. Answer
    **Yes**.
-5. Expect: a **Password reset** dialog shows the tenant, the username, the new temporary
-   password, and the paid-until date. The note says the Tenant Admin can change the password
-   after sign-in.
+5. Expect: a **Password reset** dialog shows the tenant, the username and the new temporary
+   password. It has no paid-until row, because a reset changes no subscription. The note says the
+   Tenant Admin can change the password after sign-in.
 6. Copy the password with **Copy** or read it, then close the dialog.
 7. The status line must not show an error.
 
@@ -43,6 +43,13 @@ Admin uses it when the first password was lost. No schema change.
 - Sign in as `admin.a` and `mgr.mandaluyong.c`. Expect no **Admin Panel** tab.
 - With a tenant token, `POST /api/v1/admin/tenants/{id}/reset-admin-password` must return
   HTTP 403, and the service must refuse with "Only a Super Admin can use the Admin Panel."
+
+## Which login is reset
+
+The login that approval created is named after the business (for example `santos.land.brokers`),
+and retries may append digits. The reset picks that name. A login another admin added later is
+left alone. When the tenant has no such login, the reset picks the first active Tenant Admin
+login by name.
 
 ## Not covered
 

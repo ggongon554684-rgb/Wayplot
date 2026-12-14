@@ -82,8 +82,8 @@ public sealed class AdminPanelController(IPlatformAdminService platform) : Contr
 
     /// <summary>A new one-time password for the tenant's Tenant Admin login.</summary>
     [HttpPost("tenants/{id:guid}/reset-admin-password")]
-    public async Task<ServiceResultEnvelope<TenantAdminPasswordReset>> ResetAdminPasswordAsync(Guid id) =>
-        ServiceResultEnvelope<TenantAdminPasswordReset>.From(
+    public async Task<ServiceResultEnvelope<CreatedTenantLogin>> ResetAdminPasswordAsync(Guid id) =>
+        ServiceResultEnvelope<CreatedTenantLogin>.From(
             await platform.ResetTenantAdminPasswordAsync(id));
 
     [HttpGet("overview")]

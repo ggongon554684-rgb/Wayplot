@@ -337,9 +337,9 @@ public sealed class CredentialsDialog : DialogBase
         var passwordBox = ReadOnlyBox(temporaryPassword);
 
         var section = new FormSection("Hand over once");
-        section.AddRows(
-        [
-            new FieldRow(new Label
+        var rows = new List<FieldRow>
+        {
+            new(new Label
             {
                 Text = tenantName,
                 AutoSize = true,
@@ -348,29 +348,32 @@ public sealed class CredentialsDialog : DialogBase
                 UseMnemonic = false
             })
             { LabelText = "Tenant" },
-            new FieldRow(usernameBox) { LabelText = "Username" },
-            new FieldRow(passwordBox) { LabelText = "Temporary password" },
-            new FieldRow(new Label
+            new(usernameBox) { LabelText = "Username" },
+            new(passwordBox) { LabelText = "Temporary password" }
+        };
+        // A reset changes no subscription, so that row is left out there instead of reading "Not set".
+        if (expiresAtUtc is { } expiry)
+        {
+            rows.Add(new FieldRow(new Label
             {
-                Text = expiresAtUtc is { } expiry
-                    ? expiry.ToLocalTime().ToString("MMM d, yyyy")
-                    : "Not set",
+                Text = expiry.ToLocalTime().ToString("MMM d, yyyy"),
                 AutoSize = true,
                 Font = Theme.Body,
                 ForeColor = Theme.TextPrimary
             })
-            { LabelText = "Paid until" },
-            new FieldRow(new Label
-            {
-                Text = "This password is shown only once. The Tenant Admin can change it after sign-in: click the name in the top bar, then Change password.",
-                AutoSize = true,
-                MaximumSize = new Size(LogicalToDeviceUnits(360), 0),
-                Font = Theme.Small,
-                ForeColor = Theme.TextMuted,
-                UseMnemonic = false
-            })
-            { LabelText = "Note" }
-        ]);
+            { LabelText = "Paid until" });
+        }
+        rows.Add(new FieldRow(new Label
+        {
+            Text = "This password is shown only once. The Tenant Admin can change it after sign-in: click the name in the top bar, then Change password.",
+            AutoSize = true,
+            MaximumSize = new Size(LogicalToDeviceUnits(360), 0),
+            Font = Theme.Small,
+            ForeColor = Theme.TextMuted,
+            UseMnemonic = false
+        })
+        { LabelText = "Note" });
+        section.AddRows(rows);
         AddSection(section);
 
         var copy = AddFooterButton("Copy", false, DialogResult.None);

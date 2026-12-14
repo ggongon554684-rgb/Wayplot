@@ -662,14 +662,14 @@ public sealed class PlatformAdminTests
         Assert.Contains("no active Tenant Admin", noLogin.Message);
         Assert.Null(noLogin.Value);
 
-        // Happy path: username, new password and paid-until come back in one result.
+        // Happy path: the username and the new password come back in one result.
         harness.LoginProvisioner.NextResetResult = null;
         var reset = await harness.Service.ResetTenantAdminPasswordAsync(tenant.Id);
         Assert.True(reset.Ok, reset.Message);
-        Assert.Equal("tenant.admin", reset.Value!.LoginUsername);
+        Assert.Equal("tenant.admin", reset.Value!.Username);
         Assert.Equal(16, reset.Value.TemporaryPassword.Length);
-        Assert.Equal("Green Valley Estates", reset.Value.TenantName);
-        Assert.Equal(Now.AddDays(45), reset.Value.ExpiresAtUtc);
+        // The provisioner receives the business name, so it can find the approval-created login.
+        Assert.Equal("Green Valley Estates", harness.LoginProvisioner.LastResetBusinessName);
         // Two calls reached the provisioner: the preset failure above and this success.
         Assert.Equal(2, harness.LoginProvisioner.ResetCount);
     }
@@ -743,14 +743,14 @@ public sealed class PlatformAdminTests
         // Password reset: POST with no body, and the one-time password comes back in the envelope.
         var resetTenantId = Guid.NewGuid();
         var resetApi = new ApiPlatformAdminService(
-            MakeHttp(_ => JsonOk(ServiceResultEnvelope<TenantAdminPasswordReset>.From(
-                ServiceResult<TenantAdminPasswordReset>.Success(
-                    new TenantAdminPasswordReset(resetTenantId, "Green Valley", "green.valley", "Pass#1234Abcd", null),
+            MakeHttp(_ => JsonOk(ServiceResultEnvelope<CreatedTenantLogin>.From(
+                ServiceResult<CreatedTenantLogin>.Success(
+                    new CreatedTenantLogin("green.valley", "Pass#1234Abcd"),
                     "The new password is ready.")))),
             new AuthClient(new HttpClient()));
         var reset = await resetApi.ResetTenantAdminPasswordAsync(resetTenantId);
         Assert.True(reset.Ok, reset.Message);
-        Assert.Equal("green.valley", reset.Value!.LoginUsername);
+        Assert.Equal("green.valley", reset.Value!.Username);
         Assert.Equal("Pass#1234Abcd", reset.Value.TemporaryPassword);
         Assert.Equal(HttpMethod.Post, sent[^1].Method);
         Assert.Equal($"/api/v1/admin/tenants/{resetTenantId}/reset-admin-password", sent[^1].Path);
@@ -875,12 +875,14 @@ public sealed class PlatformAdminTests
         public int CallCount { get; private set; }
         public ServiceResult<CreatedTenantLogin>? NextResult { get; set; }
         public int ResetCount { get; private set; }
+        public string? LastResetBusinessName { get; private set; }
         public ServiceResult<CreatedTenantLogin>? NextResetResult { get; set; }
 
         public Task<ServiceResult<CreatedTenantLogin>> ResetTenantAdminPasswordAsync(
-            Guid tenantId, CancellationToken ct = default)
+            Guid tenantId, string businessName, CancellationToken ct = default)
         {
             ResetCount++;
+            LastResetBusinessName = businessName;
             if (NextResetResult is { } preset) return Task.FromResult(preset);
             return Task.FromResult(ServiceResult<CreatedTenantLogin>.Success(
                 new CreatedTenantLogin("tenant.admin", MasterTenantLoginProvisioner.GeneratePassword())));
