@@ -90,13 +90,13 @@ public sealed class LeadsController(ILeadService leads) : ControllerBase
         ServiceResultEnvelope<bool>.From(await leads.SetAppointmentAsync(id, request.LocalDateTime));
 
     [HttpPost("{id:guid}/reassign")]
-    [Authorize(Roles = Roles.TenantAdmin)]
+    [Authorize(Roles = $"{Roles.TenantAdmin},{Roles.BranchManager}")]
     public async Task<ServiceResultEnvelope<bool>> ReassignLeadAsync(
         Guid id, [FromBody] ReassignLeadNoteRequest request) =>
         ServiceResultEnvelope<bool>.From(await leads.ReassignLeadAsync(id, request.ToStaffId, request.Note));
 
     [HttpPost("reassign-contact")]
-    [Authorize(Roles = Roles.TenantAdmin)]
+    [Authorize(Roles = $"{Roles.TenantAdmin},{Roles.BranchManager}")]
     public async Task<ServiceResultEnvelope<bool>> ReassignContactAsync(
         [FromBody] ReassignContactApiRequest request) =>
         ServiceResultEnvelope<bool>.From(await leads.ReassignContactAsync(

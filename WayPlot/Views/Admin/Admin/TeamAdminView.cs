@@ -67,6 +67,7 @@ public partial class TeamAdminView : UserControl
         {
             base.OnLoad(e);
             if (DesignMode || _presenter is null) return;
+            ApplyRoleScope();
             await LoadAsync();
         }
         catch (Exception)
@@ -97,6 +98,30 @@ public partial class TeamAdminView : UserControl
         cboRecordType.SelectedIndex = 0;
         chkIncludeOpenLeads.Checked = true;
         chkIncludeOpenLeads.Text = "Also reassign open leads for a contact";
+    }
+
+    /// <summary>
+    /// A Branch Manager gets the assignment card only. Staff accounts, the company profile and the
+    /// move-everything action stay with the Tenant Admin.
+    /// </summary>
+    private void ApplyRoleScope()
+    {
+        var canManageStaff = _presenter?.CanManageStaff == true;
+        var canBulkReassign = _presenter?.CanBulkReassign == true;
+        staffCard.Visible = canManageStaff;
+        btnInvite.Visible = canManageStaff;
+        btnCompanyProfile.Visible = canManageStaff;
+        root.RowStyles[1] = canManageStaff
+            ? new RowStyle(SizeType.Percent, 50F)
+            : new RowStyle(SizeType.Absolute, 0F);
+        root.RowStyles[2] = canManageStaff
+            ? new RowStyle(SizeType.Percent, 50F)
+            : new RowStyle(SizeType.Percent, 100F);
+        lblSource.Visible = cboSource.Visible = canBulkReassign;
+        lblDestination.Visible = cboDestination.Visible = canBulkReassign;
+        btnReassignAll.Visible = canBulkReassign;
+        if (!canManageStaff)
+            reassignmentCard.Title = "Assign work in your branch";
     }
 
     private async Task LoadAsync(string? notice = null)
@@ -228,7 +253,8 @@ public partial class TeamAdminView : UserControl
             new(btnReassign, true, hasRecord && hasTarget,
                 !hasRecord ? "Select a lead, contact, or parcel." :
                 !hasTarget ? "No active Agent is available." : null, true),
-            new(btnReassignAll, true, hasSource && hasDestination && cboSource.SelectedIndex != cboDestination.SelectedIndex,
+            new(btnReassignAll, _presenter?.CanBulkReassign == true,
+                hasSource && hasDestination && cboSource.SelectedIndex != cboDestination.SelectedIndex,
                 !hasSource || !hasDestination ? "Choose an active source and destination Agent." :
                 cboSource.SelectedIndex == cboDestination.SelectedIndex ? "Choose different source and destination Agents." : null, true)
         ], toolTip);

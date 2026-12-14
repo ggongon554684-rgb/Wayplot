@@ -119,6 +119,7 @@ public sealed class ParcelMapPresenter(
     public string MutationUnavailableReason => access.MutationUnavailableReason;
     public bool CanShowParcelActions => access.CanOperationalWork;
     public bool CanShowAdminParcelActions => access.IsTenantAdmin;
+    public bool CanShowReassign => access.CanAssignBranchWork;
     public bool CanShowOwnerActions => access.CanOperationalWork;
     public bool CanShowOwnerArchive => access.IsTenantAdmin;
     public RuleResult OwnerEditPermission => access.RequireOperationalMutation("edit parcel owners");

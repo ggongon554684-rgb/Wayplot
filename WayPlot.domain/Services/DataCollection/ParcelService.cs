@@ -131,7 +131,9 @@ public sealed class ParcelService(
             return ServiceResult<IReadOnlyList<ParcelAgentOption>>.Fail(permission.Message);
 
         await using var uow = uowFactory.Create();
+        var branchId = access.IsBranchManager ? access.CurrentBranchId : null;
         IReadOnlyList<ParcelAgentOption> agents = (await uow.Staff.ListActiveAgentsAsync())
+            .Where(staff => branchId is null || staff.BranchId == branchId)
             .Select(staff => new ParcelAgentOption(staff.Id, staff.FullName))
             .ToList();
         return ServiceResult<IReadOnlyList<ParcelAgentOption>>.Success(agents);
@@ -314,11 +316,15 @@ public sealed class ParcelService(
         var parcel = await uow.Parcels.GetAsync(request.ParcelId);
         if (parcel is null)
             return ParcelResult.Fail("That parcel was not found or has been archived.");
+        if (access.IsBranchManager && parcel.BranchId != access.CurrentBranchId)
+            return ParcelResult.Fail("This parcel is outside your branch.");
         if (!await uow.Staff.IsActiveAgentAsync(request.AssignedStaffId))
             return ParcelResult.Fail("Choose an active Agent to reassign this parcel.");
         var target = (await uow.Staff.ListByIdsAsync([request.AssignedStaffId])).FirstOrDefault();
         if (target is null || !target.IsActive || target.Role != Roles.Agent)
             return ParcelResult.Fail("Choose an active Agent to reassign this parcel.");
+        if (access.IsBranchManager && target.BranchId != access.CurrentBranchId)
+            return ParcelResult.Fail("The destination Agent is not in your branch.");
         var source = parcel.AssignedStaffId is { } sourceId
             ? (await uow.Staff.ListByIdsAsync([sourceId])).FirstOrDefault()
             : null;

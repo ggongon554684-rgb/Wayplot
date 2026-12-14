@@ -36,6 +36,20 @@ public sealed class StaffRolePolicyTests
         Assert.Equal(expected, StaffRolePolicy.IsTenantAdminRole(role!));
 
     [Fact]
+    public void TheTeamScreenKeepsStaffAndBulkWorkWithTheTenantAdmin()
+    {
+        var admin = new TeamAdminPresenter(null!, null!, null!, null!, null!, true, Guid.NewGuid(),
+            isTenantAdmin: true);
+        var branchManager = new TeamAdminPresenter(null!, null!, null!, null!, null!, true, Guid.NewGuid(),
+            isTenantAdmin: false);
+
+        Assert.True(admin.CanManageStaff);
+        Assert.True(admin.CanBulkReassign);
+        Assert.False(branchManager.CanManageStaff);
+        Assert.False(branchManager.CanBulkReassign);
+    }
+
+    [Fact]
     public void LastActiveTenantAdminUsesTheExistingServiceRule()
     {
         var onlyAdmin = Staff("admin.a", Roles.TenantAdmin, true);

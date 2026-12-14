@@ -704,13 +704,15 @@ public sealed class LeadService(
 
     public async Task<ServiceResult<bool>> ReassignLeadAsync(Guid leadId, Guid toStaffId, string? note = null)
     {
-        var permission = RequireTenantAdmin("reassign leads");
+        var permission = access.RequireBranchAssignment("reassign leads");
         if (!permission.Ok)
             return ServiceResult<bool>.Fail(permission.Message);
         await using var uow = uowFactory.Create();
         var lead = await uow.Leads.GetAsync(leadId);
         if (lead is null)
             return ServiceResult<bool>.Fail("That lead was not found.");
+        if (access.IsBranchManager && lead.BranchId != access.CurrentBranchId)
+            return ServiceResult<bool>.Fail("This lead is outside your branch.");
         if (!await uow.Staff.IsActiveAgentAsync(toStaffId))
             return ServiceResult<bool>.Fail("The destination staff member must be an active Agent.");
         if (lead.Stage is LeadStage.Closed or LeadStage.Lost)
@@ -721,6 +723,8 @@ public sealed class LeadService(
             : null;
         if (target is null || !target.IsActive || target.Role != Roles.Agent)
             return ServiceResult<bool>.Fail("The destination staff member must be an active Agent.");
+        if (access.IsBranchManager && target.BranchId != access.CurrentBranchId)
+            return ServiceResult<bool>.Fail("The destination Agent is not in your branch.");
         if (features.Branching && source?.BranchId != target.BranchId)
             return ServiceResult<bool>.Fail("Tier C does not allow reassignment between branches.");
 
@@ -752,13 +756,15 @@ public sealed class LeadService(
     public async Task<ServiceResult<bool>> ReassignContactAsync(
         Guid contactId, Guid toStaffId, bool includeOpenLeads)
     {
-        var permission = RequireTenantAdmin("reassign contacts");
+        var permission = access.RequireBranchAssignment("reassign contacts");
         if (!permission.Ok)
             return ServiceResult<bool>.Fail(permission.Message);
         await using var uow = uowFactory.Create();
         var contact = await uow.Contacts.GetAsync(contactId);
         if (contact is null)
             return ServiceResult<bool>.Fail("That contact was not found.");
+        if (access.IsBranchManager && contact.BranchId != access.CurrentBranchId)
+            return ServiceResult<bool>.Fail("This contact is outside your branch.");
         if (!await uow.Staff.IsActiveAgentAsync(toStaffId))
             return ServiceResult<bool>.Fail("The destination staff member must be an active Agent.");
 
@@ -768,6 +774,8 @@ public sealed class LeadService(
             : null;
         if (target is null || !target.IsActive || target.Role != Roles.Agent)
             return ServiceResult<bool>.Fail("The destination staff member must be an active Agent.");
+        if (access.IsBranchManager && target.BranchId != access.CurrentBranchId)
+            return ServiceResult<bool>.Fail("The destination Agent is not in your branch.");
         if (features.Branching && source?.BranchId != target.BranchId)
             return ServiceResult<bool>.Fail("Tier C does not allow reassignment between branches.");
 

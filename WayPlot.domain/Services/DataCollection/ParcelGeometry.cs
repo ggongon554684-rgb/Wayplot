@@ -69,6 +69,53 @@ public static class ParcelGeometry
         });
     }
 
+    /// <summary>
+    /// The centre of a stored GeoJSON polygon, or null when the text is not a usable boundary.
+    /// A parcel drawn in the app stores a polygon and no marker, so this is where its map pin
+    /// comes from.
+    /// </summary>
+    public static ParcelCoordinate? PolygonCentroid(string? geoJson)
+    {
+        if (string.IsNullOrWhiteSpace(geoJson))
+            return null;
+
+        try
+        {
+            using var document = JsonDocument.Parse(geoJson);
+            if (document.RootElement.ValueKind != JsonValueKind.Object
+                || !document.RootElement.TryGetProperty("coordinates", out var coordinates)
+                || coordinates.ValueKind != JsonValueKind.Array
+                || coordinates.GetArrayLength() == 0
+                || coordinates[0].ValueKind != JsonValueKind.Array)
+                return null;
+
+            var ring = new List<ParcelCoordinate>();
+            foreach (var vertex in coordinates[0].EnumerateArray())
+            {
+                if (vertex.ValueKind != JsonValueKind.Array || vertex.GetArrayLength() < 2
+                    || vertex[0].ValueKind != JsonValueKind.Number
+                    || vertex[1].ValueKind != JsonValueKind.Number)
+                    return null;
+                ring.Add(new ParcelCoordinate(vertex[0].GetDouble(), vertex[1].GetDouble()));
+            }
+
+            // The first vertex repeats at the end to close the ring; it is not another corner.
+            if (ring.Count > 1 && ring[0] == ring[^1])
+                ring.RemoveAt(ring.Count - 1);
+            if (ring.Count < 3)
+                return null;
+
+            var centre = Centroid(ring);
+            return double.IsFinite(centre.Longitude) && double.IsFinite(centre.Latitude)
+                ? centre
+                : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
     public static decimal ComputeAreaSqm(IReadOnlyList<ParcelCoordinate> points)
     {
         var validation = Validate("polygon", points);

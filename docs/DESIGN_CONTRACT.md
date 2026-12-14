@@ -3,7 +3,7 @@
 ## Conventions
 
 - Services return `ServiceResult<T>` and expose success/failure through `Ok`, `Message`, and `Value`.
-- `TenantAccessPolicy` performs role and scope checks. Super Admin is refused tenant access; Branch Manager reads are branch-scoped and mutations are refused.
+- `TenantAccessPolicy` performs role and scope checks. Super Admin is refused tenant access; Branch Manager reads are branch-scoped. The only Branch Manager write is assigning work (leads, contacts, parcels) to Agents inside its own branch.
 - Repository entities are tracked for mutations and short-lived unit-of-work contexts are disposed after operations. Mutations use `ExecuteInTransactionAsync` and the entity `Version` concurrency token.
 - Existing domain events such as `LeadCaptured`, `LeadStageChanged`, `DealChanged`, `PaymentConfirmed`, and `PayoutChanged` remain the change-event surface.
 - Admin setting and assignment changes also dispatch `TenantSettingChanged`, `PipelineConfigChanged`, `StaffChanged`, `ContactChanged`, and `ParcelChanged` events.
@@ -15,8 +15,8 @@ Non-deleted contacts have unique phone numbers under `UX_Contact_Phone` and uniq
 
 ## Parcel and staff rules
 
-- Agents and Tenant Admins may create parcels. Tenant Admins may edit any parcel; Agents may edit only parcels assigned to them. Only Tenant Admins may change parcel prices, reassign parcels, or archive parcels.
-- Branch Managers with an assigned branch may read parcel lists, details, and owners tenant-wide by design (Run E); parcel reads are not branch-filtered. Branch Managers cannot mutate parcels.
+- Agents and Tenant Admins may create parcels. Tenant Admins may edit any parcel; Agents may edit only parcels assigned to them. Only Tenant Admins may change parcel prices or archive parcels. Tenant Admins may reassign any parcel; a Branch Manager may reassign a parcel only to an Agent in its own branch.
+- Branch Managers with an assigned branch may read parcel lists, details, and owners tenant-wide by design (Run E); parcel reads are not branch-filtered. A Branch Manager's only parcel write is reassignment.
 - `TenantStaffProvisioner` provisions/reconciles tenant Staff rows from Master logins. `SessionStarter` creates a missing Staff row or updates its login identity fields at sign-in. `Staff.BranchId` is the only branch source for tenant scope; `SessionStarter` copies it into the session.
 - Payment receipt numbers are unique among non-deleted payments (`UX_Payment_Receipt`).
 - `Parcel.AreaSqm` is stored metadata (the draw flow may prefill it); the service checks only that it is greater than zero and does not compare it with polygon geometry.
@@ -36,8 +36,8 @@ Non-deleted contacts have unique phone numbers under `UX_Contact_Phone` and uniq
 | Allowed moves | `LeadService.GetAllowedMovesAsync(Guid)` | Scoped roles | The provider's position defines the next one-step move; Lost remains available under its existing rule and Closed remains the deal request flow. |
 | Pipeline configuration | `PipelineConfigService.GetAsync`, `GetAllForAdminAsync`, `SaveAsync` | Pipeline-readable roles / Tenant Admin saves | Stores versioned history in Setting `PipelineStages`; JSON stage keys are text. New is first, Closed/Lost are fixed last, and the last active configurable stage is the closing stage. A stage with open leads cannot be switched off; at least one configurable stage stays active. Save uses the Setting Version token and raises `PipelineConfigChanged`. Saves, stage moves and Closed requests serialize on a tenant-database transaction lock; the save checks SQL open-lead counts and writes the Setting under that lock. |
 | Timeline | `LeadService.GetLeadTimelineAsync(Guid)` | Scoped roles | Merges history, interactions and existing deal fields, newest first and local time. |
-| Reassignment | `LeadService.ReassignLeadAsync`, `ReassignContactAsync`, `ReassignAllFromAgentAsync` | Tenant Admin | Active Agents only; Tier C cross-branch moves refuse; history/deals/payouts are preserved. |
-| Reassignment preview | `LeadService.PreviewReassignAllFromAgentAsync(Guid, Guid)` | Tenant Admin | Read-only count preview for the bulk confirmation; uses the same active-Agent and Tier C branch checks as bulk reassignment. |
+| Reassignment | `LeadService.ReassignLeadAsync`, `ReassignContactAsync` | Tenant Admin; Branch Manager inside its branch | Active Agents only; Tier C cross-branch moves refuse; a Branch Manager cannot move a record outside its branch or to an Agent of another branch; history/deals/payouts are preserved. |
+| Bulk reassignment | `LeadService.ReassignAllFromAgentAsync`, `PreviewReassignAllFromAgentAsync` | Tenant Admin | Read-only count preview, then one move of every contact, open lead and parcel; Tier C cross-branch moves refuse. |
 | Staff | `StaffService.ListStaffAsync()` | Admin/BranchManager | Admin sees tenant staff; Branch Manager sees the own branch and scoped counts. |
 | Staff mutations | `StaffService.DeactivateAsync(Guid, int)`, `ReactivateAsync(Guid, int)`, `ChangeBranchAsync(Guid, Guid, int)` | Tenant Admin | Soft-deactivate only; refuse self and last active Tenant Admin; Agents with open leads or available parcels must be reassigned first. Branch changes require Tier C and an existing branch. Version conflicts refuse cleanly. |
 | Branch list | `StaffService.ListBranchesAsync()` | Tenant Admin, Tier C | Only existing tenant branches are returned for staff assignment. |

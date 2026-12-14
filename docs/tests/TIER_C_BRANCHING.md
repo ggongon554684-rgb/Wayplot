@@ -40,8 +40,11 @@
 
 - [ ] Sign in as `mgr.mandaluyong.c`.
 - [ ] Confirm **Branches & splits** shows **only `Mandaluyong`** with its agents, parcels, and commission split, and that **New branch**, **Rename**, **Deactivate**, and **Save split** are visible and muted with tooltip `Only the Tenant Admin can manage branches and commission splits.`
+- [ ] Confirm **Team** is visible and offers the assignment card only.
 - [ ] Confirm **Pipeline summary** and **Business intelligence** show Mandaluyong-only figures (no **Branch** dropdown, complaint details redacted).
 - [ ] Confirm **Deals & payments** and **Commissions** show Mandaluyong-only collections and commissions, read-only.
+- [ ] Open **Team**: confirm only the **Assign work in your branch** card shows (no staff list, **Add user**, **Company profile**, or **Reassign all from Agent**). Reassign a lead, a contact and a parcel to `ana.c`: each is accepted. Try an Antipolo record and `ben.c` as the destination: both are refused as outside the branch.
+- [ ] On **Parcel map**, select a Mandaluyong parcel and confirm **Reassign** is enabled. Confirm **Change price** and **Archive** stay muted with `Only the Tenant Admin can ...`.
 
 ---
 

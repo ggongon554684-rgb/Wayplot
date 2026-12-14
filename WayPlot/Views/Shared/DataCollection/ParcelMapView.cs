@@ -1022,6 +1022,7 @@ public partial class ParcelMapView : UserControl, IParcelMapView, IScreenView
         var selected = _currentParcelId is not null && _currentParcel is not null;
         var canParcel = _presenter?.CanShowParcelActions == true;
         var canAdminParcel = _presenter?.CanShowAdminParcelActions == true;
+        var canReassign = _presenter?.CanShowReassign == true;
         var canOwner = _presenter?.CanShowOwnerActions == true;
         var canOwnerArchive = _presenter?.CanShowOwnerArchive == true;
         var noSelection = RuleResult.Fail(ParcelMapPresentation.SelectParcelReason);
@@ -1037,12 +1038,12 @@ public partial class ParcelMapView : UserControl, IParcelMapView, IScreenView
             canParcel, ParcelMapPresentation.EditParcel(selected, editPermission)), _actionToolTip);
         var shapeState = ApplyAction(btnEditShape, ParcelMapPresentation.Gate(
             canParcel, ParcelMapPresentation.EditShape(selected, shapePermission)), _actionToolTip);
-        // Price, reassign and archive are Tenant Admin oversight, not parcel editing, so they do not
-        // depend on the Agent-only parcel action gate.
+        // Price and archive are Tenant Admin oversight, and reassign is Tenant Admin oversight or
+        // the Branch Manager's own branch. None of them depend on the Agent-only parcel gate.
         var priceState = ApplyAction(btnChangePrice, ParcelMapPresentation.Gate(
             canAdminParcel, ParcelMapPresentation.ChangePrice(selected, pricePermission)), _actionToolTip);
         var reassignState = ApplyAction(btnReassign, ParcelMapPresentation.Gate(
-            canAdminParcel, ParcelMapPresentation.Reassign(selected, reassignPermission)), _actionToolTip);
+            canReassign, ParcelMapPresentation.Reassign(selected, reassignPermission)), _actionToolTip);
         // Danger actions are passed last so they occupy the last cells of each group.
         var archiveState = ApplyAction(btnArchive, ParcelMapPresentation.Gate(
             canAdminParcel, ParcelMapPresentation.ArchiveParcel(selected, archivePermission)), _actionToolTip);
@@ -1782,9 +1783,9 @@ public partial class ParcelMapView : UserControl, IParcelMapView, IScreenView
     {
         if (_presenter is null || _currentParcel is not { } parcel)
             return;
-        if (!_presenter.CanShowAdminParcelActions)
+        if (!_presenter.CanShowReassign)
         {
-            ShowActionMessage("Only the Tenant Admin can reassign parcels.");
+            ShowActionMessage("Only a Tenant Admin or Branch Manager can reassign parcels.");
             return;
         }
 

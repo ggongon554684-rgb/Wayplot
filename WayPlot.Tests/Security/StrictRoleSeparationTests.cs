@@ -59,6 +59,39 @@ public sealed class StrictRoleSeparationTests
         }
     }
 
+    [Theory]
+    [InlineData(Roles.Agent, false)]
+    [InlineData(Roles.TenantAdmin, true)]
+    [InlineData(Roles.BranchManager, true)]
+    [InlineData(Roles.SuperAdmin, false)]
+    public void Assigning_work_belongs_to_the_tenant_admin_and_the_branch_manager(string role, bool allowed)
+    {
+        var policy = Policy(role);
+        foreach (var action in new[] { "reassign leads", "reassign contacts", "reassign parcels" })
+            Assert.Equal(allowed, policy.RequireBranchAssignment(action).Ok);
+    }
+
+    [Fact]
+    public void A_branch_manager_without_a_branch_cannot_assign_work()
+    {
+        var policy = new TenantAccessPolicy(new TestUser(Roles.BranchManager, StaffId, null, false, false));
+
+        var refusal = policy.RequireBranchAssignment("reassign leads");
+
+        Assert.False(refusal.Ok);
+        Assert.Contains("no assigned branch", refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_branch_manager_assigns_parcels_but_does_not_change_prices()
+    {
+        var policy = Policy(Roles.BranchManager);
+
+        Assert.True(policy.CanReassignParcel().Ok);
+        Assert.False(policy.CanChangeParcelPrice().Ok);
+        Assert.False(policy.CanArchiveParcel().Ok);
+    }
+
     [Fact]
     public void Tenant_admin_is_refused_a_parcel_and_told_why()
     {
@@ -128,7 +161,7 @@ public sealed class StrictRoleSeparationTests
     private sealed class TestUser(
         string role,
         Guid userId,
-        Guid branchId,
+        Guid? branchId,
         bool readOnly,
         bool system) : ICurrentUser
     {

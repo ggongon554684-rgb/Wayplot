@@ -16,8 +16,14 @@ namespace WayPlot.UI.Controls;
 public sealed class InquiryHeatMap : Control
 {
     private const int TilePixels = 256;
-    private const int MaxZoom = 16;
+    // Parcels in one subdivision sit close together, so the deepest tile level is needed to keep
+    // their bubbles apart. OpenStreetMap serves up to level 19.
+    private const int MaxZoom = 19;
     private const int MinimumZoom = 2;
+
+    // The smallest box the fit adds around the pins, about 55 m. A bigger floor (the old 0.01
+    // degrees, about 1.1 km) dropped a tight cluster to a city view where every bubble overlapped.
+    private const double MinimumPaddingDegrees = 0.0005;
 
     private static readonly HttpClient TileClient = CreateTileClient();
 
@@ -313,8 +319,8 @@ public sealed class InquiryHeatMap : Control
         var maxLng = placed.Max(point => point.Longitude!.Value);
 
         // A single parcel, or a tight cluster, still needs a box with some size to zoom into.
-        var latPadding = Math.Max((maxLat - minLat) * 0.15, 0.01);
-        var lngPadding = Math.Max((maxLng - minLng) * 0.15, 0.01);
+        var latPadding = Math.Max((maxLat - minLat) * 0.15, MinimumPaddingDegrees);
+        var lngPadding = Math.Max((maxLng - minLng) * 0.15, MinimumPaddingDegrees);
         minLat = Math.Max(-85, minLat - latPadding);
         maxLat = Math.Min(85, maxLat + latPadding);
         minLng = Math.Max(-180, minLng - lngPadding);
@@ -580,7 +586,7 @@ public sealed class InquiryHeatMap : Control
         }
 
         TextRenderer.DrawText(g,
-            "No parcel pins yet: demand is shown as a heat grid. Drop a pin on a parcel to place it on the map.",
+            "No parcel has a boundary or pin yet, so demand is shown as a heat grid.",
             _smallFont, new Point(bounds.Left, grid.Bottom + LogicalToDeviceUnits(2)), Theme.TextMuted,
             TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
     }

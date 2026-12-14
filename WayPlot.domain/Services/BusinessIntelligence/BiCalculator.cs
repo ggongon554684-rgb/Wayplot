@@ -2,6 +2,7 @@ using System.Globalization;
 using WayPlot.domain.Common;
 using WayPlot.domain.Entities;
 using WayPlot.domain.Services.Campaigns;
+using WayPlot.domain.Services.DataCollection;
 using WayPlot.domain.Common.Security;
 using WayPlot.domain.Contracts.BusinessIntelligence;
 using WayPlot.domain.Master;
@@ -650,8 +651,9 @@ public static class BiCalculator
 
         // Where buyers are inquiring: every lead created in the period, counted per region. The
         // region is read from the parcel's own wording, and a region's pin is the average of its
-        // plotted parcels, so the map shows the district rather than each individual lot. A region
-        // whose parcels have no coordinates still ranks, it just cannot be placed on the map.
+        // plotted parcels, so the map shows the district rather than each individual lot. A parcel
+        // drawn as a boundary is placed at the centre of that boundary. A region whose parcels
+        // have neither a marker nor a boundary still ranks, it just cannot be placed on the map.
         var heat = periodLeads
             .Where(lead => lead.Parcel is not null)
             .GroupBy(lead => ParcelRegion.For(lead.Parcel!.Label, lead.Parcel.Description))
@@ -661,14 +663,15 @@ public static class BiCalculator
                     .Select(lead => lead.Parcel!)
                     .GroupBy(parcel => parcel.Id)
                     .Select(parcels => parcels.First())
-                    .Where(parcel => parcel.Latitude is not null && parcel.Longitude is not null)
+                    .Select(ParcelPin)
+                    .OfType<ParcelCoordinate>()
                     .ToList();
 
                 return new BiHeatPoint(
                     group.Key,
                     group.Count(),
-                    plotted.Count == 0 ? null : plotted.Average(parcel => parcel.Latitude!.Value),
-                    plotted.Count == 0 ? null : plotted.Average(parcel => parcel.Longitude!.Value));
+                    plotted.Count == 0 ? null : plotted.Average(point => point.Latitude),
+                    plotted.Count == 0 ? null : plotted.Average(point => point.Longitude));
             })
             .OrderByDescending(item => item.Inquiries)
             .ThenBy(item => item.Label, StringComparer.OrdinalIgnoreCase)
@@ -694,6 +697,18 @@ public static class BiCalculator
             names.Select(name => new BiColumn(name,
                 name is "Value" or "Amount" or "Collected" or "Pipeline value" or "Pending payouts"
                     or "Agents" or "Open leads" or "Closed deals")).ToList();
+    }
+
+    /// <summary>
+    /// Where a parcel sits on the map: its marker when it has one, otherwise the centre of the
+    /// boundary it was drawn with. Parcels plotted in the app store only a polygon, so without
+    /// this the demand map would never place them.
+    /// </summary>
+    private static ParcelCoordinate? ParcelPin(Parcel parcel)
+    {
+        if (parcel.Latitude is { } latitude && parcel.Longitude is { } longitude)
+            return new ParcelCoordinate(longitude, latitude);
+        return ParcelGeometry.PolygonCentroid(parcel.GeoJson);
     }
 
     private static readonly ServiceCaseKind[] CaseKinds =

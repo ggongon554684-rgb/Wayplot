@@ -247,13 +247,14 @@ public static class AppModules
                         services.GetRequiredService<IParcelService>(),
                         services.GetRequiredService<ICompanyProfileService>(),
                         services.GetRequiredService<ITenantFeatures>().Branching,
-                        services.GetRequiredService<ICurrentUser>().UserId);
+                        services.GetRequiredService<ICurrentUser>().UserId,
+                        services.GetRequiredService<ICurrentUser>().Role == Roles.TenantAdmin);
                     view.CurrentUsername = services.GetRequiredService<ICurrentUser>().UserName;
                     if (services.GetService<AuthClient>() is { } auth)
                         view.AddUserHandler = request => auth.CreateStaffAccountAsync(request);
                     return view;
                 },
-                Roles.TenantAdmin)
+                Roles.TenantAdmin, Roles.BranchManager)
             .WithFeature(features => features.Team && features.DataCollection),
 
         AppModuleDescriptor.Create(

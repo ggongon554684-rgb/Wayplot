@@ -16,7 +16,7 @@ Multi-tenant, map-based CRM for land and real estate businesses. Staff are the o
 
 ## Code rules
 - Services return ServiceResult<T> with Ok, Message and Value. Failures carry a clear message.
-- Role and scope checks go through TenantAccessPolicy. Super Admin is refused all tenant data. Branch Manager reads are branch-scoped, and Branch Manager mutations are refused. Agents see only their own work.
+- Role and scope checks go through TenantAccessPolicy. Super Admin is refused all tenant data. Branch Manager reads are branch-scoped. The only Branch Manager write is assigning leads, contacts and parcels to Agents inside their own branch. Agents see only their own work.
 - Mutations use ExecuteInTransactionAsync and the entity Version token. A Version conflict is refused with a clean message.
 - Each data change raises its existing domain event.
 - Enums are stored as **text** in the database, never as numbers (`HaveConversion<string>`). Never rename an enum member and never reorder or insert members; only append at the end. In new JSON settings write enums as text and keep reading old numeric values.

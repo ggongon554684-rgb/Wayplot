@@ -222,7 +222,8 @@ public sealed class ShellVisibilityCharacterizationTests
                 ["actions"] = tiered,
                 ["campaigns"] = tiered,
                 ["branches"] = tierC,
-                ["team"] = ModuleVisibility.Hidden,
+                // Tier C: the Team screen becomes the Branch Manager's assignment desk.
+                ["team"] = ModuleVisibility.Visible,
                 ["review"] = ModuleVisibility.Hidden,
                 ["admin-panel"] = ModuleVisibility.Hidden
             },

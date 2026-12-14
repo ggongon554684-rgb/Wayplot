@@ -38,7 +38,7 @@ public sealed class TenantAccessPolicy(ICurrentUser user)
 
     public string MutationUnavailableReason => user.Role switch
     {
-        Roles.BranchManager => "Branch Managers have read-only access.",
+        Roles.BranchManager => BranchManagerScopeMessage,
         Roles.SuperAdmin => "Super Admin cannot access tenant records.",
         _ when IsWorkspaceReadOnly => ReadOnlyWorkspaceMessage,
         _ => "Only Agents and Tenant Admins can make changes."
@@ -48,7 +48,7 @@ public sealed class TenantAccessPolicy(ICurrentUser user)
     public string OperationalUnavailableReason => user.Role switch
     {
         Roles.TenantAdmin => "This is Agent work. Agents record it and you review and approve it.",
-        Roles.BranchManager => "Branch Managers have read-only access.",
+        Roles.BranchManager => BranchManagerScopeMessage,
         Roles.SuperAdmin => "Super Admin cannot access tenant records.",
         _ when IsWorkspaceReadOnly => ReadOnlyWorkspaceMessage,
         _ => "Only an Agent does this work."
@@ -83,6 +83,45 @@ public sealed class TenantAccessPolicy(ICurrentUser user)
     /// import, lead work, recording payments, requesting Closed, uploading documents and drafting
     /// campaigns. A Tenant Admin is refused here and approves the record instead.
     /// </summary>
+    /// <summary>
+    /// Tier C: a Branch Manager may assign work inside their own branch. Leads, contacts and
+    /// parcels go to the branch's Agents; the Tenant Admin keeps every other oversight write.
+    /// </summary>
+    public bool CanAssignBranchWork =>
+        user.Role == Roles.TenantAdmin
+        || (user.Role == Roles.BranchManager && user.BranchId is not null);
+
+    public const string BranchManagerScopeMessage =
+        "Branch Managers can assign work inside their branch only.";
+
+    /// <summary>Assigning work is Tenant Admin oversight, plus the Branch Manager's own branch.</summary>
+    public RuleResult RequireBranchAssignment(string action)
+    {
+        if (user.IsSystemOperation)
+            return RequireWritableWorkspace();
+
+        if (user.Role == Roles.TenantAdmin)
+        {
+            if (user.UserId is null)
+                return RuleResult.Fail($"Cannot {action}: your staff account could not be identified. Sign in again.");
+            return RequireWritableWorkspace();
+        }
+
+        if (user.Role == Roles.BranchManager)
+        {
+            if (user.UserId is null)
+                return RuleResult.Fail($"Cannot {action}: your staff account could not be identified. Sign in again.");
+            if (user.BranchId is null)
+                return RuleResult.Fail(
+                    $"Cannot {action}: your staff account has no assigned branch. Ask your Tenant Admin.");
+            return RequireWritableWorkspace();
+        }
+
+        return RuleResult.Fail(user.Role == Roles.SuperAdmin
+            ? $"Cannot {action}: Super Admin cannot access tenant records."
+            : $"Cannot {action}: only a Tenant Admin or Branch Manager assigns work.");
+    }
+
     public RuleResult RequireOperationalMutation(string action)
     {
         if (user.IsSystemOperation)
@@ -98,7 +137,7 @@ public sealed class TenantAccessPolicy(ICurrentUser user)
         return RuleResult.Fail(user.Role switch
         {
             Roles.TenantAdmin => $"Cannot {action}: only an Agent does this work. Tenant Admins review and approve it.",
-            Roles.BranchManager => $"Cannot {action}: Branch Managers have read-only access.",
+            Roles.BranchManager => $"Cannot {action}: {BranchManagerScopeMessage}",
             Roles.SuperAdmin => $"Cannot {action}: Super Admin cannot access tenant records.",
             _ => $"Cannot {action}: only an Agent does this work."
         });
@@ -118,7 +157,7 @@ public sealed class TenantAccessPolicy(ICurrentUser user)
 
         return RuleResult.Fail(user.Role switch
         {
-            Roles.BranchManager => $"Cannot {action}: Branch Managers have read-only access.",
+            Roles.BranchManager => $"Cannot {action}: {BranchManagerScopeMessage}",
             Roles.SuperAdmin => $"Cannot {action}: Super Admin cannot access tenant records.",
             _ => $"Cannot {action}: only Agents and Tenant Admins can make changes."
         });
@@ -232,7 +271,7 @@ public sealed class TenantAccessPolicy(ICurrentUser user)
 
     public RuleResult CanChangeParcelPrice() => RequireParcelAdminAction("change parcel prices");
 
-    public RuleResult CanReassignParcel() => RequireParcelAdminAction("reassign parcels");
+    public RuleResult CanReassignParcel() => RequireBranchAssignment("reassign parcels");
 
     public RuleResult CanArchiveParcel() => RequireParcelAdminAction("archive parcels");
 
@@ -268,7 +307,7 @@ public sealed class TenantAccessPolicy(ICurrentUser user)
         return RuleResult.Fail(user.Role switch
         {
             Roles.Agent => $"Cannot {action}: only the Tenant Admin can do this.",
-            Roles.BranchManager => $"Cannot {action}: Branch Managers have read-only access.",
+            Roles.BranchManager => $"Cannot {action}: Branch Managers can only assign parcels inside their branch.",
             Roles.SuperAdmin => $"Cannot {action}: Super Admin cannot access tenant records.",
             _ => $"Cannot {action}: only the Tenant Admin can do this."
         });

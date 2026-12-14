@@ -8,6 +8,7 @@ using Xunit;
 using WayPlot.domain.Common.Security;
 using WayPlot.domain.Contracts.BusinessIntelligence;
 using WayPlot.domain.Services.BusinessIntelligence;
+using WayPlot.domain.Services.DataCollection;
 using WayPlot.UI.Controls;
 using WayPlot.Views.Shared.BusinessIntelligence;
 
@@ -379,6 +380,45 @@ public sealed class BiTests
         Assert.Equal("Toril", snapshot.Heat[1].Label);
         Assert.Equal(1, snapshot.Heat[1].Inquiries);
         Assert.Null(snapshot.Heat[1].Latitude);
+    }
+
+    [Fact]
+    public void Heat_places_a_boundary_only_parcel_at_the_centre_of_its_boundary()
+    {
+        // A parcel plotted in the app stores a polygon and no marker, so the map pin is the
+        // centre of the boundary. Without it the demand map stays on the fallback grid.
+        var boundary = ParcelGeometry.BuildPolygonGeoJson(
+        [
+            new ParcelCoordinate(125.60, 7.10),
+            new ParcelCoordinate(125.62, 7.10),
+            new ParcelCoordinate(125.62, 7.12),
+            new ParcelCoordinate(125.60, 7.12)
+        ]);
+        var parcel = new Parcel { Id = Guid.NewGuid(), Label = "Maa Lot 4", GeoJson = boundary };
+        var contact = new Contact { FullName = "Buyer" };
+        var lead = new Lead
+        {
+            Contact = contact, Parcel = parcel, ParcelId = parcel.Id, AssignedStaffId = AgentA,
+            Stage = LeadStage.New, CreatedAtUtc = Now.AddDays(-2)
+        };
+
+        var source = new BiSource([], [lead], [], [], [], Stages);
+        var snapshot = BiCalculator.Build(source, new BiFilter(BiPeriod.Last30Days, null), Now);
+
+        var point = Assert.Single(snapshot.Heat);
+        Assert.Equal("Maa", point.Label);
+        Assert.Equal(7.11, point.Latitude!.Value, 3);
+        Assert.Equal(125.61, point.Longitude!.Value, 3);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("not json")]
+    [InlineData("{\"type\":\"Polygon\",\"coordinates\":[]}")]
+    public void Boundary_centre_is_null_when_the_stored_geometry_is_not_a_polygon(string? geoJson)
+    {
+        Assert.Null(ParcelGeometry.PolygonCentroid(geoJson));
     }
 
     [Theory]

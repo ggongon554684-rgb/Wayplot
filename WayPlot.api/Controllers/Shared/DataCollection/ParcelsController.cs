@@ -57,7 +57,7 @@ public sealed class ParcelsController(IParcelService parcels) : ControllerBase
         ServiceResultEnvelope<bool>.From(await parcels.ArchiveOwnerAsync(id));
 
     [HttpGet("agents")]
-    [Authorize(Roles = Roles.TenantAdmin)]
+    [Authorize(Roles = $"{Roles.TenantAdmin},{Roles.BranchManager}")]
     public async Task<ServiceResultEnvelope<IReadOnlyList<ParcelAgentOption>>> ListActiveAgentsAsync() =>
         ServiceResultEnvelope<IReadOnlyList<ParcelAgentOption>>.From(await parcels.ListActiveAgentsAsync());
 
@@ -85,7 +85,7 @@ public sealed class ParcelsController(IParcelService parcels) : ControllerBase
     }
 
     [HttpPost("{id:guid}/reassign")]
-    [Authorize(Roles = Roles.TenantAdmin)]
+    [Authorize(Roles = $"{Roles.TenantAdmin},{Roles.BranchManager}")]
     public async Task<ServiceResultEnvelope<ParcelDto>> ReassignAsync(Guid id, ReassignParcelRequest request)
     {
         if (id != request.ParcelId)

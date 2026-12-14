@@ -30,10 +30,17 @@ public sealed class TeamAdminPresenter(
     IParcelService parcels,
     ICompanyProfileService companyProfile,
     bool hasBranching,
-    Guid? currentStaffId)
+    Guid? currentStaffId,
+    bool isTenantAdmin = false)
 {
     public bool HasBranching => hasBranching;
     public Guid? CurrentStaffId => currentStaffId;
+
+    /// <summary>Staff accounts, branches and the company profile stay with the Tenant Admin.</summary>
+    public bool CanManageStaff => isTenantAdmin;
+
+    /// <summary>Moving every record from one Agent stays with the Tenant Admin.</summary>
+    public bool CanBulkReassign => isTenantAdmin;
 
     private IReadOnlyList<StaffListItem> _staff = Array.Empty<StaffListItem>();
 
@@ -61,7 +68,8 @@ public sealed class TeamAdminPresenter(
             var staffResult = await staff.ListStaffAsync();
             if (!staffResult.Ok || staffResult.Value is null)
                 return ServiceResult<TeamAdminData>.Fail(staffResult.Message);
-            var branches = hasBranching
+            // The branch list feeds staff placement and the branch picker, both Tenant Admin work.
+            var branches = hasBranching && isTenantAdmin
                 ? await staff.ListBranchesAsync()
                 : ServiceResult<IReadOnlyList<BranchListItem>>.Success(Array.Empty<BranchListItem>());
             if (!branches.Ok || branches.Value is null)
