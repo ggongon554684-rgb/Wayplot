@@ -3,7 +3,7 @@
 ## Conventions
 
 - Services return `ServiceResult<T>` and expose success/failure through `Ok`, `Message`, and `Value`.
-- `TenantAccessPolicy` performs role and scope checks. Super Admin is refused tenant access; Branch Manager reads are branch-scoped and mutations are refused.
+- `TenantAccessPolicy` performs role and scope checks. Super Admin is refused tenant access; Branch Manager reads are branch-scoped. The only Branch Manager write is assigning work (leads, contacts, parcels) to Agents inside its own branch.
 - Repository entities are tracked for mutations and short-lived unit-of-work contexts are disposed after operations. Mutations use `ExecuteInTransactionAsync` and the entity `Version` concurrency token.
 - Existing domain events such as `LeadCaptured`, `LeadStageChanged`, `DealChanged`, `PaymentConfirmed`, and `PayoutChanged` remain the change-event surface.
 - Admin setting and assignment changes also dispatch `TenantSettingChanged`, `PipelineConfigChanged`, `StaffChanged`, `ContactChanged`, and `ParcelChanged` events.
@@ -15,8 +15,8 @@ Non-deleted contacts have unique phone numbers under `UX_Contact_Phone` and uniq
 
 ## Parcel and staff rules
 
-- Agents and Tenant Admins may create parcels. Tenant Admins may edit any parcel; Agents may edit only parcels assigned to them. Only Tenant Admins may change parcel prices, reassign parcels, or archive parcels.
-- Branch Managers with an assigned branch may read parcel lists, details, and owners tenant-wide by design (Run E); parcel reads are not branch-filtered. Branch Managers cannot mutate parcels.
+- Agents and Tenant Admins may create parcels. Tenant Admins may edit any parcel; Agents may edit only parcels assigned to them. Only Tenant Admins may change parcel prices or archive parcels. Tenant Admins may reassign any parcel; a Branch Manager may reassign a parcel only to an Agent in its own branch.
+- Branch Managers with an assigned branch may read parcel lists, details, and owners tenant-wide by design (Run E); parcel reads are not branch-filtered. A Branch Manager's only parcel write is reassignment.
 - `TenantStaffProvisioner` provisions/reconciles tenant Staff rows from Master logins. `SessionStarter` creates a missing Staff row or updates its login identity fields at sign-in. `Staff.BranchId` is the only branch source for tenant scope; `SessionStarter` copies it into the session.
 - Payment receipt numbers are unique among non-deleted payments (`UX_Payment_Receipt`).
 - `Parcel.AreaSqm` is stored metadata (the draw flow may prefill it); the service checks only that it is greater than zero and does not compare it with polygon geometry.
@@ -36,8 +36,8 @@ Non-deleted contacts have unique phone numbers under `UX_Contact_Phone` and uniq
 | Allowed moves | `LeadService.GetAllowedMovesAsync(Guid)` | Scoped roles | The provider's position defines the next one-step move; Lost remains available under its existing rule and Closed remains the deal request flow. |
 | Pipeline configuration | `PipelineConfigService.GetAsync`, `GetAllForAdminAsync`, `SaveAsync` | Pipeline-readable roles / Tenant Admin saves | Stores versioned history in Setting `PipelineStages`; JSON stage keys are text. New is first, Closed/Lost are fixed last, and the last active configurable stage is the closing stage. A stage with open leads cannot be switched off; at least one configurable stage stays active. Save uses the Setting Version token and raises `PipelineConfigChanged`. Saves, stage moves and Closed requests serialize on a tenant-database transaction lock; the save checks SQL open-lead counts and writes the Setting under that lock. |
 | Timeline | `LeadService.GetLeadTimelineAsync(Guid)` | Scoped roles | Merges history, interactions and existing deal fields, newest first and local time. |
-| Reassignment | `LeadService.ReassignLeadAsync`, `ReassignContactAsync`, `ReassignAllFromAgentAsync` | Tenant Admin | Active Agents only; Tier C cross-branch moves refuse; history/deals/payouts are preserved. |
-| Reassignment preview | `LeadService.PreviewReassignAllFromAgentAsync(Guid, Guid)` | Tenant Admin | Read-only count preview for the bulk confirmation; uses the same active-Agent and Tier C branch checks as bulk reassignment. |
+| Reassignment | `LeadService.ReassignLeadAsync`, `ReassignContactAsync` | Tenant Admin; Branch Manager inside its branch | Active Agents only; Tier C cross-branch moves refuse; a Branch Manager cannot move a record outside its branch or to an Agent of another branch; history/deals/payouts are preserved. |
+| Bulk reassignment | `LeadService.ReassignAllFromAgentAsync`, `PreviewReassignAllFromAgentAsync` | Tenant Admin | Read-only count preview, then one move of every contact, open lead and parcel; Tier C cross-branch moves refuse. |
 | Staff | `StaffService.ListStaffAsync()` | Admin/BranchManager | Admin sees tenant staff; Branch Manager sees the own branch and scoped counts. |
 | Staff mutations | `StaffService.DeactivateAsync(Guid, int)`, `ReactivateAsync(Guid, int)`, `ChangeBranchAsync(Guid, Guid, int)` | Tenant Admin | Soft-deactivate only; refuse self and last active Tenant Admin; Agents with open leads or available parcels must be reassigned first. Branch changes require Tier C and an existing branch. Version conflicts refuse cleanly. |
 | Branch list | `StaffService.ListBranchesAsync()` | Tenant Admin, Tier C | Only existing tenant branches are returned for staff assignment. |
@@ -45,13 +45,29 @@ Non-deleted contacts have unique phone numbers under `UX_Contact_Phone` and uniq
 | Commission rules | `CommissionService.GetRulesAsync`, `SaveRulesAsync` | Tenant Admin | Versioned history; JSON writes `CommissionCalculationType` and `CommissionPayableTiming` as text while accepting legacy numeric enum values. Commission amount overrides may target an active Agent or existing parcel; an Agent override wins when both match. Shares and referral rules remain global. |
 | Company profile | `CompanyProfileService.GetAsync`, `SaveAsync(CompanyProfileRequest)` | Tenant-readable roles / Tenant Admin saves | Stores name, contact numbers, email and document address in the `CompanyProfile` Setting JSON with Version, ChangedAtUtc and ChangedBy. Length limits: 150, 200, 254 and 500 characters respectively. |
 
+## SC1 service cases
+
+| Area | Method | Caller | Rule |
+|---|---|---|---|
+| Case list | `ServiceCaseService.ListForPartyAsync(Guid?, Guid?)` | Agent, Tenant Admin, Branch Manager | Requires a contact or owner. Uses existing Run E/FIX1 repository scopes; an Agent cannot see complaints naming them. Branch Manager complaint details and resolution notes are omitted. |
+| Complaint review list | `ServiceCaseService.ListOpenComplaintsAsync()` | Tenant Admin and scoped read roles | Returns unresolved complaints in the caller's scope; Agent-subject complaints are excluded. Tenant Admin Review uses this list. |
+| Record case | `ServiceCaseService.RecordAsync(RecordServiceCaseRequest)` | Agent, Tenant Admin | Requires a contact or owner; links must match the party. Closed/Lost leads and landowners are valid. Feedback requires a 1–5 rating and is created Resolved without resolution fields. |
+| Complaint review | `StartReviewAsync(Guid)`, `AssignAsync(Guid, Guid)` | Tenant Admin | Only an Open complaint can start review. Assignment is limited to an active Tenant Admin or Agent who is not the subject. |
+| Resolve | `ResolveAsync(Guid, string?)` | Recording Agent for own Inquiry; Tenant Admin for Complaint | Inquiry resolves from Open. Complaint resolves only from InReview; a resolution note is required. If the subject is a Tenant Admin, another active Tenant Admin must resolve it. |
+| Reopen | `ReopenAsync(Guid)` | Tenant Admin | A resolved Inquiry or Complaint returns to Open and clears resolution time and actor. Feedback cannot be reopened. |
+| Inquiry conversion | `ConvertInquiryToLeadAsync(Guid, Guid, string?)` | Agent within Run E scope; Tenant Admin | Contact Inquiry only; parcel must be Available. Existing `LeadService.AddLeadForContactAsync` and case resolution share one unit of work and transaction. |
+
+- `ServiceCase` is separate from `Interaction`: interactions remain the historical log; service cases represent work that needs handling. New Complaint/Feedback entries through `InteractionService.LogAsync` return “Use Record case.” Existing interaction rows are read-only and are not backfilled.
+- `ServiceCaseKind` and `ServiceCaseStatus` are stored as text. The table uses restricted staff/party/link FKs, no seed data, a party check and a rating/kind check. Case changes raise `ServiceCaseChanged`; transactions use entity Version concurrency.
+- Super Admin is refused tenant case data. Branch Managers require their assigned branch, are read-only, and receive complaint DTOs with only the summary among narrative fields. No Tier B actions are created in SC1; Tier B Actions and Business Intelligence can later consume the service-case records.
+
 ## B2 and B2b existing service surface
 
 | Area | Methods | Caller/rule |
 |---|---|---|
 | Deals | `DealService.ListAsync`, `ListCandidatesAsync`, `RequestClosedAsync`, `ConfirmClosedAsync`, `ReturnRequestAsync` | Admin confirms/returns Closed; Agents request own eligible leads. |
 | Termination | `DealService.GetTerminationSummaryAsync`, `CancelDealAsync`, `DefaultDealAsync` | Tenant Admin only; confirmed Current/Overdue deals; pending payments and invalid money outcomes refuse. |
-| Payments | `DealService.ListPaymentsAsync`, `RecordPaymentAsync`, `ConfirmPaymentAsync`, `ReturnPaymentAsync` | Agent records own deal payment; Tenant Admin confirms/returns; Admin may record any accessible deal. |
+| Payments | `DealService.ListPaymentsAsync`, `RecordPaymentAsync`, `ConfirmPaymentAsync`, `ReturnPaymentAsync` | Agent records own deal payment; Tenant Admin confirms/returns; Admin may record any accessible deal. A Tenant Admin may also reverse a payment already `Confirmed` (for example a bounced check or a chargeback): the reason is required, the payment row stays as `Returned` with that reason, and the deal returns to `Current` or `Overdue` unless the remaining confirmed payments cover every due obligation. The reversal is refused while a commission or referral bonus for the deal is `Paid`, and when recorded landowner payouts would exceed the confirmed payments left. It is refused on a cancelled or defaulted deal. No refund entry is created; the reversal only corrects the deal balance and the payment status. |
 | Payouts | `CommissionService.GetRulesAsync`, `SaveRulesAsync`, `ListAsync`, `ApproveAsync`, `MarkPaidAsync` | Admin manages and pays; Agents see own payouts; payable timing controls Paid. |
 
 ## Schedule and overdue decisions
@@ -60,7 +76,8 @@ Non-deleted contacts have unique phone numbers under `UX_Contact_Phone` and uniq
 - Installment 1 is due on the next DueDay strictly after confirmation; later installments use the same due day and clamp to month length.
 - The last installment takes the remainder so the obligation total equals net price.
 - Confirmed payments are allocated to obligations in order. Pending payments are informational only.
-- A due obligation before today's local date is overdue while not fully covered. Late penalties are not calculated.
+- A due obligation before today's local date is overdue while not fully covered.
+- The late-penalty percent is a deal term. `RequestClosedAsync` takes `LatePenaltyPercentPerMonth` from 0 to 100 with at most two decimal places, and the Request Closed dialog asks for it. It is an estimate only: `LatePenaltyRules.Amount` prorates the monthly percent by the days overdue over a 30-day month, and the deal card and the statement of account show the peso amount. No penalty is posted to the balance, the schedule, or a payment.
 - `DealType` is inferred only from current parcel status: Sold = Sale, Leased = Lease.
 
 ## Screen mapping
@@ -241,7 +258,7 @@ so an agent logging an outbound call earned the lead reply points for something 
   to the score.
 - `Lead.LastActivityAtUtc` is unchanged: any logged interaction still resets the quiet-lead clock,
   including an outbound one. Changing that is a separate decision.
-- `QuickLogPresets` (`Services/DataCollection/QuickLogPresets.cs`) holds the four one-click actions:
+- `QuickLogPresets` (`Services/MainTransaction/QuickLogPresets.cs`) holds the four one-click actions:
 
 | Preset | What it writes | Scoring effect |
 | --- | --- | --- |
@@ -278,8 +295,15 @@ unique index filtered to `[CampaignId] IS NOT NULL`, so a repeat export can neve
 recipient. List indexes: `(Status, UpdatedAtUtc)`, `CreatedByStaffId`, `(ContactId, QueuedAtUtc)`,
 `(Status, QueuedAtUtc)`.
 
+`CK_MessageLogs_KindTarget` binds `Kind` to its target: `Promo` needs `CampaignId` and forbids
+`DealId`; `PaymentReminder` needs `DealId` and forbids `CampaignId`. Before this check nothing in the
+database stopped the two columns from disagreeing with `Kind` (review N-14).
+
 Status flow: `Draft → PendingApproval → Approved | Draft (rejected, with a note) → Sent`, plus
-`Cancelled` from Draft/PendingApproval/Approved and `Expired` when a valid date passes.
+`Cancelled` from Draft/PendingApproval/Approved, `Expired` when a valid date passes, and `Deleted`
+from any state. `Deleted` is appended to the enum, and delete sets that status while leaving
+`IsDeleted` false: the soft-delete filter would hide the row from BI, and the dashboard still reports
+the campaign and why it stopped. Old rows archived with `IsDeleted` still appear in deleted reads.
 
 ### `CampaignService`
 
@@ -287,12 +311,16 @@ Status flow: `Draft → PendingApproval → Approved | Draft (rejected, with a n
 | --- | --- | --- |
 | `LoadAsync` | Campaigns screen | Agent: own campaigns; Tenant Admin: workspace; Branch Manager: branch, read-only |
 | `GetAsync` | Campaigns screen | Same scope; a campaign outside it is "not found" |
-| `SaveDraftAsync` | Campaign editor | Agent edits own drafts only; the Tenant Admin any. Editing an approved, submitted or rejected campaign resets it to Draft and clears the review. Sent/cancelled/expired campaigns are refused |
+| `SaveCampaignAsync` | Campaign editor | The one save path, in one transaction: the campaign, its promotions and its audience. Agent edits own drafts only; the Tenant Admin any. Editing an approved, submitted or rejected campaign resets it to Draft and clears the review. Sent/cancelled/expired campaigns are refused |
 | `PreviewAudienceAsync` | Campaign editor | Tier B write permission; returns counts only (eligible, removed for no consent, matched), never a name or address |
-| `SubmitAsync` | Campaign editor | Tier B write; refuses an empty audience, a past `ValidTo`, an empty body and a channel where nobody has consented; stores `RecipientCount` |
+| `SubmitAsync` | Campaign editor | Tier B write; refuses an empty audience, a past `ValidTo`, an empty body and a channel where nobody has consented; re-checks eligible recipients but does not write `RecipientCount` |
 | `ApproveAsync` / `RejectAsync` | Campaigns screen | Tenant Admin only, `PendingApproval` only, stale version refused, rejection needs a note |
 | `ExportAsync` | Campaigns screen | Approved and unexpired only; re-checks consent; writes one `Exported` row per new eligible recipient through `IMessageSender`; re-export adds only new people; an offer whose last day passed turns `Expired` and needs approval again; returns the exact rows written |
-| `MarkSentAsync` | Campaigns screen | Owner or Tenant Admin, approved, after an export; re-checks consent, sets `Sent` + `SentVia = "manual"`, skips withdrawn consent as `Skipped` with reason "consent withdrawn", then sets the campaign to `Sent` |
+| `MarkSentAsync` | Campaigns screen | Owner or Tenant Admin, approved, after an export; re-checks the parcel and consent, sets `Sent` + `SentVia = "manual"`, skips withdrawn consent as `Skipped` with reason "consent withdrawn", then sets the campaign to `Sent`. A lot that stopped being Available returns the campaign to `Draft` with `Returned automatically: parcel no longer Available.` |
+| `SaveAudienceAsync` | Campaigns screen | Owner or Tenant Admin, draft only, stale version refused; stores the confirmed filter in `AudienceJson`, writes one `CampaignAudience` row per eligible person with the consent that was true then, and sets `RecipientCount`. Replaces the rows instead of duplicating a person |
+| `GetResultAsync` | Campaigns screen | Reads the goal, measures the metric from the send time to the end of the window, and returns baseline, actual, change, `TargetMet` and a sentence. Nothing is stored |
+| `GetDeletionBasisAsync` | Delete dialog | The counts (selected, exported, sent, replies, new leads), the lot status, the BI numbers and one suggested reason |
+| `DeleteAsync` | Campaigns screen | Any state. Tenant Admin any campaign; Agent own draft only; Branch Manager read-only; Super Admin refused. `Other` needs a note; stale version refused; prepared (`Exported`) log rows are cancelled; sets `Status = Deleted` and stores the reason, the note and `MetricsSnapshotAtDelete` in one transaction |
 | `CancelAsync` | Campaigns screen | Owner or Tenant Admin; Draft/PendingApproval/Approved only |
 | `LoadMessagesAsync` | Campaigns screen | The export/send log for one campaign |
 | `LoadContactMessagesAsync` | Contact screens | A short promo + payment-reminder list for one contact |
@@ -310,6 +338,18 @@ A campaign raises `CampaignChanged` on every status change. It never writes an `
 touches `Lead.LastActivityAtUtc`, so no lead score, band or quiet-lead reminder changes because of a
 promo.
 
+Goal rules (`CampaignGoalRules`, pure): a goal names one of five figures the dashboard already
+computes for a parcel — `LeadsOnParcel`, `OpenLeadsOnParcel`, `ClosedDealsOnParcel`,
+`CollectedOnParcel`, `PipelineValueOnParcel`. "Viewings" is not offered because BI does not compute
+it. A target must be more than zero and the window must be 1–365 days. Setting a goal stores
+`BaselineSnapshot`, the dashboard sentence a person can read later, and `BaselineMeasure`, the number
+used for the comparison. The result is always computed on demand from the tenant's own records, so it
+cannot disagree with a corrected payment or a moved lead.
+
+The dashboard reads campaigns that carry a goal, including ones whose status is `Deleted`, and puts
+them in the `Campaign results` chart and table with the same `CampaignGoalRules.Measure` call the
+campaign screen uses.
+
 ### Payment reminder text (`MessageService`)
 
 | Method | Caller | Rule |
@@ -319,3 +359,237 @@ promo.
 | `MarkPaymentReminderTextedAsync(signature)` | Actions detail card | Same checks; writes one `MessageLog` (`Kind = PaymentReminder`, `Sent`, `SentVia = "manual"`); the reminder is not dismissed |
 
 The Actions card says the app prepares the text and records it; it does not send anything.
+
+## Draft-first campaigns, delete with a reason (Phase 4)
+
+- `ICampaignService.CreateDraftAsync(CampaignCreateRequest)` starts a campaign as `Draft`: a name, a
+  required `Reason` (500 characters) and a channel, plus the optional offer, parcel and dates. No
+  audience is stored, and `AudienceJson` stays empty, which is deliberately not `{}` ("everyone").
+- `CampaignDraft` carries `Reason`, `OriginKpiKey` and `OriginRowKey`. `Validate` refuses a blank
+  reason. A draft may be saved with an empty body: the body is required only at submit, where
+  `SubmitAsync` refuses an empty `AudienceJson` with `Choose the audience before submitting the
+  campaign.` and an empty body with `Write the message before submitting it.`
+- `SaveCampaignAsync(CampaignDraft)` writes the campaign, its promotions and its audience in one
+  transaction with one save, so a draft can never be stored without the audience it saved with. A
+  failure at any step stores nothing. It is the only path that writes audience rows and
+  `RecipientCount`: `SelectAudienceAsync` and its route are gone, and `SubmitAsync` only checks that
+  somebody is still eligible.
+- Promotions are their own table, `CampaignPromotions` (`CampaignId` FK, `Label`, one row per label,
+  unique filtered to `[IsDeleted] = 0`). `Campaigns.PromotionsJson` was dropped after the migration
+  backfilled every existing array into rows. `CampaignDetail.Promotions` keeps its shape.
+- New tenant table `CampaignAudience` (`CampaignAudienceMember`): `CampaignId`, `ContactId`,
+  `Channel`, `ConsentSnapshotAtUtc`, plus audit columns, soft-delete filter and `Version`. Unique
+  index `UX_CampaignAudience_Campaign_Contact_Channel` filtered to `[IsDeleted] = 0`. The rows and
+  `RecipientCount` are written only by `SaveCampaignAsync`, which runs `CampaignAudience.Eligible`
+  and replaces the set inside its transaction.
+- The snapshot records consent at the moment the audience was chosen. Export, submit and
+  mark-as-sent still re-read consent, so a withdrawn consent is never overridden by a stored row.
+- `CampaignDeletionReason` (text column, appended last): `NoResponse`, `NoLeadsGenerated`,
+  `LotNoLongerAvailable`, `PriceOrOfferChanged`, `WrongAudience`, `SentInError`, `Other`.
+  `DeleteAsync(Guid, CampaignDeleteRequest)` lets a Tenant Admin delete a campaign in any state and
+  an Agent only their own draft; a Branch Manager is refused as read-only and a Super Admin by
+  `TenantAccessPolicy`. `Other` requires a note. It runs in `ExecuteInTransactionAsync` with the
+  `Version` token and records `IsDeleted`, `DeletionReason`, `DeletionNote`, `DeletedAtUtc` and
+  `DeletedByStaffId`, so the reason survives the global soft-delete filter.
+- `LoadDeletionReasonsAsync()` returns counts per reason only, never a name.
+- The dashboard loads deleted campaigns through `IgnoreQueryFilters()` inside the caller's scope and
+  adds the `campaigns-deleted` donut chart and table (`Deleted`, `Campaign`, `Channel`, `Reason`,
+  `Note`). `BiRowAnalysis` explains that row. The dashboard has eight chart cards.
+- The BI drilldown offers `Create campaign from this` only when the Campaigns screen is in the
+  workspace and the role may draft a campaign (`TenantAccessPolicy.CanOperationalWork`, the same rule
+  `CampaignService` checks). It returns a `BiCampaignSeed`; `MainShell.StartCampaignFromDashboard`
+  switches to Campaigns, and `CampaignsView.PendingCampaignSeed` writes the draft with its origin,
+  then opens the editor. A Tenant Admin and a Branch Manager are never offered it (LIVE-FIX L3).
+- One additive migration `20261210144257_Phase4CampaignDeletion`, the
+  `TenantMigrator.ExpectedLastMigration` bump, and the idempotent `docs/sql/phase4.sql`.
+
+## Super Admin panel (Run SA1)
+
+- **Master entities & enums:** New Master entity `TenantRegistration` (`Id`, `BusinessName`,
+  `ContactName`, `Email`, `Phone`, `PlanId`, `PaymentReference`, `Status`, `SubmittedAtUtc`,
+  `ReviewedByUserId?`, `ReviewedAtUtc?`, `RejectionReason?`, `TenantId?`, `ProvisioningNote?`).
+  `TenantRegistrationStatus` (`Pending`, `Approved`, `Rejected`) is stored as text (`nvarchar(30)`).
+  `SubscriptionStatus.Replaced` is appended last (stored as text); `Subscription.SuspendedReason`
+  (`nvarchar(500)`) records suspension reasons.
+- **Public registration:** `IPlatformAdminService.ListRegistrationPlansAsync()` and
+  `RegisterAsync(TenantRegistrationRequest)` are anonymous, exposed by `RegistrationsController`
+  (`api/v1/registrations`) with ASP.NET's built-in per-IP fixed-window rate limiter (`registration`:
+  5 requests / 10 minutes, queue 0, HTTP `429`). `RegistrationRules.Validate` validates lengths,
+  email/phone format, non-empty payment reference text (proof image upload deferred), and an active
+  plan. Duplicate `Pending` registrations for the same email return `RegistrationRules.DuplicateMessage`
+  without revealing other registrations.
+- **Approval, provisioning, retry, and rejection:** `ApproveAsync(ApproveRegistrationRequest)` requires
+  `Roles.SuperAdmin`, `PaymentConfirmed = true`, matching `PaymentReference`, and `PaidMonths` in
+  `{1, 3, 6, 12}`. It executes in order:
+  1. Creates `Tenant` (`Provisioning`) with a validated SQL identifier `DatabaseName`
+     (`TenantProvisioningRules.DatabaseName` / `IsValidDatabaseName`) and configured `Tenancy:ServerName`.
+  2. Provisions that single tenant via `ITenantProvisioner` (`TenantMigrator.ProvisionAsync`), reusing
+     `MigrateTenantAsync` and `ExpectedLastMigration` without seeding demo data and keeping `Status =
+     Provisioning` until completion.
+  3. Runs one Master transaction (`IPlatformUnitOfWork.ExecuteInTransactionAsync` sharing the
+     request-scoped `MasterDbContext` with Identity): inserts the `Active` `Subscription` and mirrors
+     `ExpiresAtUtc` onto `Tenant`, creates the `TenantAdmin` login (`ITenantLoginProvisioner` /
+     `MasterTenantLoginProvisioner`) with a 16-character cryptographically random temporary password
+     returned once and never stored in plain text, sets `Tenant.Status = Active`, and sets
+     `TenantRegistration.Status = Approved`.
+  Failures roll back the transaction (clearing the EF change tracker), mark `Tenant.Status = Failed`,
+  and keep `TenantRegistration.Status = Pending` with `ProvisioningNote` so `RetryProvisioningAsync`
+  reuses the same tenant and database. `RejectAsync` requires a reason (max 500) and creates nothing.
+  **Known gap:** no change-password path exists yet to rotate the temporary password.
+- **Plans:** `SavePlanAsync(PlanSaveRequest)` validates unique name (max 50, enforced by unique index
+  `IX_Plans_Name`), `Tier`, `MonthlyPrice >= 0`, and `IsActive`. Deactivating a plan blocks new
+  registrations and plan changes from picking it without affecting existing tenants.
+- **Subscriptions & read-only:** `RenewAsync` extends an active or expired subscription and mirrors
+  `ExpiresAtUtc` to `Tenant`. `ChangePlanAsync` marks the current subscription `Replaced` (flushing
+  the `UPDATE` before inserting the new row inside one transaction so `UX_Subscriptions_OneActivePerTenant`
+  is respected), never deletes subscriptions, and updates `Tenant.PlanId` (new tier applies at next
+  sign-in; downgrades retain tenant data). `SuspendAsync` requires a reason (max 500) and sets both
+  tenant and subscription to `Suspended` with `SuspendedReason`; `ReactivateAsync` restores both to
+  `Active` and clears `SuspendedReason`. `WorkspaceReadOnlyCheck.EvaluateAsync` orders non-`Replaced`
+  subscriptions ahead of `Replaced` history rows and delegates to `TenantReadOnlyPolicy.IsReadOnly`.
+- **Platform overview:** `GetOverviewAsync()` reads Master tables only: counts by `TenantStatus` and
+  `Tier`, pending registrations, active unexpired subscriptions, monthly recurring revenue (sum of
+  active unexpired subscriptions' plan prices), subscriptions expiring within
+  `PlatformOverviewRules.ExpiringWindowDays` (30), failed provisioning, and tenants below
+  `TenantMigrator.LatestSchemaVersion`.
+- **Authorization & desktop isolation:** `AdminPanelController` (`api/v1/admin`) requires
+  `[Authorize(Roles = Roles.SuperAdmin)]` and every Admin Panel service method refuses tenant roles.
+  `TenantAccessPolicy` continues to refuse `SuperAdmin` on all tenant data. Desktop registers one
+  `admin-panel` module (`WithPlatformOnly()`, visible only to `SuperAdmin`) backed exclusively by
+  `ApiPlatformAdminService` (no direct-DB mode, no `Api:Use*Api` flag, no Master connection string).
+  `LoginForm` adds a **Register your business** link opening Designer-based `RegisterBusinessDialog`.
+  `SessionStarter` starts `SuperAdmin` sessions without opening a tenant database.
+- **Master migration:** One strictly additive Master migration `20261211063649_AddTenantRegistrations`
+  plus idempotent `docs/sql/master_super_admin.sql`. Tenant migrations and
+  `TenantMigrator.ExpectedLastMigration` are untouched.
+
+## Practical 3NF schema normalization (Run 3NF)
+
+- **Master single source of truth (`M-01`, `M-02`):** `Tenants.PlanId`, `Tenants.ExpiresAtUtc`, and
+  `AspNetUsers.BranchId` are dropped. `Subscriptions` is the sole authority for active plan, expiry,
+  and billing suspension (`Active`/`Suspended`/`Expired`/`Replaced`), while `Tenants.Status` records
+  workspace provisioning lifecycle (`Provisioning`, `Active`, `Failed`). `WorkspaceReadOnlyCheck.EvaluateWithTierAsync`
+  computes both read-only mode and plan tier from the current non-`Replaced` `Subscription`.
+  `TenantRegistrations` adds `FK_TenantRegistrations_AspNetUsers_ReviewedByUserId` (`Restrict`),
+  `UX_TenantRegistrations_PendingEmail` (`WHERE [Status] = N'Pending'`), and
+  `UX_TenantRegistrations_TenantId` (`WHERE [TenantId] IS NOT NULL`).
+- **Tenant `BranchId` hierarchy (`N-15`):** `SyncEntity` holds common sync/audit/concurrency columns
+  without `BranchId`; `BaseEntity : SyncEntity` adds `BranchId` strictly for the seven branch-owned
+  roots (`Staffs`, `Parcels`, `Contacts`, `Leads`, `Deals`, `Campaigns`, `ServiceCases`), every one
+  backed by a `Restrict` SQL FK to `Branches.Id`. The 17 child/workspace tables and all 10 new tables
+  inherit `SyncEntity` and resolve branch scope via their owning root.
+- **10 new normalized Tenant tables (25 -> 35 Tenant tables, including 4 M:N junctions):**
+  - `ActionDismissals` (`Staff 1:N`, `UX_ActionDismissals_Staff_Signature`), replacing
+    `Settings['action-dismissals.v1']`.
+  - `CommissionRuleVersions` (`UX_CommissionRuleVersions_RuleVersion`) plus M:N override junctions
+    `CommissionRuleAgentOverrides` (`RuleVersion <-> Staff`) and `CommissionRuleParcelOverrides`
+    (`RuleVersion <-> Parcel`), replacing `Settings['deals.commission-rules']`.
+  - `ExternalReferrers` (`UX_ExternalReferrers_PhoneNormalized`) and 1:1 `ContactReferrals`
+    (`CK_ContactReferrals_ExactlyOneReferrer` including non-self check, `UX_ContactReferrals_ContactId`),
+    replacing the 4 referrer columns on `Contacts`; `ReferralBonuses` adds `ReferrerKind` (text enum),
+    `ReferrerContactId` FK, `ExternalReferrerId` FK, `CK_ReferralBonuses_ExactlyOneReferrer`, and
+    `UX_ReferralBonuses_DealId` while preserving `ReferrerName` as a payout snapshot.
+  - `Utilities` (`UX_Utilities_Name`) and M:N junction `ParcelUtilities` (`Parcel <-> Utility`),
+    replacing 1NF `Parcels.Utilities` text (`ParcelUtilityNames` preserves DTO/UI string compatibility).
+  - `CampaignFilterParcels` (`Campaign <-> Parcel` M:N) and `CampaignFilterTemperatures`, plus
+    `Campaigns.AudienceFilterSet` and `Campaigns.AudienceFilterSource`, replacing `Campaigns.AudienceJson`
+    and derived `Campaigns.RecipientCount`; `CampaignAudience` drops duplicate `Channel`,
+    `ConsentSnapshotAtUtc`, and legacy `UX_CampaignAudience_Campaign_Contact_Channel`.
+- **Additional Tenant cleanup & integrity (`N-08`, `N-11`, `N-12`, `N-19`):** Dropped
+  `LandownerPayouts.OwnerId`, `Documents.StoragePath`, `ParcelPhotos.StoragePath`, and
+  `Commissions.RecipientRole`. Added `Commissions.RecipientKind` (`Staff`/`Company`, text enum) +
+  `CK_Commissions_RecipientKind`, `Documents` `CK_Documents_TypeMatchesTarget`, Staff FKs on
+  `Campaigns.{SubmittedByStaffId, ReviewedByStaffId, MarkedSentByStaffId}` and
+  `ServiceCases.ArchivedByStaffId`, and unique index `UX_Outbox_ChangeId` on `Outbox.ChangeId`.
+- **Migrations & SQL scripts:** Master `20261211141025_NormalizeMasterSchema`
+  (`docs/sql/master_3nf.sql`) and Tenant `20261211141029_NormalizeTenantSchema3NF`
+  (`docs/sql/tenant_3nf.sql`, pinned in `TenantMigrator.ExpectedLastMigration`). Both migrations wrap
+  their history-preserving backfill SQL in `sp_executesql` for batch-safe first-run and idempotent
+  re-run execution without hard-deleting history.
+
+## Strict role separation (Run SA2)
+
+Option B of the role review. The code now matches the use case diagram one for one: an Agent does the
+operational work, a Tenant Admin reviews, confirms, approves and configures. No role does both halves
+of the same workflow, so a record can never be made and approved by the same person by role.
+
+### The two write gates
+
+`TenantAccessPolicy` (WayPlot.domain/Common/Security/TenantAccessPolicy.cs) gains
+`RequireOperationalMutation(action)` and keeps `RequireTenantAdmin(action)`:
+
+- `RequireOperationalMutation` allows an Agent, and a system operation, and refuses everyone else. A
+  Tenant Admin is refused with "Cannot {action}: only an Agent does this work. Tenant Admins review
+  and approve it."
+- `RequireTenantAdmin` allows a Tenant Admin, and a system operation, and refuses everyone else. It
+  runs before any write, so a Branch Manager is refused as read-only and an Agent is refused as a
+  role.
+- `RequireDataMutation` stays for the writes that two roles genuinely share: dismiss and restore a
+  reminder, refresh deal statuses, record a service case, resolve an inquiry or feedback, and delete
+  a campaign (an Agent may delete only their own draft, a Tenant Admin may delete any state).
+- Both `RequireOperationalMutation` and `RequireTenantAdmin` let `ICurrentUser.IsSystemOperation`
+  through the role check and still refuse a read-only workspace, so `TenantSeeder` and the
+  migrations keep working.
+- `CanOperationalWork` and `OperationalUnavailableReason` give the screens the same answer, so a
+  muted control and the service refusal cannot disagree.
+
+### Agent-only operational writes
+
+`ParcelService` (plot a parcel, create or edit an owner), `ParcelPhotoService` (add or remove a
+photo), `ContactService` (capture, edit), `ContactImportService` (import), `LeadService` (attach a
+lead, add a lead, switch a lot, set a viewing date, move a stage), `InteractionService` (log),
+`DealService` (request Closed, record a payment), `DocumentService` (add deal or parcel documents),
+`CampaignService` (draft, save, audience, submit, export, mark sent, cancel, archive),
+`ServiceCaseService` (convert an inquiry to a lead) and `MessageService` (prepare or mark a payment
+reminder).
+
+`CanPlotParcel`, `CanEditParcel` and `CanEditContact` are now Agent-only, and an Agent still edits
+only their own parcel or contact. A Tenant Admin sees the map and the contact list but is offered no
+capture, import, plot, edit or photo control.
+
+### Tenant Admin-only oversight writes
+
+Confirm or return a Closed request, cancel or default a deal, confirm or return a payment
+(`DealService`); reassign leads, contacts or records (`LeadService`); change a parcel price, reassign
+or archive a parcel, archive an owner (`ParcelService`); archive a contact (`ContactService`);
+remove a document (`DocumentService`); approve or reject a campaign (`CampaignService`); approve or
+pay a commission or referral bonus, change commission rules (`CommissionService`); start review,
+assign, resolve a complaint, reopen or archive a service case, read archived cases
+(`ServiceCaseService`); change commission, pipeline, scoring or reminder rules; manage staff,
+branches and splits, landowner payouts and archived cases.
+
+### The API refuses the same calls
+
+Controller `[Authorize(Roles = ...)]` attributes now match the services: Agent-only on the agent
+write routes (plot and edit parcels, owners, contact capture and update, parcel photos, leads,
+interactions, request Closed, record a payment, add documents, campaign draft routes, payment
+reminder, convert an inquiry) and Tenant Admin-only on the oversight routes (price, reassign, archive,
+confirm and return, approvals, commission rules, document removal, resolve a complaint,
+owner and contact archive). The service gate still decides, so a route change alone cannot widen a
+rule.
+
+### What this overrides
+
+This run deliberately replaces the earlier shared-write rules, where a Tenant Admin could also plot
+parcels, edit contacts, record payments and draft campaigns (Run B2b and the rows that allowed
+`admin.a` to record and confirm payments). Branch Manager stays read-only; only the diagram oval is
+reworded to "View branch agents and parcels". The Agent and Tenant Admin demo accounts are used
+as before: `ana.a` does the operational work, `admin.a` reviews and approves.
+
+## LIVE-FIX (LIVE1 defects L1 to L5)
+
+- **Demo seeding is a demo-tenant rule.** `DemoSeedPolicy.IsDemoTenant` accepts only the three
+  databases in `Db1SeedSpec.DatabaseNames`. `TenantSeeder.SeedAsync` returns success without writing
+  for any other tenant, and `LoginForm` asks `TenantSeeder.ShouldSeed` before it calls the seeder, so
+  a tenant created by registration approval never seeds and never shows a seeding error. Such a
+  workspace opens empty and usable; its Tenant Admin may still start work normally.
+- **A failed seed does not lock the workspace.** A seed that stopped leaves `InProgress`; the next
+  sign-in reads it through `DemoSeedPolicy.UsableState` as a seed that never ran, and the failure
+  paths clear both seed marks, so a retry is possible without `Reset demo data`.
+- **Admin Panel tenant rows carry the schema version.** `TenantSubscriptionRow.SchemaVersion` (the
+  applied tenant migration count the Master row already holds, written by `TenantMigrator`) is shown
+  as a read-only **Schema version** column. No contract, API or schema change.
+- **Review queue groups keep their current order and names.** The contract defines the queue as
+  Closed requests and payments awaiting confirmation, and lists open complaints and archived cases as
+  separate reads. It states no group order and no "Open cases" name, so LIVE-FIX changed nothing
+  there.

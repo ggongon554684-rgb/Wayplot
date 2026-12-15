@@ -1,4 +1,4 @@
-﻿# ACCESS code review
+# ACCESS code review
 
 Reviewed commit: `3fc82a1`
 
@@ -18,7 +18,7 @@ No `AGENTS.md` exists in the repository or its parent directory, so rule 1 could
 > 172: `if (scope.Value.Kind == TenantDataScopeKind.Branch)`
 > 173: `    parcels = parcels.Where(parcel => parcel.BranchId == scope.Value.BranchId).ToList();`
 
-[EfRepositories.cs](../../WayPlot.infrastructure/Repositories/EfRepositories.cs), `OwnerRepository.ListAsync`:
+[OwnerRepository.cs](../../WayPlot.infrastructure/Repositories/DataCollection/OwnerRepository.cs), `OwnerRepository.ListAsync`:
 
 > 16: `public async Task<IReadOnlyList<Owner>> ListAsync() =>`
 > 17: `    await db.Owners.AsNoTracking().OrderBy(o => o.Name).ToListAsync();`

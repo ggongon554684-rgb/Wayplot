@@ -1,10 +1,11 @@
 using Microsoft.EntityFrameworkCore;
 using WayPlot.domain.Entities;
-using WayPlot.infrastructure.Data;
+using WayPlot.domain.Common;
+using WayPlot.domain.Master;
 
 namespace WayPlot.infrastructure.Data.Seed;
 
-public sealed record BranchProvisionResult(int BranchesEnsured, int AssignmentsSet);
+public sealed record BranchProvisionResult(int BranchesEnsured, int AssignmentsSet, int RowsBranchAssigned = 0);
 
 /// <summary>Idempotently ensures the Tier C demo branches without overwriting staff assignments.</summary>
 public static class TenantBranchProvisioner
@@ -13,6 +14,19 @@ public static class TenantBranchProvisioner
         TenantDbContext db,
         CancellationToken ct = default)
     {
+        var manager = await FindStaffAsync(db, "mgr.mandaluyong.c", ct);
+        var ana = await FindStaffAsync(db, "ana.c", ct);
+        var ben = await FindStaffAsync(db, "ben.c", ct);
+
+        // Non-demo Tier C workspaces (such as newly approved registrations) have no demo logins
+        // and create their own branches via Branches & splits; never inject demo branches or fail.
+        if (manager is null && ana is null)
+            return new BranchProvisionResult(0, 0);
+
+        if (manager is null || ana is null)
+            throw new InvalidOperationException(
+                "Tier C demo branch provisioning requires Staff rows for both mgr.mandaluyong.c and ana.c.");
+
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var branches = await db.Branches.IgnoreQueryFilters().ToListAsync(ct);
         var mandaluyong = FindSingle(branches, "Mandaluyong");
@@ -33,7 +47,8 @@ public static class TenantBranchProvisioner
 
         if (antipolo is null)
         {
-            db.Branches.Add(new Branch { Name = "Antipolo" });
+            antipolo = new Branch { Name = "Antipolo" };
+            db.Branches.Add(antipolo);
             ensured++;
         }
         else if (antipolo.IsDeleted)
@@ -44,12 +59,6 @@ public static class TenantBranchProvisioner
 
         if (ensured > 0)
             await db.SaveChangesAsync(ct);
-
-        var manager = await FindStaffAsync(db, "mgr.mandaluyong.c", ct);
-        var ana = await FindStaffAsync(db, "ana.c", ct);
-        if (manager is null || ana is null)
-            throw new InvalidOperationException(
-                "Tier C branch provisioning requires Staff rows for mgr.mandaluyong.c and ana.c.");
 
         var assignmentsSet = 0;
         foreach (var staff in new[] { manager, ana })
@@ -66,12 +75,72 @@ public static class TenantBranchProvisioner
             }
         }
 
+        if (ben is not null && ben.BranchId is null)
+        {
+            ben.BranchId = antipolo.Id;
+            assignmentsSet++;
+        }
+
         if (assignmentsSet > 0)
             await db.SaveChangesAsync(ct);
 
+        var rowsBranchAssigned = await AssignBranchToLegacyRowsAsync(db, mandaluyong.Id, ct);
+
         await transaction.CommitAsync(ct);
 
-        return new BranchProvisionResult(ensured, assignmentsSet);
+        return new BranchProvisionResult(ensured, assignmentsSet, rowsBranchAssigned);
+    }
+
+    /// <summary>
+    /// Demo rows written before branch ownership existed carry no branch, so a Branch Manager's
+    /// lists opened empty while the Tenant Admin saw the same rows. Each row joins the branch of the
+    /// staff member who owns it, or the Mandaluyong branch when it has no owner. Idempotent: only
+    /// rows without a branch change, and a row that already has one keeps it.
+    /// </summary>
+    private static async Task<int> AssignBranchToLegacyRowsAsync(
+        TenantDbContext db, Guid fallbackBranchId, CancellationToken ct)
+    {
+        var staffBranches = await db.Staffs.IgnoreQueryFilters()
+            .Where(staff => staff.BranchId != null)
+            .Select(staff => new { staff.Id, BranchId = staff.BranchId!.Value })
+            .ToDictionaryAsync(entry => entry.Id, entry => entry.BranchId, ct);
+
+        Guid BranchFor(Guid? staffId) =>
+            staffId is { } id && staffBranches.TryGetValue(id, out var branchId) ? branchId : fallbackBranchId;
+
+        var changed = 0;
+        foreach (var parcel in await db.Parcels.IgnoreQueryFilters()
+                     .Where(row => row.BranchId == null).ToListAsync(ct))
+        {
+            parcel.BranchId = BranchFor(parcel.AssignedStaffId);
+            changed++;
+        }
+
+        foreach (var contact in await db.Contacts.IgnoreQueryFilters()
+                     .Where(row => row.BranchId == null).ToListAsync(ct))
+        {
+            contact.BranchId = BranchFor(contact.AssignedStaffId);
+            changed++;
+        }
+
+        foreach (var lead in await db.Leads.IgnoreQueryFilters()
+                     .Where(row => row.BranchId == null).ToListAsync(ct))
+        {
+            lead.BranchId = BranchFor(lead.AssignedStaffId);
+            changed++;
+        }
+
+        foreach (var deal in await db.Deals.IgnoreQueryFilters()
+                     .Where(row => row.BranchId == null).ToListAsync(ct))
+        {
+            deal.BranchId = fallbackBranchId;
+            changed++;
+        }
+
+        if (changed > 0)
+            await db.SaveChangesAsync(ct);
+
+        return changed;
     }
 
     private static Branch? FindSingle(IEnumerable<Branch> branches, string name)

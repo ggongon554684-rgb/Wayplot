@@ -1,4 +1,6 @@
 using WayPlot.domain.Common;
+using WayPlot.domain.Entities;
+using WayPlot.domain.Master;
 
 namespace WayPlot.infrastructure.Data.Seed;
 

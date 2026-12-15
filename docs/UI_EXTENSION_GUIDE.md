@@ -5,12 +5,12 @@ types and methods that are in the repository. Screens other than Contacts are no
 
 ## 1. Add a Tier A module
 
-1. Add the view factory to `WayPlot/AppModules.cs` in `AppModules.Build(...)`. The factory is a
+1. Add the view factory to `WayPlot/Shell/AppModules.cs` in `AppModules.Build(...)`. The factory is a
    `Func<Control>` and must build the view and its presenter exactly as the old `Program.cs`
    factories did.
 2. Register it with `AppModuleDescriptor.Create(key, title, section, order, requiredTier, factory,
    allowedRoles)`. Use `Tier.A`, a stable key, a `NavSection` value and the existing role constants
-   from `WayPlot.domain.Common.Roles`.
+   from `WayPlot.domain.Common.Security.Roles`.
 3. Add `.WithGlyph(...)` only if the sidebar has a real glyph to show.
 4. Add `.WithFeature(...)` when the module depends on a plan flag. The predicate receives the real
    `ITenantFeatures`; use `features.DataCollection`, `features.MainTransaction`,
@@ -36,7 +36,7 @@ placeholders are out of scope until a later run asks for them.
 
 ## 2. The single gate
 
-`WayPlot/UI/ModuleAccess.cs` is the only place that decides visibility. `ModuleAccess.Evaluate`
+`WayPlot/UI/Access/ModuleAccess.cs` is the only place that decides visibility. `ModuleAccess.Evaluate`
 takes an `AppModuleDescriptor`, the signed-in `ICurrentUser` and the workspace `ITenantFeatures`.
 It returns a `ModuleAccessResult` with a `ModuleVisibility` and an optional reason.
 
@@ -60,7 +60,7 @@ module gate.
 
 ## 3. Navigation API
 
-`WayPlot/UI/NavSidebar.cs` owns the left navigation.
+`WayPlot/UI/Controls/NavSidebar.cs` owns the left navigation.
 
 - `NavSidebar.SetItems(IEnumerable<NavItem>, string? selectedKey = null)` rebuilds the groups.
 - `NavSidebar.SelectKey(string? key)` selects a Visible item; Muted and Hidden keys are ignored.
@@ -78,7 +78,7 @@ added to the content panel. Keep those hand-offs when changing shell layout.
 
 ## 4. Extension slots
 
-`WayPlot/UI/OrderedSlotPanel.cs` provides the ordered containers used by the shell. Lower `order`
+`WayPlot/UI/Layout/OrderedSlotPanel.cs` provides the ordered containers used by the shell. Lower `order`
 values come first; equal values keep insertion order.
 
 - `OrderedSlotPanel.AddItem(Control item, int order = 0)`
@@ -125,7 +125,7 @@ dotnet test WayPlot.Tests\WayPlot.Tests.csproj
 ## 7. Adding a Tier B feature inside an existing Tier A screen
 
 Tier B adds features by registering contributions; it does not edit Tier A screen layout code.
-`WayPlot/AppScreenExtensions.cs` is the one start-up hook and `Program.cs` calls it once. It is
+`WayPlot/Shell/AppScreenExtensions.cs` is the one start-up hook and `Program.cs` calls it once. It is
 empty today, so every slot resolves to an empty list in the real app. Tests call
 `ScreenExtensions.Reset()`; no fake registration is ever added to the real container.
 
@@ -215,7 +215,7 @@ carry the `ModuleAccess` reason as a tooltip; role-denied contributions are not 
 empty slot adds no button, section, header or gap.
 
 The exact id rule for the contact detail slots is: `OpenDetailAsync` sets
-`_selectedContactId = person.ContactId ?? person.Id` (`WayPlot/Views/ContactsView.cs:596`), and both
+`_selectedContactId = person.ContactId ?? person.Id` (`WayPlot/Views/Shared/DataCollection/ContactsView.cs:596`), and both
 `contact-detail.sections` (`:1241`) and `contact-detail.actions` (`:1322`) receive that value. A
 contact list row has `ContactId == Id`, and an unmerged landowner row has `ContactId == null` with
 `Id` equal to the owner id, so the list row and its detail currently resolve to the same `Guid`.

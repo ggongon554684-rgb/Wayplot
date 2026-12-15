@@ -1,13 +1,13 @@
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using WayPlot.domain.Common;
-using WayPlot.domain.Contracts;
+using WayPlot.domain.Common.Security;
 using WayPlot.domain.Entities;
 using WayPlot.domain.Interfaces;
-using WayPlot.domain.Services.DataCollection;
-using WayPlot.domain.Services.MainTransaction;
-using WayPlot.infrastructure.Data;
+using WayPlot.domain.Services.Staff;
 using WayPlot.infrastructure.Tenancy;
+using WayPlot.domain.Contracts.Staff;
+using WayPlot.domain.Master;
 
 namespace WayPlot.infrastructure.Data.Seed;
 
@@ -132,6 +132,10 @@ public sealed class Db1SpecSeeder(
         }
         db.Owners.AddRange(owners);
 
+        var waterUtility = new Utility { Id = Db1SeedSpec.Id(spec.Key, "Utility", 1), Name = "Water" };
+        var powerUtility = new Utility { Id = Db1SeedSpec.Id(spec.Key, "Utility", 2), Name = "Power" };
+        db.Utilities.AddRange(waterUtility, powerUtility);
+
         var parcels = new List<Parcel>();
         for (var i = 0; i < 12; i++)
         {
@@ -140,7 +144,7 @@ public sealed class Db1SpecSeeder(
             var area = 250m + (i % 7) * 25m;
             var perSqm = 9000m + (i % 5) * 500m;
             var price = Math.Round(area * perSqm / 1000m, 0, MidpointRounding.AwayFromZero) * 1000m;
-            parcels.Add(new Parcel
+            var parcel = new Parcel
             {
                 Id = Db1SeedSpec.Id(spec.Key, "Parcel", i + 1),
                 Label = $"Blk {row + 1} Lot {column + 1}",
@@ -150,13 +154,25 @@ public sealed class Db1SpecSeeder(
                 Price = price,
                 ReservationFee = 20_000m,
                 Status = ParcelStatus.Available,
-                GeoJson = Polygon(i, column, row),
+                GeoJson = Polygon(spec, i, column, row),
                 TaxDeclarationNo = $"TD-DB1-{spec.Key}-{1000 + i:D4}",
                 TitleNo = $"TCT-DB1-{spec.Key}-{210000 + i * 331}",
-                Utilities = "Water and power on site",
                 RoadAccess = "Barangay road, 5 m wide",
                 OwnerId = owners[i % owners.Count].Id,
                 AssignedStaffId = agentOne.Id
+            };
+            parcels.Add(parcel);
+            db.ParcelUtilities.Add(new ParcelUtility
+            {
+                Id = Db1SeedSpec.Id(spec.Key, "ParcelUtilityWater", i + 1),
+                ParcelId = parcel.Id,
+                UtilityId = waterUtility.Id
+            });
+            db.ParcelUtilities.Add(new ParcelUtility
+            {
+                Id = Db1SeedSpec.Id(spec.Key, "ParcelUtilityPower", i + 1),
+                ParcelId = parcel.Id,
+                UtilityId = powerUtility.Id
             });
         }
         db.Parcels.AddRange(parcels);
@@ -182,14 +198,22 @@ public sealed class Db1SpecSeeder(
                 AssignedStaffId = agentOne.Id
             });
         }
-        contacts[0].ReferrerContactId = contacts[1].Id;
-        contacts[0].ReferrerName = contacts[1].FullName;
-        contacts[0].ReferrerPhone = contacts[1].Phone;
-        // The first confirmed deal uses contact 20; give it a referrer so the referral bonus is generated.
-        contacts[20].ReferrerContactId = contacts[1].Id;
-        contacts[20].ReferrerName = contacts[1].FullName;
-        contacts[20].ReferrerPhone = contacts[1].Phone;
         db.Contacts.AddRange(contacts);
+        db.ContactReferrals.Add(new ContactReferral
+        {
+            Id = Db1SeedSpec.Id(spec.Key, "ContactReferral", 1),
+            ContactId = contacts[0].Id,
+            Kind = ReferrerKind.Contact,
+            ReferrerContactId = contacts[1].Id
+        });
+        // The first confirmed deal uses contact 20; give it a referrer so the referral bonus is generated.
+        db.ContactReferrals.Add(new ContactReferral
+        {
+            Id = Db1SeedSpec.Id(spec.Key, "ContactReferral", 2),
+            ContactId = contacts[20].Id,
+            Kind = ReferrerKind.Contact,
+            ReferrerContactId = contacts[1].Id
+        });
 
         var stagePlan = BuildStagePlan();
         for (var i = 0; i < stagePlan.Count; i++)
@@ -220,13 +244,14 @@ public sealed class Db1SpecSeeder(
         return plan;
     }
 
-    private static string Polygon(int index, int column, int row)
+    private static string Polygon(Db1TenantSeedSpec spec, int index, int column, int row)
     {
+        var (centerLat, centerLon, _) = TenantSeeder.LocationForDatabase(spec.DatabaseName);
         var x = -60 + column * 30;
         var y = -50 + row * 34;
         var width = 18 + index % 4;
         var height = 14 + index % 3;
-        return $"{{\"type\":\"Polygon\",\"coordinates\":[[[{x},{y}],[{x + width},{y}],[{x + width},{y + height}],[{x},{y + height}],[{x},{y}]]]}}";
+        return TenantSeeder.BuildPolygonGeoJson(centerLat, centerLon, x, y, width, height);
     }
 
     private async Task<Dictionary<LeadStage, List<Guid>>> ReadLeadIdsAsync(
@@ -438,10 +463,13 @@ public sealed class Db1SpecSeeder(
         await using (var db = dbFactory.Create(session.ConnectionString))
         {
             var payouts = await db.Commissions.AsNoTracking().IgnoreQueryFilters()
+                .Include(p => p.RecipientStaff)
                 .Where(p => p.DealId == dealId)
                 .ToListAsync(ct);
             payoutIds = payouts
-                .OrderBy(p => p.RecipientRole, StringComparer.OrdinalIgnoreCase)
+                .OrderBy(p => p.RecipientKind == CommissionRecipientKind.Company
+                    ? "Company"
+                    : p.RecipientStaff?.Role ?? Roles.Agent, StringComparer.OrdinalIgnoreCase)
                 .Select(p => p.Id)
                 .ToList();
         }
@@ -467,14 +495,17 @@ public sealed class Db1SpecSeeder(
     {
         await using var db = dbFactory.Create(session.ConnectionString);
         var payouts = await db.Commissions.AsNoTracking().IgnoreQueryFilters()
+            .Include(p => p.RecipientStaff)
             .Where(p => p.DealId == dealId)
             .ToListAsync(ct);
 
         foreach (var payout in payouts)
         {
+            var isAgent = payout.RecipientKind == CommissionRecipientKind.Staff
+                && string.Equals(payout.RecipientStaff?.Role ?? Roles.Agent, Roles.Agent, StringComparison.OrdinalIgnoreCase);
             var target = dealIndex switch
             {
-                2 => payout.RecipientRole == "Agent" ? CommissionStatus.Approved : CommissionStatus.Paid,
+                2 => isAgent ? CommissionStatus.Approved : CommissionStatus.Paid,
                 3 => CommissionStatus.Paid,
                 _ => CommissionStatus.Pending
             };

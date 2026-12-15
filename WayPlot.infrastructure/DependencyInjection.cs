@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using WayPlot.domain.Events;
 using WayPlot.domain.Interfaces;
 using WayPlot.infrastructure.Common;
@@ -26,6 +27,7 @@ public static class DependencyInjection
             .AddRoles<IdentityRole<Guid>>()
             .AddEntityFrameworkStores<MasterDbContext>();
 
+        services.TryAddSingleton(new TenantConnectionOptions());
         services.AddSingleton<IClock, SystemClock>();
         services.AddSingleton<SessionContext>();
         services.AddSingleton<ICurrentUser>(sp => sp.GetRequiredService<SessionContext>());

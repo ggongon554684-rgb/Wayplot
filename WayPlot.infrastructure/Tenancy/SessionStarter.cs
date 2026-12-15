@@ -1,8 +1,11 @@
-﻿using Microsoft.Data.SqlClient;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using WayPlot.domain.Common;
-using WayPlot.domain.Contracts;
 using WayPlot.domain.Entities;
+using WayPlot.domain.Common.Security;
+using WayPlot.domain.Contracts.Common;
+using WayPlot.domain.Contracts.Staff;
+using WayPlot.domain.Master;
 
 namespace WayPlot.infrastructure.Tenancy;
 
@@ -16,6 +19,23 @@ public sealed class SessionStarter(
 {
     public async Task<RuleResult> StartAsync(LoginResult login)
     {
+        // Platform staff have no tenant database: fill the session from the sign-in result and
+        // leave TenantSession clear so no tenant database is ever opened for Super Admin.
+        if (login.Role == Roles.SuperAdmin)
+        {
+            pipelineStages.ClearCache();
+            tenant.Clear();
+            session.UserId = login.UserId;
+            session.UserName = login.Username;
+            session.TenantId = null;
+            session.BranchId = null;
+            session.Tier = null;
+            session.Role = login.Role;
+            session.ReadOnly = false;
+            session.IsSystemOperation = false;
+            return RuleResult.Success();
+        }
+
         if (login.TenantId is null || string.IsNullOrWhiteSpace(login.DatabaseName))
             return RuleResult.Fail("This account is not linked to a tenant database.");
 

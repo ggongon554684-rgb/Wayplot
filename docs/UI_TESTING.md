@@ -27,12 +27,18 @@ For each screen: open it, load content, exercise the primary action, then return
 - [ ] Commissions — recipient cards, rules, company profile, Approve and Mark Paid.
 - [ ] Team — staff list, invite/change role muted with "Not available yet.", deactivate/reactivate/change branch reasons, reassignment.
 - [ ] Review — closed requests, pending payments, unpaid payouts/commissions; confirm/return/approve/mark-paid actions.
+- [ ] Contacts — Feedback & cases switches between Open and Resolved; resolved cases show the resolution summary.
+- [ ] Business intelligence — Customer satisfaction is an enlarged pie with distinct colours; click each slice, then select a case row to read its contact and resolution details.
+- [ ] Primary actions (Add lead, Refresh, Company profile, reassignment, Map/New parcel and case actions) use the navy fill; enabled case actions and pie slices respond to clicks.
+- [ ] Campaigns — Active, Finished, Cancelled and Archived filters; archive a Sent or Cancelled campaign and confirm it remains in Archived.
 
 ## Every screen — Agent (`ana.a`)
 
 - [ ] Parcel map — only assigned/allowed parcels and actions visible; state denials muted with reason.
 - [ ] Contacts — own records only; Import CSV visible and enabled; Archive and admin-only deal actions hidden.
 - [ ] Pipeline summary — own/allowed leads only; Configure stages and agent filter hidden.
+- [ ] My performance — the case chart reflects only Ana's in-scope cases and opens case details without exposing complaints naming Ana.
+- [ ] Campaigns — archive only a Sent or Cancelled campaign created by Ana; the Archived filter is read-only.
 - [ ] Commissions — own rows only; Commission rules, Company profile, Approve, Mark Paid and recipient cards hidden.
 - [ ] Deals & payments — **hidden** from the sidebar (role-denied), not muted or blank.
 - [ ] Team — **hidden** from the sidebar.

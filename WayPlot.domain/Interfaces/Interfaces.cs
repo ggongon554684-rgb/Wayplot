@@ -1,4 +1,5 @@
 using WayPlot.domain.Common;
+using WayPlot.domain.Services.Staff;
 
 namespace WayPlot.domain.Interfaces;
 
@@ -30,4 +31,17 @@ public interface ITenantFeatures
     bool BusinessIntelligence { get; }
     bool Actions { get; }
     bool Branching { get; }
+
+    /// <summary>Per-module switches, read by AppModules next to the plan flags above.</summary>
+    bool Parcels { get; }
+    bool Contacts { get; }
+    bool Leads { get; }
+    bool Pipeline { get; }
+    bool Deals { get; }
+    bool Commissions { get; }
+    bool Campaigns { get; }
+    bool ActionInbox { get; }
+    bool AdminReview { get; }
+    bool Team { get; }
+    bool ServiceCases { get; }
 }

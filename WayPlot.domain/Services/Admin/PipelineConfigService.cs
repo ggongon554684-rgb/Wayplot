@@ -1,11 +1,13 @@
 using System.Text.Json;
 using WayPlot.domain.Common;
-using WayPlot.domain.Contracts;
 using WayPlot.domain.Entities;
 using WayPlot.domain.Events;
 using WayPlot.domain.Interfaces;
 using WayPlot.domain.Repositories;
-using WayPlot.domain.Services.DataCollection;
+using WayPlot.domain.Services.Staff;
+using WayPlot.domain.Common.Exceptions;
+using WayPlot.domain.Common.Security;
+using WayPlot.domain.Contracts.Staff;
 
 namespace WayPlot.domain.Services.Admin;
 
@@ -15,7 +17,7 @@ public sealed class PipelineConfigService(
     IClock clock,
     TenantAccessPolicy access,
     IPipelineStageProvider stages,
-    IDomainEventDispatcher events)
+    IDomainEventDispatcher events) : IPipelineConfigService
 {
     private const string SettingKey = PipelineStageConfigJson.SettingKey;
 

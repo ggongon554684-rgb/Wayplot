@@ -15,3 +15,7 @@ obj/
 artifacts/
 uia-*.png
 docs/test-results/
+
+# Test run output (hang dumps, blob attachments)
+TestResults/
+*.dmp

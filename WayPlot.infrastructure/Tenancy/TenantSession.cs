@@ -1,4 +1,5 @@
-﻿using Microsoft.Data.SqlClient;
+using Microsoft.Data.SqlClient;
+using WayPlot.domain.Master;
 
 namespace WayPlot.infrastructure.Tenancy;
 

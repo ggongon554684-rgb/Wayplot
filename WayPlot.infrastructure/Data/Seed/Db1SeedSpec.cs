@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using WayPlot.domain.Common;
+using WayPlot.domain.Entities;
 
 namespace WayPlot.infrastructure.Data.Seed;
 

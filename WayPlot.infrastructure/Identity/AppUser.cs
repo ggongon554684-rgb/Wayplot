@@ -6,7 +6,6 @@ namespace WayPlot.infrastructure.Identity;
 public class AppUser : IdentityUser<Guid>
 {
     public Guid? TenantId { get; set; }
-    public Guid? BranchId { get; set; }
     public string DisplayName { get; set; } = string.Empty;
     public bool IsActive { get; set; } = true;
 }

@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
-using WayPlot.infrastructure.Data;
+using WayPlot.domain.Common.Security;
+using WayPlot.domain.Entities;
+using WayPlot.domain.Master;
 
 namespace WayPlot.infrastructure.Data.Seed;
 

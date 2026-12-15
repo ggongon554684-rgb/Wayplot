@@ -1,7 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using WayPlot.domain.Common;
 using WayPlot.domain.Entities;
-using WayPlot.infrastructure.Data;
 
 namespace WayPlot.infrastructure.Data.Seed;
 
@@ -10,9 +9,14 @@ public static class Db1DatabaseInspector
 {
     private static readonly string[] Tables =
     [
-        "Staffs", "Branches", "Settings", "Outbox", "Owners", "Parcels", "ParcelPhotos", "ParcelPhotoData",
-        "Contacts", "DuplicateInquiries", "Leads", "Interactions", "StageHistories", "Deals", "Payments",
-        "Commissions", "ReferralBonuses", "Documents", "DocumentData", "LandownerPayouts"
+        "Staffs", "Branches", "Settings", "ActionDismissals", "Outbox", "Owners", "Parcels",
+        "Utilities", "ParcelUtilities", "ParcelPhotos", "ParcelPhotoData",
+        "Contacts", "ExternalReferrers", "ContactReferrals", "DuplicateInquiries",
+        "Leads", "Interactions", "StageHistories", "Deals", "Payments",
+        "Commissions", "CommissionRuleVersions", "CommissionRuleAgentOverrides", "CommissionRuleParcelOverrides",
+        "ReferralBonuses", "Documents", "DocumentData", "LandownerPayouts",
+        "Campaigns", "CampaignFilterParcels", "CampaignFilterTemperatures",
+        "CampaignPromotions", "CampaignAudience", "MessageLogs", "ServiceCases"
     ];
 
     public static async Task<Db1TenantSnapshot> ReadAsync(

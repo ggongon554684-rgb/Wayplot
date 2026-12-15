@@ -293,4 +293,180 @@ Shell at the minimum window
 - [ ] Confirm sending the promo changed no lead's score or quiet-lead reminder.
 - [ ] As `ben.b`, Ana's campaign and audience are not visible. A Branch Manager sees the list read-only. A Super Admin is refused.
 - [ ] On a payment reminder, Copy text and Mark as texted are muted without consent or for another agent's deal, and otherwise write one log row without dismissing the reminder.
-- [ ] Start the API and verify every tenant reaches `SchemaVersion` 12 after `InteractionDirection` and `Campaigns`.
+- [ ] Start the API and verify every tenant reaches `SchemaVersion` 13 after `AddServiceCases` (`20261201123432_AddServiceCases`).
+
+## Run SC1 — Feedback, complaints and inquiries (ServiceCases)
+
+- As `ana.a`, record Inquiry, Complaint and Feedback cases, including a case linked to a Closed lead. Verify the lead remains Closed.
+- As `ben.a`, verify Ana's cases are not visible. Record a complaint naming Ana and verify it is hidden from Ana but visible to `admin.a`.
+- Record a landowner complaint without a contact. Verify owner-only cases appear in the landowner detail panel.
+- Verify invalid transitions are refused. As Tenant Admin, review, assign, resolve with a note, and reopen cases; a complaint about a Tenant Admin requires a different active Tenant Admin.
+- As a Branch Manager, verify scoped summaries only, no Details or ResolutionNote, no mutation controls, and refusal without an assigned branch.
+- As Super Admin, verify tenant case reads and mutations are refused.
+- Convert an open contact Inquiry to a lead on an Available parcel; verify the new lead and resolved case are persisted together without duplicates.
+- Open a legacy Complaint/Feedback interaction in the lead timeline and file; verify existing rating/status are read-only and no case is backfilled.
+- Open Log interaction and verify Complaint and Feedback are no longer offered.
+- See [SERVICE_CASES.md](./tests/SERVICE_CASES.md) for the full manual checklist.
+
+## Phase 0 — Close API Pass B (Contacts API live check)
+
+- Start `WayPlot.api` (`http://localhost:5039`), then launch `WayPlot` with `Api__UseContactsApi=true`.
+- Verify **Parcel map** -> **Attach lead** contact search loads and filters via `GET /api/v1/contacts`.
+- Verify **Team** -> **Reassign records** (**Record type** = **Contact**) loads contacts via `POST /api/v1/contacts/search`.
+- Proof step: stop `WayPlot.api`, search again in **Attach lead** and reload **Team**, and verify both fail with `Could not reach the server. Check the connection and try again.`
+- See [API_PASS_B_LIVE.md](./tests/API_PASS_B_LIVE.md) for the full live checklist.
+
+## Phase 2a — Leads, Pipeline, Interactions & ServiceCases API
+
+- Start `WayPlot.api` (`http://localhost:5039`), then launch `WayPlot` with `Api__UseLeadsApi=true`, `Api__UsePipelineApi=true`, `Api__UseInteractionsApi=true`, and `Api__UseServiceCasesApi=true`.
+- Verify **Pipeline summary** (board load, **Configure stages**, **Scoring rules**), **Parcel map** (lead list, lead file, log interaction), **Contacts** (lead history, **Feedback & cases**, **Record case**), and **Review** (open complaints, archived cases) all hit `WayPlot.api`.
+- Proof step: stop `WayPlot.api`, refresh **Pipeline summary** and open a contact in **Contacts**, and verify both report `Could not reach the server. Check the connection and try again.`
+- See [API_PASS_2A_LIVE.md](./tests/API_PASS_2A_LIVE.md) for the full live checklist.
+
+## Phase 2b — Deals, Payments, Commissions, Landowner Payouts & Documents API
+
+- Start `WayPlot.api` (`http://localhost:5039`), then launch `WayPlot` with `Api__UseDealsApi=true`, `Api__UseCommissionsApi=true`, `Api__UsePayoutsApi=true`, and `Api__UseDocumentsApi=true`.
+- Verify sign-in status refresh (`POST /api/v1/deals/refresh-statuses`), **Deals & payments** (deal list, payment list, **Landowner payouts**, **Documents**), **Parcel map** (parcel documents), **Commissions** (payout list, **Commission rules**), **Contacts** (deal summaries and deal documents), and **Review** (admin review queue and unpaid payouts) all hit `WayPlot.api`.
+- Proof step: stop `WayPlot.api`, refresh **Deals & payments** and **Commissions**, and open **Landowner payouts** / **Documents**; verify all report `Could not reach the server. Check the connection and try again.`
+- See [API_PASS_2B_LIVE.md](./tests/API_PASS_2B_LIVE.md) for the full live checklist.
+
+## Phase 2c — Team, Staff, Reassignment, Admin Review & Company Profile API
+
+- Start `WayPlot.api` (`http://localhost:5039`), then launch `WayPlot` with `Api__UseStaffApi=true` and `Api__UseCompanyProfileApi=true` (plus `Api__UseParcelApi=true`, `Api__UseContactsApi=true`, `Api__UseLeadsApi=true`, `Api__UseServiceCasesApi=true`, `Api__UseDealsApi=true`, `Api__UseCommissionsApi=true` to route all Team reassignment and Admin Review calls through the API).
+- Verify **Team** (staff list, Tier C branches, lead/contact/parcel reassignment), **Company profile** (from **Team** and top-bar **Account** dialog, plus read-only letterhead for Agents), and **Review** (review queue + complaint staff assignment picker) all hit `WayPlot.api`.
+- Proof step: stop `WayPlot.api`, refresh **Team**, open **Company profile**, and refresh **Review**; verify all fail with `Could not reach the server. Check the connection and try again.`
+- See [API_PASS_2C_LIVE.md](./tests/API_PASS_2C_LIVE.md) for the full live checklist.
+
+## Phase 2d — Business Intelligence, Actions & Campaigns API
+
+- Start `WayPlot.api` (`http://localhost:5039`), then launch `WayPlot` with `Api__UseBusinessIntelligenceApi=true`, `Api__UseActionsApi=true`, and `Api__UseCampaignsApi=true`.
+- Verify **Business intelligence** / **My performance**, **Actions** (top-bar bell, inbox, dismiss/undo, reminder rules, payment reminder text), **Campaigns** (list/archived, draft/preview, approval, export/send, parcel & contact message logs) all hit `WayPlot.api`.
+- Proof step: stop `WayPlot.api`, refresh **Business intelligence**, **Actions**, and **Campaigns**; verify all fail with `Could not reach the server. Check the connection and try again.`
+- See [API_PASS_2D_LIVE.md](./tests/API_PASS_2D_LIVE.md) for the full live checklist.
+
+## Phase 2e — Parcel Photos API
+
+- Start `WayPlot.api` (`http://localhost:5039`), then launch `WayPlot` with `Api__UseParcelPhotosApi=true`.
+- Verify **Parcel map** photo thumbnail load (`GET /api/v1/parcel-photos/parcels/{id}`), photo upload (`POST`), full-resolution viewer (`GET /api/v1/parcel-photos/{photoId}/image`), and photo removal (`DELETE`) all hit `WayPlot.api`, and Branch Manager sees read-only thumbnails.
+- Proof step: stop `WayPlot.api`, select another parcel, and verify photo loading fails with `Could not reach the server. Check the connection and try again.`
+- See [API_PASS_2E_LIVE.md](./tests/API_PASS_2E_LIVE.md) for the full live checklist.
+
+## Phase 3 — Business Intelligence UI corrections
+
+- Open **Business intelligence** as Tenant Admin.
+- Verify clicking a chart opens the enlarged view (big chart, every row, three-line row explanation), and that a bar still opens just its month.
+- Verify a KPI card opens its table and that selecting a row shows `What this is`, `How it is worked out` and `What a Tenant Admin can do`, built only from numbers already on the row.
+- Verify **Custom range** with **From** / **To** filters every card, chart and table, that the caption names both dates, that a backwards range is corrected, and that choosing a preset turns the range off.
+- Verify **Customer satisfaction** shows `Logged by` and `Who`, `What`, `Kind`, `When`, `Where`, `Why`, and that a Branch Manager reads `Hidden for your role.` in **Why**.
+- Verify text columns are left aligned and amount columns are right aligned on the cards and in every table.
+- See [PHASE_3_BI_UI.md](./tests/PHASE_3_BI_UI.md) for the full manual checklist.
+
+## Phase 4 — Draft-first campaigns, delete with a reason, dashboard hand-off
+
+- Open **Business intelligence** as Tenant Admin at the minimum window; verify the filter card shows every filter and both buttons with nothing clipped, and that it grows when the filters wrap.
+- Open a KPI table, select a row, press **Create campaign from this**; verify the Campaigns screen opens with a draft that already carries the campaign name, the reason and the card it came from.
+- Verify **Submit** before an audience is chosen is refused with `Choose the audience before submitting the campaign.`
+- Verify **Delete** asks for one of the seven reasons, that `Other reason` needs a note, and that a deleted campaign disappears from the list but still appears on the dashboard under `Deleted campaigns by reason`.
+- Verify an Agent can delete only their own draft, a Branch Manager cannot delete, and a Super Admin reaches no campaign data.
+- See [PHASE_4_CAMPAIGNS.md](./tests/PHASE_4_CAMPAIGNS.md) for the full manual checklist.
+
+## Phase 5 — one SQL CHECK binds a message log to its target
+
+- Automated: `MessageLogs_declare_the_kind_target_check` reads the tenant model and finds
+  `CK_MessageLogs_KindTarget` with the expected SQL.
+- Apply the migration to a copy of a tenant database, then run in SSMS:
+  `INSERT INTO MessageLogs (Kind, CampaignId, ContactId, Channel, Address, Status, QueuedAtUtc) VALUES (N'PaymentReminder', NEWID(), NEWID(), N'Sms', N'000', N'Sent', SYSUTCDATETIME());`
+  - Verify it fails with a check constraint violation.
+- Run the same insert with `Kind = N'Promo'` and a real `CampaignId`, no `DealId`.
+  - Verify it succeeds, then delete the test row.
+- See [PHASE_5_3NF.md](./tests/PHASE_5_3NF.md) for the full checklist.
+
+## Run CAMP — campaign redesign
+
+- Open **Campaigns** as a Tenant Admin and press **New**. Check the goal row: the metric list offers
+  only the five dashboard figures (leads, open leads, closed deals, collected, pipeline value), with a
+  target and a window in days, and no **Viewings** choice.
+- Save the draft and check the detail shows **Goal** and a **Baseline** line naming the parcel, the
+  figure, the 90-day range and the read time. Change the goal and check the baseline is read again.
+- Press **Audience** on the saved draft. Confirm the count, then open it again and check the count and
+  the stored rows are replaced, not doubled.
+- Submit a draft with no audience and check `Choose the audience before submitting the campaign.`
+  Take a lot off **Available** and submit or approve: check the refusal names the lot and its status.
+- Approve, prepare the hand-off, then mark sent. Check the result block shows **Target**, **Baseline**,
+  **Actual** and **Outcome**, and that the dashboard has a **Campaign results** chart and table with
+  the same numbers.
+- Take a lot off **Available** after approval and press **Send** or **Mark sent**. Check the campaign
+  returns to **Draft** with `Returned automatically: parcel no longer Available.`
+- Press **Delete**. Check the dialog shows the BI numbers, suggests **Lot no longer available** or
+  **No response** when it applies, and that `Other reason` needs a note.
+- Delete a sent campaign. Check it leaves the working list, appears under the **Deleted** filter,
+  and still appears on the dashboard under `Deleted campaigns by reason` and `Campaign results`.
+- Check a Branch Manager sees every write button muted and a Super Admin reaches no campaign data.
+- See [CAMPAIGN_REDESIGN.md](./tests/CAMPAIGN_REDESIGN.md) for the full checklist and the unverified
+  items.
+
+## Run SA1 — Super Admin panel
+
+- Apply `20261211063649_AddTenantRegistrations` (or run `docs/sql/master_super_admin.sql` twice to verify
+  idempotency) against the Master database; verify the tenant migration chain is untouched.
+- From `LoginForm`, open **Register your business**, confirm active plans load anonymously, submit a
+  registration with a payment reference, confirm duplicate pending submissions for the same email return
+  the generic refusal, and confirm the 6th submission within 10 minutes is rate-limited (`429`).
+- Sign in as `superadmin`. Confirm only **Admin Panel** is visible (no tenant tabs, no tenant database
+  opened, no Company profile in Account).
+- Approve a pending registration after confirming the payment reference and paid months (1, 3, 6, or
+  12). Confirm the tenant database is provisioned with no demo data, the temporary Tenant Admin password
+  is shown once in `CredentialsDialog`, and the new Tenant Admin can sign in.
+- Exercise a provisioning failure and verify the tenant stays `Failed` while the registration stays
+  `Pending` with `ProvisioningNote`, then run **Retry provisioning...** and confirm it reuses the same
+  database. Reject another registration with a required reason and verify nothing is created.
+- Create, edit, and deactivate a plan; verify unique plan names and that deactivating hides the plan
+  from new registrations without affecting existing tenants.
+- Renew, upgrade/downgrade (`Replaced` history, one active subscription, tier on next sign-in), suspend
+  with a reason (workspace becomes read-only at sign-in), and reactivate a tenant.
+- Check the **Overview** tab figures against Master tables only, verify tenant roles see no Admin Panel
+  tab and receive `403` on `/api/v1/admin/*`, and confirm `superadmin` remains refused on tenant data.
+- See [SUPER_ADMIN.md](./tests/SUPER_ADMIN.md) for the full checklist, known change-password gap, and
+  unverified items.
+
+## Run 3NF — Master and Tenant 3NF normalization
+
+- Run `docs/sql/master_3nf.sql` twice against `WayPlot_Master` and `docs/sql/tenant_3nf.sql` twice
+  against a tenant database to verify idempotency and history-preserving backfill (35 tenant tables,
+  11 Master tables, zero hard-deleted history).
+- Verify Master single source of truth: sign in as a tenant user (tier resolves from `Subscriptions`),
+  suspend and reactivate a tenant in **Admin Panel** (workspace toggles read-only while `Tenants.Status`
+  remains `Active`), and verify Tier C registration provisioning creates branches.
+- Verify normalized tenant flows end-to-end: Parcel utilities (`Utilities`/`ParcelUtilities`),
+  Contact/Staff/External referrers (`ExternalReferrers`/`ContactReferrals`/`ReferralBonuses`),
+  versioned Commission Rules with Agent & Parcel overrides (`CommissionRuleVersions` + override
+  junctions), Campaign multi-parcel/temperature filters (`CampaignFilterParcels`/`CampaignFilterTemperatures`),
+  per-staff Action dismissals (`ActionDismissals`), Landowner payouts without `OwnerId`, and
+  Documents/Photos without `StoragePath`.
+- See [RUN_3NF.md](./tests/RUN_3NF.md) for the full SQL, constraint, and end-to-end checklist.
+
+## Run API-ON — All 16 API switches enabled
+
+- Start `WayPlot.api` (`http://localhost:5039`), then start `WayPlot` desktop using the committed `WayPlot/appsettings.json` (all 16 `Api:Use*Api` switches are `true`).
+- Walk every module (**Parcel map**, **Contacts**, **Pipeline summary**, **Deals & payments**, **Commissions**, **Business intelligence** / **My performance**, **Actions** & bell, **Campaigns**, **Team**, **Review**, **Account -> Company profile**, **Register your business**, and **Admin Panel**) and confirm each hits `WayPlot.api` — including parcel pickers in **Contacts**, **Pipeline summary**, and **Commissions**.
+- Save a pipeline stage rename in **Pipeline summary** (`PUT /api/v1/pipeline/config`), then open **Contacts** and **Deals & payments** to confirm the desktop stage cache refreshes immediately.
+- Proof step (API outage): stop `WayPlot.api` while signed in, refresh screens, and verify every API-backed screen fails cleanly without crashing and shows `Could not reach the server. Check the connection and try again.` (and `LoginForm` shows `Cannot reach the server. Try again.`).
+- See [API_SWITCHES.md](./tests/API_SWITCHES.md) for the full module-by-module and outage checklist.
+
+## Run TIER-C — Branching, per-branch commission splits & cross-branch BI roll-up
+
+- Apply `20261211150109_AddBranchCommissionSplits` (or run `docs/sql/tier_c_branching.sql` twice to confirm idempotency; 36 tenant tables).
+- Sign in as `admin.c` (Tier C): verify every Tier A & B module remains visible plus **Branches & splits** (`NavSection.Branches`). Create, rename, and deactivate an empty branch; confirm deactivating an occupied branch is refused with blocker counts; save a `50/30/20` branch split and confirm a Closed deal in that branch generates payouts using those exact shares.
+- In **Business intelligence** as `admin.c`, verify the **Branch** dropdown (`All branches (Roll-up)` + each branch), the **Branches roll-up** comparison chart and drilldown table, and single-branch filtering.
+- Sign in as `mgr.mandaluyong.c`: verify **Branches & splits** shows only `Mandaluyong` (agents, parcels, split) with owner buttons muted and explained, and confirm branch-scoped **Pipeline summary**, **Business intelligence**, **Deals & payments**, and **Commissions**.
+- Verify Tier A, Tier B, and Agents never see **Branches & splits**, and verify approving a new Tier C registration in **Admin Panel** provisions cleanly without demo staff.
+- See [TIER_C_BRANCHING.md](./tests/TIER_C_BRANCHING.md) for the full checklist.
+
+## Run LIVE-FIX — behaviour changes for LIVE1 defects L1 to L5
+
+- **Demo seeding** runs only for `WayPlot_TenantA`, `WayPlot_TenantB` and `WayPlot_TenantC`. A tenant created by registration approval opens an empty workspace with no seeding error, and a seed that failed can run again at the next sign-in.
+- **The sign-in screen** shows **Register your business** fully inside the credentials card, above the footer, at 100 % and 125 % display scale.
+- **Business intelligence** offers **Create campaign from this** only to a role that may draft a campaign. A Tenant Admin and a Branch Manager do not see it; an Agent sees it on **My performance** and clicking it opens Campaigns with a draft.
+- **Admin Panel -> Tenants and subscriptions** has a read-only **Schema version** column.
+- **Review** group order and names are unchanged.
+- See [LIVE_FIXES.md](./tests/LIVE_FIXES.md) for the step-by-step verification.

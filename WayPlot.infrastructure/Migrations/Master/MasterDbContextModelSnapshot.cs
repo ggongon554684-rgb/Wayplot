@@ -178,6 +178,9 @@ namespace WayPlot.infrastructure.Migrations.Master
 
                     b.HasKey("Id");
 
+                    b.HasIndex("Name")
+                        .IsUnique();
+
                     b.ToTable("Plans");
                 });
 
@@ -206,6 +209,10 @@ namespace WayPlot.infrastructure.Migrations.Master
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
 
+                    b.Property<string>("SuspendedReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
 
@@ -213,7 +220,11 @@ namespace WayPlot.infrastructure.Migrations.Master
 
                     b.HasIndex("PlanId");
 
-                    b.HasIndex("TenantId");
+                    b.HasIndex(new[] { "TenantId" }, "IX_Subscriptions_TenantId");
+
+                    b.HasIndex(new[] { "TenantId" }, "UX_Subscriptions_OneActivePerTenant")
+                        .IsUnique()
+                        .HasFilter("[Status] = N'Active'");
 
                     b.ToTable("Subscriptions");
                 });
@@ -232,16 +243,10 @@ namespace WayPlot.infrastructure.Migrations.Master
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
 
-                    b.Property<DateTime?>("ExpiresAtUtc")
-                        .HasColumnType("datetime2");
-
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(120)
                         .HasColumnType("nvarchar(120)");
-
-                    b.Property<Guid>("PlanId")
-                        .HasColumnType("uniqueidentifier");
 
                     b.Property<int>("SchemaVersion")
                         .HasColumnType("int");
@@ -261,9 +266,98 @@ namespace WayPlot.infrastructure.Migrations.Master
                     b.HasIndex("DatabaseName")
                         .IsUnique();
 
+                    b.ToTable("Tenants");
+                });
+
+            modelBuilder.Entity("WayPlot.domain.Master.TenantRegistration", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("BusinessName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("ContactName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("PaymentProofContentType")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("PaymentProofFileName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<byte[]>("PaymentProofImage")
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<string>("PaymentReference")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Phone")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<Guid>("PlanId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ProvisioningNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("RejectionReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("ReviewedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("ReviewedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<DateTime>("SubmittedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Email");
+
                     b.HasIndex("PlanId");
 
-                    b.ToTable("Tenants");
+                    b.HasIndex("ReviewedByUserId");
+
+                    b.HasIndex("Status", "SubmittedAtUtc");
+
+                    b.HasIndex(new[] { "Email" }, "UX_TenantRegistrations_PendingEmail")
+                        .IsUnique()
+                        .HasFilter("[Status] = N'Pending'");
+
+                    b.HasIndex(new[] { "TenantId" }, "UX_TenantRegistrations_TenantId")
+                        .IsUnique()
+                        .HasFilter("[TenantId] IS NOT NULL");
+
+                    b.ToTable("TenantRegistrations");
                 });
 
             modelBuilder.Entity("WayPlot.infrastructure.Identity.AppUser", b =>
@@ -274,9 +368,6 @@ namespace WayPlot.infrastructure.Migrations.Master
 
                     b.Property<int>("AccessFailedCount")
                         .HasColumnType("int");
-
-                    b.Property<Guid?>("BranchId")
-                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("ConcurrencyStamp")
                         .IsConcurrencyToken()
@@ -418,7 +509,7 @@ namespace WayPlot.infrastructure.Migrations.Master
                     b.Navigation("Tenant");
                 });
 
-            modelBuilder.Entity("WayPlot.domain.Master.Tenant", b =>
+            modelBuilder.Entity("WayPlot.domain.Master.TenantRegistration", b =>
                 {
                     b.HasOne("WayPlot.domain.Master.Plan", "Plan")
                         .WithMany()
@@ -426,7 +517,19 @@ namespace WayPlot.infrastructure.Migrations.Master
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("WayPlot.infrastructure.Identity.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("ReviewedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("WayPlot.domain.Master.Tenant", "Tenant")
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Plan");
+
+                    b.Navigation("Tenant");
                 });
 
             modelBuilder.Entity("WayPlot.infrastructure.Identity.AppUser", b =>

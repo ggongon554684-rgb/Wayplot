@@ -1,16 +1,39 @@
 # Open this file in Visual Studio and press the green arrow beside a request.
-# Replace the port with the http port in WayPlot.API/Properties/launchSettings.json.
-@host = http://localhost:5080
+# The port is the http port in WayPlot.api/Properties/launchSettings.json (5039).
+@host = http://localhost:5039
 
-### Agent of Tenant A
+### Agent of Tenant A. The response carries a bearer token in "token".
+# @name login
 POST {{host}}/api/v1/auth/login
 Content-Type: application/json
 
 { "username": "ana.a", "password": "Demo#2026" }
+
+### Parcel list with the token from the login above.
+GET {{host}}/api/v1/parcels
+Authorization: Bearer {{login.response.body.token}}
+
+### Contacts list. POST /search takes the same PeopleFilter the screen builds; kinds are enum names.
+# @name search
+POST {{host}}/api/v1/contacts/search
+Authorization: Bearer {{login.response.body.token}}
+Content-Type: application/json
+
+{ "kinds": ["Customer", "Client", "Landowner"], "searchText": null, "assignedStaffId": null, "limit": 200 }
+
+### One contact by id (use an id from the search above).
+GET {{host}}/api/v1/contacts/00000000-0000-0000-0000-000000000000
+Authorization: Bearer {{login.response.body.token}}
+
+### Capture a contact. A phone or email that already exists answers 200 with matchedExisting = true.
+POST {{host}}/api/v1/contacts
+Authorization: Bearer {{login.response.body.token}}
+Content-Type: application/json
+
+{ "fullName": "Maria Santos", "phone": "0917 123 4567", "email": null, "source": "WalkIn", "type": "Customer", "consentSms": true, "consentEmail": false }
 
 ### Wrong password (should return 401)
 POST {{host}}/api/v1/auth/login
 Content-Type: application/json
 
 { "username": "ana.a", "password": "wrong" }
-  

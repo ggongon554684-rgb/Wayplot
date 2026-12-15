@@ -3,7 +3,7 @@
 ## Build and static checks
 
 - [ ] `dotnet build WayPlot\WayPlot.csproj` succeeds with no warnings and no errors.
-- [ ] `dotnet build WayPlot.reset\WayPlot.reset.csproj` succeeds with no warnings and no errors.
+- [ ] `dotnet build ..\wayplot-tools\WayPlot.reset\WayPlot.reset.csproj` succeeds with no warnings and no errors.
 - [ ] `dotnet test WayPlot.Tests\WayPlot.Tests.csproj` passes.
 - [ ] No NuGet package was added and no migration/schema file was added for DB1.
 - [ ] The reset project is in `WayPlot/WayPlot.slnx` but is not referenced by the app or API startup.

@@ -6,9 +6,15 @@ using System.Globalization;
 using WayPlot.domain.Common;
 using WayPlot.domain.Entities;
 using WayPlot.domain.Repositories;
-using WayPlot.domain.Services.DataCollection;
+using WayPlot.domain.Services.Staff;
 using WayPlot.infrastructure.Data;
 using WayPlot.infrastructure.Tenancy;
+using WayPlot.domain.Common.Exceptions;
+using WayPlot.domain.Common.Security;
+using WayPlot.domain.Repositories.Admin;
+using WayPlot.domain.Repositories.Staff;
+using WayPlot.infrastructure.Repositories.Admin;
+using WayPlot.infrastructure.Repositories.Staff;
 
 namespace WayPlot.infrastructure.Repositories;
 
@@ -22,12 +28,15 @@ internal sealed class TenantUnitOfWork : ITenantUnitOfWork
         _db = db;
         Owners = new OwnerRepository(db);
         Parcels = new ParcelRepository(db);
+        Utilities = new UtilityRepository(db);
         ParcelPhotos = new ParcelPhotoRepository(db);
         Documents = new DocumentRepository(db);
         Contacts = new ContactRepository(db);
+        ExternalReferrers = new ExternalReferrerRepository(db);
         Staff = new StaffRepository(db);
         Branches = new BranchRepository(db);
         Settings = new SettingRepository(db);
+        ActionDismissals = new ActionDismissalRepository(db);
         Leads = new LeadRepository(db);
         Interactions = new InteractionRepository(db);
         StageHistories = new StageHistoryRepository(db);
@@ -36,19 +45,24 @@ internal sealed class TenantUnitOfWork : ITenantUnitOfWork
         Payments = new PaymentRepository(db);
         LandownerPayouts = new LandownerPayoutRepository(db);
         Commissions = new CommissionRepository(db);
+        CommissionRules = new CommissionRuleRepository(db);
         ReferralBonuses = new ReferralBonusRepository(db);
         Campaigns = new CampaignRepository(db);
         MessageLogs = new MessageLogRepository(db);
+        ServiceCases = new ServiceCaseRepository(db);
     }
 
     public IOwnerRepository Owners { get; }
     public IParcelRepository Parcels { get; }
+    public IUtilityRepository Utilities { get; }
     public IParcelPhotoRepository ParcelPhotos { get; }
     public IDocumentRepository Documents { get; }
     public IContactRepository Contacts { get; }
+    public IExternalReferrerRepository ExternalReferrers { get; }
     public IStaffRepository Staff { get; }
     public IBranchRepository Branches { get; }
     public ISettingRepository Settings { get; }
+    public IActionDismissalRepository ActionDismissals { get; }
     public ILeadRepository Leads { get; }
     public IInteractionRepository Interactions { get; }
     public IStageHistoryRepository StageHistories { get; }
@@ -57,9 +71,11 @@ internal sealed class TenantUnitOfWork : ITenantUnitOfWork
     public IPaymentRepository Payments { get; }
     public ILandownerPayoutRepository LandownerPayouts { get; }
     public ICommissionRepository Commissions { get; }
+    public ICommissionRuleRepository CommissionRules { get; }
     public IReferralBonusRepository ReferralBonuses { get; }
     public ICampaignRepository Campaigns { get; }
     public IMessageLogRepository MessageLogs { get; }
+    public IServiceCaseRepository ServiceCases { get; }
 
     public async Task<int> SaveAsync()
     {
@@ -70,11 +86,15 @@ internal sealed class TenantUnitOfWork : ITenantUnitOfWork
         {
             return await _db.SaveChangesAsync();
         }
-        catch (DbUpdateConcurrencyException ex) when (ex.Entries.Any(entry => entry.Entity is Staff))
+        catch (DbUpdateConcurrencyException ex) when (ex.Entries.Any(entry => entry.Entity is global::WayPlot.domain.Entities.Staff))
         {
             throw new StaffConcurrencyConflictException(ex);
         }
-        catch (DbUpdateConcurrencyException ex) when (ex.Entries.Any(entry => entry.Entity is Owner or Parcel or ParcelPhoto))
+        catch (DbUpdateConcurrencyException ex) when (ex.Entries.Any(entry => entry.Entity is Branch or BranchCommissionSplit))
+        {
+            throw new BranchConcurrencyConflictException(ex);
+        }
+        catch (DbUpdateConcurrencyException ex) when (ex.Entries.Any(entry => entry.Entity is Owner or Parcel or ParcelPhoto or ParcelUtility or Utility))
         {
             throw new ParcelConcurrencyConflictException(ex);
         }
@@ -83,16 +103,40 @@ internal sealed class TenantUnitOfWork : ITenantUnitOfWork
             throw new DocumentConcurrencyConflictException(ex);
         }
         catch (DbUpdateConcurrencyException ex) when (ex.Entries.Any(entry =>
-            entry.Entity is Deal or Payment or Commission or ReferralBonus or Contact or Lead))
+            entry.Entity is Deal or Payment or Commission or ReferralBonus or Contact or ContactReferral or ExternalReferrer or Lead))
         {
             throw new DealLifecycleConcurrencyConflictException(ex);
         }
-        catch (DbUpdateConcurrencyException ex) when (ex.Entries.Any(entry => entry.Entity is Setting))
+        catch (DbUpdateConcurrencyException ex) when (ex.Entries.Any(entry =>
+            entry.Entity is Setting or ActionDismissalRecord or CommissionRuleVersionRecord or CommissionRuleAgentOverride or CommissionRuleParcelOverride))
         {
             throw new SettingConcurrencyConflictException(ex);
         }
+        catch (DbUpdateConcurrencyException ex) when (ex.Entries.Any(entry => entry.Entity is ServiceCase))
+        {
+            throw new ServiceCaseConcurrencyConflictException(ex);
+        }
+        catch (DbUpdateConcurrencyException ex) when (ex.Entries.Any(entry =>
+            entry.Entity is Campaign or CampaignPromotion or CampaignAudienceMember or CampaignFilterParcel or CampaignFilterTemperature))
+        {
+            throw new CampaignConcurrencyConflictException(ex);
+        }
         catch (DbUpdateException ex) when (
-            ex.Entries.Any(entry => entry.Entity is Setting)
+            ex.Entries.Any(entry => entry.Entity is Branch)
+            && ex.InnerException is SqlException sql
+            && sql.Number is 2601 or 2627)
+        {
+            throw new BranchNameConflictException(ex);
+        }
+        catch (DbUpdateException ex) when (
+            ex.Entries.Any(entry => entry.Entity is BranchCommissionSplit)
+            && ex.InnerException is SqlException sql
+            && sql.Number is 2601 or 2627)
+        {
+            throw new BranchConcurrencyConflictException(ex);
+        }
+        catch (DbUpdateException ex) when (
+            ex.Entries.Any(entry => entry.Entity is Setting or CommissionRuleVersionRecord or ActionDismissalRecord)
             && ex.InnerException is SqlException sql
             && sql.Number is 2601 or 2627)
         {

@@ -15,6 +15,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\WayPlot.api\WayPlot.api.csproj" />
     <ProjectReference Include="..\WayPlot.domain\WayPlot.domain.csproj" />
     <ProjectReference Include="..\WayPlot\WayPlot.csproj" />
   </ItemGroup>
