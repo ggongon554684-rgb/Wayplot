@@ -1,6 +1,6 @@
 using WayPlot.domain.Common;
 using WayPlot.domain.Interfaces;
-using WayPlot.domain.Services.Staff.Actions;
+using WayPlot.domain.Services.Staff;
 using WayPlot.Api.Auth;
 using WayPlot.domain.Common.Security;
 

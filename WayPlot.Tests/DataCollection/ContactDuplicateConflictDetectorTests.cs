@@ -1,6 +1,6 @@
 using WayPlot.domain.Common;
 using Xunit;
-using WayPlot.domain.Services.Staff.DataCollection;
+using WayPlot.domain.Services.Staff;
 
 namespace WayPlot.Tests.DataCollection;
 

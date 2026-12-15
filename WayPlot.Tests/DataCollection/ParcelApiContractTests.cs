@@ -6,7 +6,7 @@ using Xunit;
 using WayPlot.Api.Auth;
 using WayPlot.Api.DataCollection;
 using WayPlot.domain.Contracts.Common;
-using WayPlot.domain.Contracts.Staff.DataCollection;
+using WayPlot.domain.Contracts.Staff;
 using WayPlot.domain.Entities;
 
 namespace WayPlot.Tests.DataCollection;

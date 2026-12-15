@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Logging;
 using WayPlot.domain.Common;
 using WayPlot.domain.Master;
-using WayPlot.domain.Services.SuperAdmin.Platform;
+using WayPlot.domain.Services.SuperAdmin;
 using WayPlot.infrastructure.Data;
 using WayPlot.infrastructure.Data.Seed;
 using WayPlot.domain.Entities;

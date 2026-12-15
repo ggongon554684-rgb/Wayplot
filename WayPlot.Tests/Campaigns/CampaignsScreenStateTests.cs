@@ -1,6 +1,6 @@
 using WayPlot.domain.Common;
 using Xunit;
-using WayPlot.domain.Contracts.Staff.Campaigns;
+using WayPlot.domain.Contracts.Staff;
 using WayPlot.domain.Entities;
 using WayPlot.Presenters.Shared.Campaigns;
 

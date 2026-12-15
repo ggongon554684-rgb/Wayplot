@@ -1,12 +1,11 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using WayPlot.domain.Common;
-using WayPlot.domain.Services.Staff.MainTransaction;
+using WayPlot.domain.Services.Staff;
 using WayPlot.domain.Common.Security;
 using WayPlot.domain.Contracts.Common;
-using WayPlot.domain.Contracts.Staff.DealsPayments;
+using WayPlot.domain.Contracts.Staff;
 using WayPlot.domain.Entities;
-using WayPlot.domain.Services.Staff.DealsPayments;
 
 namespace WayPlot.api.Controllers.Staff;
 

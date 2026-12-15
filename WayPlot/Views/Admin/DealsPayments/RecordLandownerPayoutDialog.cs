@@ -1,13 +1,12 @@
 using System.ComponentModel;
 using System.Globalization;
 using WayPlot.domain.Common;
-using WayPlot.domain.Services.Staff.MainTransaction;
+using WayPlot.domain.Services.Staff;
 using WayPlot.UI;
-using WayPlot.domain.Contracts.Admin.DealsPayments;
-using WayPlot.domain.Contracts.Staff.DealsPayments;
+using WayPlot.domain.Contracts.Admin;
+using WayPlot.domain.Contracts.Staff;
 using WayPlot.domain.Entities;
-using WayPlot.domain.Services.Admin.DealsPayments;
-using WayPlot.domain.Services.Staff.DealsPayments;
+using WayPlot.domain.Services.Admin;
 using WayPlot.UI.Controls;
 using WayPlot.UI.Dialogs;
 using WayPlot.UI.Forms;

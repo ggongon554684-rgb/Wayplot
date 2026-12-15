@@ -1,6 +1,6 @@
 using WayPlot.domain.Entities;
 using WayPlot.domain.Interfaces;
-using WayPlot.domain.Contracts.Staff.DealsPayments;
+using WayPlot.domain.Contracts.Staff;
 using WayPlot.domain.Master;
 
 namespace WayPlot.domain.Common.Security;

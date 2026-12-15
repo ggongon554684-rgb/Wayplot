@@ -1,7 +1,7 @@
 using WayPlot.UI;
 using WayPlot.domain.Common;
-using WayPlot.domain.Services.Admin.DataCollection;
-using WayPlot.domain.Services.Staff.DataCollection;
+using WayPlot.domain.Services.Admin;
+using WayPlot.domain.Services.Staff;
 using Xunit;
 using WayPlot.domain.Entities;
 using WayPlot.domain.Master;

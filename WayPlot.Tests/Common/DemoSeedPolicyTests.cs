@@ -1,5 +1,5 @@
 using System.Text.Json;
-using WayPlot.domain.Services.Staff.DataCollection;
+using WayPlot.domain.Services.Staff;
 using WayPlot.infrastructure.Data.Seed;
 using Xunit;
 

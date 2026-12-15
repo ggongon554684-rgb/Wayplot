@@ -9,28 +9,17 @@ using WayPlot.Api.Branching;
 using WayPlot.api.Controllers.Admin;
 using WayPlot.domain.Common;
 using WayPlot.domain.Common.Security;
-using WayPlot.domain.Contracts.Admin.Admin;
-using WayPlot.domain.Contracts.Staff.BusinessIntelligence;
+using WayPlot.domain.Contracts.Admin;
+using WayPlot.domain.Contracts.Staff;
 using WayPlot.domain.Contracts.Common;
-using WayPlot.domain.Contracts.Staff.DataCollection;
-using WayPlot.domain.Contracts.Staff.DealsPayments;
-using WayPlot.domain.Contracts.Staff.MainTransaction;
 using WayPlot.domain.Entities;
 using WayPlot.domain.Events;
 using WayPlot.domain.Interfaces;
 using WayPlot.domain.Repositories;
-using WayPlot.domain.Repositories.Admin.Admin;
-using WayPlot.domain.Repositories.Staff.BusinessIntelligence;
-using WayPlot.domain.Repositories.Staff.Campaigns;
-using WayPlot.domain.Repositories.Staff.DataCollection;
-using WayPlot.domain.Repositories.Admin.DealsPayments;
-using WayPlot.domain.Repositories.Staff.DealsPayments;
-using WayPlot.domain.Repositories.Staff.MainTransaction;
-using WayPlot.domain.Services.Admin.Admin;
-using WayPlot.domain.Services.Staff.BusinessIntelligence;
-using WayPlot.domain.Services.Staff.DataCollection;
-using WayPlot.domain.Services.Staff.DealsPayments;
-using WayPlot.domain.Services.Staff.MainTransaction;
+using WayPlot.domain.Repositories.Admin;
+using WayPlot.domain.Repositories.Staff;
+using WayPlot.domain.Services.Admin;
+using WayPlot.domain.Services.Staff;
 using WayPlot.Presenters.Shared.DataCollection;
 using WayPlot.Tests.UI;
 using WayPlot.Views.Shared.DataCollection;
@@ -1083,7 +1072,7 @@ public sealed class TierCBranchingTests
         public void ShowArchiveNote(string? text) { }
         public void ShowParcel(ParcelDto parcel, IReadOnlyList<LeadDto>? leads) => ShownParcel = parcel;
         public void ShowLeadsError(string message) { }
-        public void ShowParcelPromos(IReadOnlyList<WayPlot.domain.Contracts.Staff.Campaigns.ParcelCampaign> campaigns) { }
+        public void ShowParcelPromos(IReadOnlyList<WayPlot.domain.Contracts.Staff.ParcelCampaign> campaigns) { }
         public void ShowParcelPromosError(string message) { }
         public void HideParcelPromos() { }
         public void ClearParcel() => ShownParcel = null;

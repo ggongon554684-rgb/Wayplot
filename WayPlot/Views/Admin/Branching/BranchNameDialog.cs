@@ -1,4 +1,4 @@
-using WayPlot.domain.Services.Admin.Admin;
+using WayPlot.domain.Services.Admin;
 using WayPlot.UI;
 using WayPlot.UI.Controls;
 using WayPlot.UI.Dialogs;

@@ -1,10 +1,9 @@
 using System.ComponentModel;
 using WayPlot.domain.Common;
-using WayPlot.domain.Services.Staff.DataCollection;
+using WayPlot.domain.Services.Staff;
 using WayPlot.UI;
-using WayPlot.domain.Contracts.Staff.MainTransaction;
+using WayPlot.domain.Contracts.Staff;
 using WayPlot.domain.Entities;
-using WayPlot.domain.Services.Staff.MainTransaction;
 using WayPlot.UI.Controls;
 using WayPlot.UI.Dialogs;
 using WayPlot.UI.Forms;

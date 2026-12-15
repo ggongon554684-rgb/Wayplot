@@ -1,10 +1,8 @@
 using System.Text;
 using WayPlot.domain.Common;
-using WayPlot.domain.Services.Staff.Campaigns;
+using WayPlot.domain.Services.Staff;
 using WayPlot.UI;
-using WayPlot.domain.Contracts.Staff.BusinessIntelligence;
-using WayPlot.domain.Contracts.Staff.Campaigns;
-using WayPlot.domain.Contracts.Staff.DataCollection;
+using WayPlot.domain.Contracts.Staff;
 using WayPlot.domain.Entities;
 using WayPlot.Presenters.Shared.Campaigns;
 using WayPlot.UI.Controls;

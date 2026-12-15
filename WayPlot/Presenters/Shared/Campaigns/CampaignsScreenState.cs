@@ -1,5 +1,5 @@
 using WayPlot.domain.Common;
-using WayPlot.domain.Contracts.Staff.Campaigns;
+using WayPlot.domain.Contracts.Staff;
 using WayPlot.domain.Entities;
 
 namespace WayPlot.Presenters.Shared.Campaigns;

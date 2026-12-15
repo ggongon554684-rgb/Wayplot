@@ -1,7 +1,6 @@
 using WayPlot.domain.Common;
-using WayPlot.domain.Contracts.Staff.BusinessIntelligence;
-using WayPlot.domain.Services.Staff.BusinessIntelligence;
-using WayPlot.domain.Services.Staff.Campaigns;
+using WayPlot.domain.Contracts.Staff;
+using WayPlot.domain.Services.Staff;
 using Xunit;
 using WayPlot.domain.Entities;
 

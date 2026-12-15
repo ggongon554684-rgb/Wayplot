@@ -6,23 +6,15 @@ using System.Globalization;
 using WayPlot.domain.Common;
 using WayPlot.domain.Entities;
 using WayPlot.domain.Repositories;
-using WayPlot.domain.Services.Staff.DataCollection;
+using WayPlot.domain.Services.Staff;
 using WayPlot.infrastructure.Data;
 using WayPlot.infrastructure.Tenancy;
 using WayPlot.domain.Common.Exceptions;
 using WayPlot.domain.Common.Security;
-using WayPlot.domain.Repositories.Admin.Admin;
-using WayPlot.domain.Repositories.Admin.DealsPayments;
-using WayPlot.domain.Repositories.Staff.Campaigns;
-using WayPlot.domain.Repositories.Staff.DataCollection;
-using WayPlot.domain.Repositories.Staff.DealsPayments;
-using WayPlot.domain.Repositories.Staff.MainTransaction;
-using WayPlot.infrastructure.Repositories.Admin.Admin;
-using WayPlot.infrastructure.Repositories.Admin.DealsPayments;
-using WayPlot.infrastructure.Repositories.Staff.Campaigns;
-using WayPlot.infrastructure.Repositories.Staff.DataCollection;
-using WayPlot.infrastructure.Repositories.Staff.DealsPayments;
-using WayPlot.infrastructure.Repositories.Staff.MainTransaction;
+using WayPlot.domain.Repositories.Admin;
+using WayPlot.domain.Repositories.Staff;
+using WayPlot.infrastructure.Repositories.Admin;
+using WayPlot.infrastructure.Repositories.Staff;
 
 namespace WayPlot.infrastructure.Repositories;
 

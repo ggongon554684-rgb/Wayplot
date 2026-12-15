@@ -1,7 +1,7 @@
 using System.ComponentModel;
 using WayPlot.domain.Common;
 using WayPlot.UI;
-using WayPlot.domain.Contracts.Admin.Admin;
+using WayPlot.domain.Contracts.Admin;
 using WayPlot.domain.Entities;
 using WayPlot.domain.Master;
 using WayPlot.UI.Controls;

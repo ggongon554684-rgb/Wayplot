@@ -2,7 +2,7 @@ using System.ComponentModel;
 using WayPlot.domain.Common;
 using WayPlot.UI;
 using WayPlot.domain.Entities;
-using WayPlot.domain.Services.Staff.BusinessIntelligence;
+using WayPlot.domain.Services.Staff;
 using WayPlot.UI.Controls;
 using WayPlot.UI.Dialogs;
 using WayPlot.UI.Forms;

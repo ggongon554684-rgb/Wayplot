@@ -2,8 +2,8 @@ using WayPlot.domain.Common;
 using WayPlot.domain.Entities;
 using Xunit;
 using WayPlot.domain.Common.Security;
-using WayPlot.domain.Contracts.Staff.BusinessIntelligence;
-using WayPlot.domain.Services.Staff.BusinessIntelligence;
+using WayPlot.domain.Contracts.Staff;
+using WayPlot.domain.Services.Staff;
 
 namespace WayPlot.Tests.BusinessIntelligence;
 

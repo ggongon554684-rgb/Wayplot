@@ -1,15 +1,11 @@
 using WayPlot.domain.Common;
 using WayPlot.domain.Interfaces;
-using WayPlot.domain.Services.Staff.DataCollection;
-using WayPlot.domain.Services.Staff.MainTransaction;
-using WayPlot.domain.Services.Admin.Admin;
+using WayPlot.domain.Services.Staff;
+using WayPlot.domain.Services.Admin;
 using WayPlot.domain.Common.Security;
-using WayPlot.domain.Contracts.Admin.Admin;
-using WayPlot.domain.Contracts.Staff.DataCollection;
-using WayPlot.domain.Contracts.Staff.DealsPayments;
-using WayPlot.domain.Contracts.Staff.MainTransaction;
+using WayPlot.domain.Contracts.Admin;
+using WayPlot.domain.Contracts.Staff;
 using WayPlot.domain.Entities;
-using WayPlot.domain.Services.Staff.DealsPayments;
 using WayPlot.UI.Infrastructure;
 
 namespace WayPlot.Presenters.Shared.MainTransaction;

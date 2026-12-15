@@ -1,5 +1,5 @@
 using WayPlot.domain.Common;
-using WayPlot.domain.Services.Staff.Actions;
+using WayPlot.domain.Services.Staff;
 using Xunit;
 using WayPlot.domain.Entities;
 using WayPlot.domain.Master;

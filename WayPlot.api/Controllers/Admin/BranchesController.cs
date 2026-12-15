@@ -1,9 +1,9 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using WayPlot.domain.Common.Security;
-using WayPlot.domain.Contracts.Admin.Admin;
+using WayPlot.domain.Contracts.Admin;
 using WayPlot.domain.Contracts.Common;
-using WayPlot.domain.Services.Admin.Admin;
+using WayPlot.domain.Services.Admin;
 
 namespace WayPlot.api.Controllers.Admin;
 

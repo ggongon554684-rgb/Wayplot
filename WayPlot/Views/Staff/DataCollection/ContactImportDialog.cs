@@ -2,7 +2,7 @@ using System.ComponentModel;
 using System.Text;
 using WayPlot.domain.Common;
 using WayPlot.UI;
-using WayPlot.domain.Contracts.Staff.DataCollection;
+using WayPlot.domain.Contracts.Staff;
 using WayPlot.domain.Entities;
 using WayPlot.UI.Controls;
 using WayPlot.UI.Dialogs;

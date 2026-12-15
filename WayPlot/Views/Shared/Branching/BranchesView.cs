@@ -1,7 +1,7 @@
 using System.ComponentModel;
 using System.Globalization;
-using WayPlot.domain.Contracts.Admin.Admin;
-using WayPlot.domain.Services.Admin.Admin;
+using WayPlot.domain.Contracts.Admin;
+using WayPlot.domain.Services.Admin;
 using WayPlot.Presenters.Shared.Branching;
 using WayPlot.UI;
 using WayPlot.UI.Controls;

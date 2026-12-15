@@ -1,5 +1,5 @@
 using System.Drawing.Drawing2D;
-using WayPlot.domain.Contracts.Staff.BusinessIntelligence;
+using WayPlot.domain.Contracts.Staff;
 using WayPlot.domain.Entities;
 using WayPlot.UI.Maps;
 

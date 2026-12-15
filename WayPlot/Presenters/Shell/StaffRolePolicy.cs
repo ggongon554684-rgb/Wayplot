@@ -1,6 +1,6 @@
 using WayPlot.domain.Common;
 using WayPlot.domain.Common.Security;
-using WayPlot.domain.Contracts.Admin.Admin;
+using WayPlot.domain.Contracts.Admin;
 
 namespace WayPlot.Presenters.Shell;
 

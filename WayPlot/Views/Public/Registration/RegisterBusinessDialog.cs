@@ -1,10 +1,10 @@
 using System.ComponentModel;
 using System.Globalization;
 using WayPlot.domain.Common;
-using WayPlot.domain.Services.SuperAdmin.Platform;
+using WayPlot.domain.Services.SuperAdmin;
 using WayPlot.UI;
 using WayPlot.Api.Platform;
-using WayPlot.domain.Contracts.SuperAdmin.Platform;
+using WayPlot.domain.Contracts.SuperAdmin;
 using WayPlot.domain.Entities;
 using WayPlot.domain.Master;
 using WayPlot.UI.Controls;

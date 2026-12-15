@@ -1,4 +1,4 @@
-using WayPlot.domain.Contracts.Staff.DataCollection;
+using WayPlot.domain.Contracts.Staff;
 using WayPlot.domain.Entities;
 
 #nullable disable

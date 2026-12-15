@@ -3,7 +3,7 @@ using WayPlot.domain.Common;
 using WayPlot.domain.Master;
 using WayPlot.domain.Repositories;
 using WayPlot.infrastructure.Data;
-using WayPlot.domain.Repositories.SuperAdmin.Platform;
+using WayPlot.domain.Repositories.SuperAdmin;
 
 namespace WayPlot.infrastructure.Repositories;
 

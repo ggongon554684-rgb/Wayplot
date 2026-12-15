@@ -1,6 +1,6 @@
 using Xunit;
-using WayPlot.domain.Contracts.Staff.BusinessIntelligence;
-using WayPlot.domain.Services.Staff.BusinessIntelligence;
+using WayPlot.domain.Contracts.Staff;
+using WayPlot.domain.Services.Staff;
 
 namespace WayPlot.Tests.BusinessIntelligence;
 

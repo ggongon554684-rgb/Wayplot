@@ -5,7 +5,7 @@ using WayPlot.domain.Common;
 using WayPlot.UI;
 using Xunit;
 using WayPlot.domain.Common.Security;
-using WayPlot.domain.Contracts.Staff.DealsPayments;
+using WayPlot.domain.Contracts.Staff;
 using WayPlot.domain.Entities;
 using WayPlot.Presenters.Shared.DealsPayments;
 using WayPlot.Tests.UI;

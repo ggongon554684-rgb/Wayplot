@@ -1,9 +1,8 @@
 using WayPlot.domain.Common;
 using WayPlot.domain.Entities;
-using WayPlot.domain.Services.Staff.MainTransaction;
+using WayPlot.domain.Services.Staff;
 using Xunit;
-using WayPlot.domain.Services.Admin.DealsPayments;
-using WayPlot.domain.Services.Staff.DealsPayments;
+using WayPlot.domain.Services.Admin;
 
 namespace WayPlot.Tests.DealsPayments;
 

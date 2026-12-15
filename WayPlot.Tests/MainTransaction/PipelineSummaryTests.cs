@@ -2,7 +2,7 @@ using WayPlot.UI;
 using WayPlot.domain.Common;
 using Xunit;
 using WayPlot.domain.Common.Security;
-using WayPlot.domain.Contracts.Staff.MainTransaction;
+using WayPlot.domain.Contracts.Staff;
 using WayPlot.domain.Entities;
 using WayPlot.Presenters.Shared.MainTransaction;
 using WayPlot.UI.Controls;

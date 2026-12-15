@@ -1,8 +1,8 @@
 using WayPlot.domain.Common;
-using WayPlot.domain.Services.Admin.DataCollection;
-using WayPlot.domain.Services.Staff.DataCollection;
+using WayPlot.domain.Services.Admin;
+using WayPlot.domain.Services.Staff;
 using WayPlot.Api.Auth;
-using WayPlot.domain.Contracts.Staff.DataCollection;
+using WayPlot.domain.Contracts.Staff;
 
 namespace WayPlot.Api.DataCollection;
 

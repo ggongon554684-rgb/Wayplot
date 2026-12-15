@@ -1,6 +1,6 @@
 using WayPlot.domain.Common;
 using WayPlot.domain.Entities;
-using WayPlot.domain.Services.Staff.MainTransaction;
+using WayPlot.domain.Services.Staff;
 using Xunit;
 
 namespace WayPlot.Tests.MainTransaction;

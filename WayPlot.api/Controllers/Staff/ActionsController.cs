@@ -1,11 +1,9 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using WayPlot.domain.Common;
-using WayPlot.domain.Services.Staff.Actions;
-using WayPlot.domain.Services.Staff.Campaigns;
+using WayPlot.domain.Services.Staff;
 using WayPlot.domain.Common.Security;
-using WayPlot.domain.Contracts.Staff.Actions;
-using WayPlot.domain.Contracts.Staff.Campaigns;
+using WayPlot.domain.Contracts.Staff;
 using WayPlot.domain.Contracts.Common;
 using WayPlot.domain.Entities;
 
@@ -28,8 +26,8 @@ public sealed class ActionsController(
     private const string MutatorRoles = $"{Roles.TenantAdmin},{Roles.Agent}";
 
     [HttpGet("inbox")]
-    public async Task<ServiceResultEnvelope<WayPlot.domain.Services.Staff.Actions.ActionInbox>> LoadInboxAsync() =>
-        ServiceResultEnvelope<WayPlot.domain.Services.Staff.Actions.ActionInbox>.From(await inbox.LoadAsync());
+    public async Task<ServiceResultEnvelope<WayPlot.domain.Services.Staff.ActionInbox>> LoadInboxAsync() =>
+        ServiceResultEnvelope<WayPlot.domain.Services.Staff.ActionInbox>.From(await inbox.LoadAsync());
 
     [HttpPost("inbox/dismiss")]
     [Authorize(Roles = MutatorRoles)]

@@ -4,21 +4,14 @@ using WayPlot.domain.Entities;
 using WayPlot.domain.Events;
 using WayPlot.domain.Interfaces;
 using WayPlot.domain.Repositories;
-using WayPlot.domain.Services.Staff.DataCollection;
-using WayPlot.domain.Services.Staff.MainTransaction;
+using WayPlot.domain.Services.Staff;
 using Xunit;
 using WayPlot.domain.Common.Exceptions;
 using WayPlot.domain.Common.Security;
-using WayPlot.domain.Contracts.Staff.DealsPayments;
-using WayPlot.domain.Contracts.Staff.MainTransaction;
+using WayPlot.domain.Contracts.Staff;
 using WayPlot.domain.Master;
-using WayPlot.domain.Repositories.Admin.Admin;
-using WayPlot.domain.Repositories.Staff.Campaigns;
-using WayPlot.domain.Repositories.Staff.DataCollection;
-using WayPlot.domain.Repositories.Admin.DealsPayments;
-using WayPlot.domain.Repositories.Staff.DealsPayments;
-using WayPlot.domain.Repositories.Staff.MainTransaction;
-using WayPlot.domain.Services.Staff.DealsPayments;
+using WayPlot.domain.Repositories.Admin;
+using WayPlot.domain.Repositories.Staff;
 
 namespace WayPlot.Tests.DealsPayments;
 

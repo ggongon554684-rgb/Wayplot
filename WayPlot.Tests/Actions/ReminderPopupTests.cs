@@ -1,4 +1,4 @@
-using WayPlot.domain.Services.Staff.Actions;
+using WayPlot.domain.Services.Staff;
 using WayPlot.UI;
 using Xunit;
 using WayPlot.domain.Entities;

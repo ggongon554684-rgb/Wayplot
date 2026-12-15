@@ -2,7 +2,7 @@ using System.Text.Json;
 using WayPlot.domain.Common;
 using Xunit;
 using WayPlot.domain.Contracts.Common;
-using WayPlot.domain.Contracts.Staff.DataCollection;
+using WayPlot.domain.Contracts.Staff;
 
 namespace WayPlot.Tests.Common;
 

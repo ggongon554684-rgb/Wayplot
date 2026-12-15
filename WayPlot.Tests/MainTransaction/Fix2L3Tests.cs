@@ -1,11 +1,10 @@
 using System.Reflection;
 using WayPlot.domain.Common;
-using WayPlot.domain.Services.Staff.DataCollection;
+using WayPlot.domain.Services.Staff;
 using WayPlot.UI;
 using Xunit;
 using WayPlot.domain.Common.Security;
-using WayPlot.domain.Contracts.Staff.DealsPayments;
-using WayPlot.domain.Contracts.Staff.MainTransaction;
+using WayPlot.domain.Contracts.Staff;
 using WayPlot.domain.Entities;
 using WayPlot.UI.Controls;
 using WayPlot.Views.Shared.MainTransaction;

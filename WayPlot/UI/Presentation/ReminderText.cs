@@ -1,4 +1,4 @@
-using WayPlot.domain.Services.Staff.Actions;
+using WayPlot.domain.Services.Staff;
 using WayPlot.domain.Entities;
 
 namespace WayPlot.UI.Presentation;

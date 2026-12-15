@@ -6,9 +6,8 @@ using WayPlot.domain.Entities;
 using WayPlot.UI;
 using Xunit;
 using WayPlot.domain.Common.Security;
-using WayPlot.domain.Contracts.Staff.BusinessIntelligence;
-using WayPlot.domain.Services.Staff.BusinessIntelligence;
-using WayPlot.domain.Services.Staff.DataCollection;
+using WayPlot.domain.Contracts.Staff;
+using WayPlot.domain.Services.Staff;
 using WayPlot.UI.Controls;
 using WayPlot.Views.Shared.BusinessIntelligence;
 

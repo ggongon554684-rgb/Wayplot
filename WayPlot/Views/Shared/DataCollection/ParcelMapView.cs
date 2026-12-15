@@ -1,12 +1,9 @@
 using System.ComponentModel;
 using System.Globalization;
 using WayPlot.domain.Common;
-using WayPlot.domain.Services.Staff.DataCollection;
+using WayPlot.domain.Services.Staff;
 using WayPlot.UI;
-using WayPlot.domain.Contracts.Staff.Campaigns;
-using WayPlot.domain.Contracts.Staff.DataCollection;
-using WayPlot.domain.Contracts.Staff.DealsPayments;
-using WayPlot.domain.Contracts.Staff.MainTransaction;
+using WayPlot.domain.Contracts.Staff;
 using WayPlot.domain.Entities;
 using WayPlot.domain.Events;
 using WayPlot.domain.Master;

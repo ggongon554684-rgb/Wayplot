@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.Identity;
 using WayPlot.domain.Common;
-using WayPlot.domain.Services.SuperAdmin.Platform;
+using WayPlot.domain.Services.SuperAdmin;
 using WayPlot.infrastructure.Identity;
 using WayPlot.domain.Common.Security;
 

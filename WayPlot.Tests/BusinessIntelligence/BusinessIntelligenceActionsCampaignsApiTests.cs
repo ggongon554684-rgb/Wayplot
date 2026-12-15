@@ -9,10 +9,8 @@ using WayPlot.api.Controllers.Staff;
 using WayPlot.domain.Common;
 using WayPlot.domain.Interfaces;
 using WayPlot.domain.Repositories;
-using WayPlot.domain.Services.Staff.Actions;
-using WayPlot.domain.Services.Admin.Admin;
-using WayPlot.domain.Services.Staff.Campaigns;
-using WayPlot.domain.Services.Staff.DataCollection;
+using WayPlot.domain.Services.Staff;
+using WayPlot.domain.Services.Admin;
 using WayPlot.infrastructure;
 using WayPlot.infrastructure.Tenancy;
 using Xunit;
@@ -21,12 +19,10 @@ using WayPlot.Api.Auth;
 using WayPlot.Api.BusinessIntelligence;
 using WayPlot.Api.Campaigns;
 using WayPlot.domain.Common.Security;
-using WayPlot.domain.Contracts.Staff.BusinessIntelligence;
-using WayPlot.domain.Contracts.Staff.Campaigns;
+using WayPlot.domain.Contracts.Staff;
 using WayPlot.domain.Contracts.Common;
 using WayPlot.domain.Entities;
-using WayPlot.domain.Repositories.Staff.BusinessIntelligence;
-using WayPlot.domain.Services.Staff.BusinessIntelligence;
+using WayPlot.domain.Repositories.Staff;
 
 namespace WayPlot.Tests.BusinessIntelligence;
 

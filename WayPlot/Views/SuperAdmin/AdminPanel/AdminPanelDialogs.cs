@@ -1,9 +1,9 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using WayPlot.domain.Common;
-using WayPlot.domain.Services.SuperAdmin.Platform;
+using WayPlot.domain.Services.SuperAdmin;
 using WayPlot.UI;
-using WayPlot.domain.Contracts.SuperAdmin.Platform;
+using WayPlot.domain.Contracts.SuperAdmin;
 using WayPlot.domain.Entities;
 using WayPlot.domain.Events;
 using WayPlot.domain.Master;

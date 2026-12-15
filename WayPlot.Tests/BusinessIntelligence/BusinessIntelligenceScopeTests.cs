@@ -1,15 +1,13 @@
 using WayPlot.domain.Common;
 using WayPlot.domain.Interfaces;
 using WayPlot.domain.Repositories;
-using WayPlot.domain.Services.Staff.DataCollection;
+using WayPlot.domain.Services.Staff;
 using Xunit;
 using WayPlot.domain.Common.Security;
-using WayPlot.domain.Contracts.Staff.BusinessIntelligence;
-using WayPlot.domain.Contracts.Staff.MainTransaction;
+using WayPlot.domain.Contracts.Staff;
 using WayPlot.domain.Entities;
 using WayPlot.domain.Master;
-using WayPlot.domain.Repositories.Staff.BusinessIntelligence;
-using WayPlot.domain.Services.Staff.BusinessIntelligence;
+using WayPlot.domain.Repositories.Staff;
 using WayPlot.Tests.UI;
 
 namespace WayPlot.Tests.BusinessIntelligence;

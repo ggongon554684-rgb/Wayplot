@@ -1,4 +1,4 @@
-using WayPlot.domain.Services.Staff.DealsPayments;
+using WayPlot.domain.Services.Staff;
 using Xunit;
 
 namespace WayPlot.Tests.DealsPayments;

@@ -1,6 +1,6 @@
 using System.ComponentModel;
 using WayPlot.domain.Common;
-using WayPlot.domain.Contracts.Staff.MainTransaction;
+using WayPlot.domain.Contracts.Staff;
 
 namespace WayPlot.UI.Controls;
 

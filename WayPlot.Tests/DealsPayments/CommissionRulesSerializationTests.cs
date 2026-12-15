@@ -2,10 +2,9 @@ using System.Reflection;
 using System.Text.Json;
 using WayPlot.domain.Common;
 using WayPlot.domain.Entities;
-using WayPlot.domain.Services.Staff.MainTransaction;
+using WayPlot.domain.Services.Staff;
 using Xunit;
-using WayPlot.domain.Contracts.Staff.DealsPayments;
-using WayPlot.domain.Services.Staff.DealsPayments;
+using WayPlot.domain.Contracts.Staff;
 
 namespace WayPlot.Tests.DealsPayments;
 
