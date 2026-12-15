@@ -6,7 +6,7 @@ using WayPlot.domain.Contracts.Common;
 using WayPlot.domain.Contracts.Staff.DataCollection;
 using WayPlot.domain.Entities;
 
-namespace WayPlot.api.Controllers.Shared.DataCollection;
+namespace WayPlot.api.Controllers.Staff.DataCollection;
 
 /// <summary>
 /// The Parcel and Owner endpoints. Deliberately thin: bind the request, call IParcelService, return

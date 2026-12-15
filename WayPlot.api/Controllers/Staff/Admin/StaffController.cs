@@ -7,7 +7,7 @@ using WayPlot.domain.Contracts.Staff.Admin;
 using WayPlot.domain.Contracts.Common;
 using WayPlot.domain.Entities;
 
-namespace WayPlot.api.Controllers.Shared.Admin;
+namespace WayPlot.api.Controllers.Staff.Admin;
 
 /// <summary>
 /// Team, staff, and branch administration endpoints. Deliberately thin: bind the request, call

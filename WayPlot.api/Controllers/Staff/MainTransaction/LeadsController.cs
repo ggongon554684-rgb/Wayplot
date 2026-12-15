@@ -9,7 +9,7 @@ using WayPlot.domain.Contracts.Staff.MainTransaction;
 using WayPlot.domain.Entities;
 using WayPlot.domain.Services.Staff.MainTransaction;
 
-namespace WayPlot.api.Controllers.Shared.MainTransaction;
+namespace WayPlot.api.Controllers.Staff.MainTransaction;
 
 /// <summary>
 /// Leads and pipeline-board endpoints. Deliberately thin: bind the request, call ILeadService, return

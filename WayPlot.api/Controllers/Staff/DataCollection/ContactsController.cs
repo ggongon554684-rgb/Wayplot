@@ -7,7 +7,7 @@ using WayPlot.domain.Contracts.Staff.DataCollection;
 using WayPlot.domain.Contracts.Staff.DealsPayments;
 using WayPlot.domain.Entities;
 
-namespace WayPlot.api.Controllers.Shared.DataCollection;
+namespace WayPlot.api.Controllers.Staff.DataCollection;
 
 /// <summary>
 /// The Contacts endpoints. Deliberately thin: bind the request, call IContactService, return the

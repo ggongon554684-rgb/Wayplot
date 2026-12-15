@@ -1,7 +1,7 @@
 using System.Data;
 using System.Reflection;
 using Microsoft.AspNetCore.Authorization;
-using WayPlot.api.Controllers.Shared.Campaigns;
+using WayPlot.api.Controllers.Staff.Campaigns;
 using WayPlot.domain.Common;
 using WayPlot.domain.Entities;
 using WayPlot.domain.Events;

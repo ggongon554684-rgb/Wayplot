@@ -7,7 +7,7 @@ using WayPlot.domain.Contracts.Common;
 using WayPlot.domain.Contracts.Staff.DealsPayments;
 using WayPlot.domain.Services.Staff.DealsPayments;
 
-namespace WayPlot.api.Controllers.Shared.DealsPayments;
+namespace WayPlot.api.Controllers.Staff.DealsPayments;
 
 /// <summary>
 /// Commission rules and commission/referral bonus payout endpoints. Deliberately thin: bind the

@@ -13,7 +13,7 @@ using WayPlot.infrastructure.Tenancy;
 using Xunit;
 using WayPlot.Api.Admin;
 using WayPlot.Api.Auth;
-using WayPlot.api.Controllers.Shared.Admin;
+using WayPlot.api.Controllers.Staff.Admin;
 using WayPlot.domain.Common.Security;
 using WayPlot.domain.Contracts.Staff.Admin;
 using WayPlot.domain.Contracts.Common;

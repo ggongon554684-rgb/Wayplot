@@ -9,7 +9,7 @@ using WayPlot.domain.Contracts.Staff.Campaigns;
 using WayPlot.domain.Contracts.Common;
 using WayPlot.domain.Entities;
 
-namespace WayPlot.api.Controllers.Shared.Actions;
+namespace WayPlot.api.Controllers.Staff.Actions;
 
 /// <summary>
 /// Tier B Actions inbox, reminder rules, and manual payment-reminder hand-off endpoints. Deliberately

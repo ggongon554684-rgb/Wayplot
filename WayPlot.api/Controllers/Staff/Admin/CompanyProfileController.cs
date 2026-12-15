@@ -6,7 +6,7 @@ using WayPlot.domain.Common.Security;
 using WayPlot.domain.Contracts.Staff.Admin;
 using WayPlot.domain.Contracts.Common;
 
-namespace WayPlot.api.Controllers.Shared.Admin;
+namespace WayPlot.api.Controllers.Staff.Admin;
 
 /// <summary>
 /// Workspace company profile (letterhead) endpoints. Readable by all tenant staff roles and editable

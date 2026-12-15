@@ -136,7 +136,7 @@ public class AuthController(
             try
             {
                 await using var tenantDb = OpenTenant(tenantConnection);
-                tenantDb.Staffs.Add(new Staff
+                tenantDb.Staffs.Add(new global::WayPlot.domain.Entities.Staff
                 {
                     Id = user.Id,
                     UserId = user.Id,

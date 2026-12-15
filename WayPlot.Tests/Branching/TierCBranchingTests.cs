@@ -6,7 +6,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using WayPlot.Api.Auth;
 using WayPlot.Api.Branching;
-using WayPlot.api.Controllers.Shared.Branching;
+using WayPlot.api.Controllers.Staff.Branching;
 using WayPlot.domain.Common;
 using WayPlot.domain.Common.Security;
 using WayPlot.domain.Contracts.Staff.Admin;

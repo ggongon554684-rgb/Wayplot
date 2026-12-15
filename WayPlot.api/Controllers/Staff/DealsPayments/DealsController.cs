@@ -8,7 +8,7 @@ using WayPlot.domain.Contracts.Staff.DealsPayments;
 using WayPlot.domain.Entities;
 using WayPlot.domain.Services.Staff.DealsPayments;
 
-namespace WayPlot.api.Controllers.Shared.DealsPayments;
+namespace WayPlot.api.Controllers.Staff.DealsPayments;
 
 /// <summary>
 /// Deals, payments, and admin deal-review queue endpoints. Deliberately thin: bind the request, call
