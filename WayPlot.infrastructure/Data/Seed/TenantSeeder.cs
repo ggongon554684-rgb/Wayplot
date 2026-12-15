@@ -4,15 +4,15 @@ using Microsoft.EntityFrameworkCore;
 using WayPlot.domain.Common;
 using WayPlot.domain.Entities;
 using WayPlot.domain.Repositories;
-using WayPlot.domain.Services.DataCollection;
-using WayPlot.domain.Services.MainTransaction;
+using WayPlot.domain.Services.Staff.DataCollection;
+using WayPlot.domain.Services.Staff.MainTransaction;
 using WayPlot.infrastructure.Tenancy;
 using WayPlot.domain.Common.Security;
-using WayPlot.domain.Contracts.DataCollection;
-using WayPlot.domain.Contracts.DealsPayments;
-using WayPlot.domain.Contracts.MainTransaction;
+using WayPlot.domain.Contracts.Staff.DataCollection;
+using WayPlot.domain.Contracts.Staff.DealsPayments;
+using WayPlot.domain.Contracts.Staff.MainTransaction;
 using WayPlot.domain.Master;
-using WayPlot.domain.Services.DealsPayments;
+using WayPlot.domain.Services.Staff.DealsPayments;
 
 namespace WayPlot.infrastructure.Data.Seed;
 

@@ -1,7 +1,7 @@
 using System.Text;
 using WayPlot.domain.Common;
 using Xunit;
-using WayPlot.domain.Contracts.DealsPayments;
+using WayPlot.domain.Contracts.Staff.DealsPayments;
 using WayPlot.domain.Entities;
 
 namespace WayPlot.Tests.DealsPayments;

@@ -3,9 +3,9 @@ using WayPlot.domain.Common;
 using WayPlot.domain.Events;
 using WayPlot.domain.Interfaces;
 using WayPlot.domain.Repositories;
-using WayPlot.domain.Services.DataCollection;
+using WayPlot.domain.Services.Staff.DataCollection;
 using WayPlot.domain.Common.Security;
-using WayPlot.domain.Contracts.MainTransaction;
+using WayPlot.domain.Contracts.Staff.MainTransaction;
 using WayPlot.domain.Entities;
 using WayPlot.domain.Master;
 

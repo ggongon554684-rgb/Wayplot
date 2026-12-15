@@ -1,5 +1,5 @@
 using WayPlot.domain.Common;
-using WayPlot.domain.Services.Actions;
+using WayPlot.domain.Services.Staff.Actions;
 
 namespace WayPlot.domain.Interfaces;
 

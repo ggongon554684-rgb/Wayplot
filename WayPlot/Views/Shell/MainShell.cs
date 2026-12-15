@@ -1,6 +1,6 @@
-using WayPlot.domain.Services.Actions;
+using WayPlot.domain.Services.Staff.Actions;
 using WayPlot.UI;
-using WayPlot.domain.Contracts.BusinessIntelligence;
+using WayPlot.domain.Contracts.Staff.BusinessIntelligence;
 using WayPlot.domain.Entities;
 using WayPlot.domain.Master;
 using WayPlot.Presenters.Shell;

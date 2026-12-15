@@ -6,21 +6,21 @@ using System.Globalization;
 using WayPlot.domain.Common;
 using WayPlot.domain.Entities;
 using WayPlot.domain.Repositories;
-using WayPlot.domain.Services.DataCollection;
+using WayPlot.domain.Services.Staff.DataCollection;
 using WayPlot.infrastructure.Data;
 using WayPlot.infrastructure.Tenancy;
 using WayPlot.domain.Common.Exceptions;
 using WayPlot.domain.Common.Security;
-using WayPlot.domain.Repositories.Admin;
-using WayPlot.domain.Repositories.Campaigns;
-using WayPlot.domain.Repositories.DataCollection;
-using WayPlot.domain.Repositories.DealsPayments;
-using WayPlot.domain.Repositories.MainTransaction;
-using WayPlot.infrastructure.Repositories.Admin;
-using WayPlot.infrastructure.Repositories.Campaigns;
-using WayPlot.infrastructure.Repositories.DataCollection;
-using WayPlot.infrastructure.Repositories.DealsPayments;
-using WayPlot.infrastructure.Repositories.MainTransaction;
+using WayPlot.domain.Repositories.Staff.Admin;
+using WayPlot.domain.Repositories.Staff.Campaigns;
+using WayPlot.domain.Repositories.Staff.DataCollection;
+using WayPlot.domain.Repositories.Staff.DealsPayments;
+using WayPlot.domain.Repositories.Staff.MainTransaction;
+using WayPlot.infrastructure.Repositories.Staff.Admin;
+using WayPlot.infrastructure.Repositories.Staff.Campaigns;
+using WayPlot.infrastructure.Repositories.Staff.DataCollection;
+using WayPlot.infrastructure.Repositories.Staff.DealsPayments;
+using WayPlot.infrastructure.Repositories.Staff.MainTransaction;
 
 namespace WayPlot.infrastructure.Repositories;
 
@@ -92,7 +92,7 @@ internal sealed class TenantUnitOfWork : ITenantUnitOfWork
         {
             return await _db.SaveChangesAsync();
         }
-        catch (DbUpdateConcurrencyException ex) when (ex.Entries.Any(entry => entry.Entity is Staff))
+        catch (DbUpdateConcurrencyException ex) when (ex.Entries.Any(entry => entry.Entity is global::WayPlot.domain.Entities.Staff))
         {
             throw new StaffConcurrencyConflictException(ex);
         }

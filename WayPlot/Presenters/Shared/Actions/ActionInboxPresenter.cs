@@ -1,7 +1,7 @@
 using WayPlot.domain.Common;
-using WayPlot.domain.Services.Actions;
-using WayPlot.domain.Services.Campaigns;
-using WayPlot.domain.Contracts.Campaigns;
+using WayPlot.domain.Services.Staff.Actions;
+using WayPlot.domain.Services.Staff.Campaigns;
+using WayPlot.domain.Contracts.Staff.Campaigns;
 
 namespace WayPlot.Presenters.Shared.Actions;
 

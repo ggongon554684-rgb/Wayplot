@@ -1,5 +1,5 @@
 using System.Drawing.Drawing2D;
-using WayPlot.domain.Contracts.BusinessIntelligence;
+using WayPlot.domain.Contracts.Staff.BusinessIntelligence;
 
 namespace WayPlot.UI.Controls;
 

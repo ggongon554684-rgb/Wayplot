@@ -1,10 +1,10 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using WayPlot.domain.Common;
-using WayPlot.domain.Services.Platform;
+using WayPlot.domain.Services.SuperAdmin.Platform;
 using WayPlot.domain.Common.Security;
 using WayPlot.domain.Contracts.Common;
-using WayPlot.domain.Contracts.Platform;
+using WayPlot.domain.Contracts.SuperAdmin.Platform;
 using WayPlot.domain.Events;
 using WayPlot.domain.Master;
 

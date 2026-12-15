@@ -1,9 +1,9 @@
 using WayPlot.domain.Common;
-using WayPlot.domain.Services.Campaigns;
+using WayPlot.domain.Services.Staff.Campaigns;
 using WayPlot.UI;
-using WayPlot.domain.Contracts.BusinessIntelligence;
-using WayPlot.domain.Contracts.Campaigns;
-using WayPlot.domain.Contracts.DataCollection;
+using WayPlot.domain.Contracts.Staff.BusinessIntelligence;
+using WayPlot.domain.Contracts.Staff.Campaigns;
+using WayPlot.domain.Contracts.Staff.DataCollection;
 using WayPlot.domain.Entities;
 
 namespace WayPlot.Views.Staff.Campaigns;

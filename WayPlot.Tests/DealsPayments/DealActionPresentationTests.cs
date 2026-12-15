@@ -1,4 +1,4 @@
-using WayPlot.domain.Services.DataCollection;
+using WayPlot.domain.Services.Staff.DataCollection;
 using WayPlot.UI;
 using Xunit;
 using WayPlot.domain.Common.Security;

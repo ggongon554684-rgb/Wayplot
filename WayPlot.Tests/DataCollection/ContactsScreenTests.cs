@@ -2,7 +2,7 @@ using WayPlot.domain.Common;
 using WayPlot.UI;
 using Xunit;
 using WayPlot.domain.Common.Security;
-using WayPlot.domain.Contracts.Admin;
+using WayPlot.domain.Contracts.Staff.Admin;
 using WayPlot.Presenters.Shared.DataCollection;
 using WayPlot.UI.Layout;
 using WayPlot.UI.Presentation;

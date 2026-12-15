@@ -1,11 +1,11 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using WayPlot.domain.Common;
-using WayPlot.domain.Services.Admin;
+using WayPlot.domain.Services.Staff.Admin;
 using WayPlot.domain.Common.Security;
 using WayPlot.domain.Contracts.Common;
-using WayPlot.domain.Contracts.MainTransaction;
-using WayPlot.domain.Services.BusinessIntelligence;
+using WayPlot.domain.Contracts.Staff.MainTransaction;
+using WayPlot.domain.Services.Staff.BusinessIntelligence;
 
 namespace WayPlot.api.Controllers.Admin.MainTransaction;
 

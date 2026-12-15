@@ -3,7 +3,7 @@ using System.Windows.Forms;
 using WayPlot.UI.Controls;
 using WayPlot.Views.Admin.DealsPayments;
 using WayPlot.domain.Common;
-using WayPlot.domain.Contracts.DealsPayments;
+using WayPlot.domain.Contracts.Staff.DealsPayments;
 using Xunit;
 
 namespace WayPlot.Tests.UI;

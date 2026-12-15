@@ -1,8 +1,8 @@
 using WayPlot.domain.Common;
-using WayPlot.domain.Services.Campaigns;
-using WayPlot.domain.Services.DataCollection;
-using WayPlot.domain.Contracts.Campaigns;
-using WayPlot.domain.Contracts.DataCollection;
+using WayPlot.domain.Services.Staff.Campaigns;
+using WayPlot.domain.Services.Staff.DataCollection;
+using WayPlot.domain.Contracts.Staff.Campaigns;
+using WayPlot.domain.Contracts.Staff.DataCollection;
 
 namespace WayPlot.Presenters.Shared.Campaigns;
 

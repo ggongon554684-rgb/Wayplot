@@ -1,8 +1,8 @@
 using System.ComponentModel;
 using WayPlot.domain.Common;
-using WayPlot.domain.Services.Campaigns;
+using WayPlot.domain.Services.Staff.Campaigns;
 using WayPlot.UI;
-using WayPlot.domain.Contracts.Campaigns;
+using WayPlot.domain.Contracts.Staff.Campaigns;
 using WayPlot.domain.Entities;
 using WayPlot.UI.Controls;
 using WayPlot.UI.Dialogs;

@@ -2,8 +2,8 @@ using WayPlot.domain.Common;
 using WayPlot.domain.Interfaces;
 using WayPlot.Api.Auth;
 using WayPlot.domain.Common.Security;
-using WayPlot.domain.Contracts.BusinessIntelligence;
-using WayPlot.domain.Services.BusinessIntelligence;
+using WayPlot.domain.Contracts.Staff.BusinessIntelligence;
+using WayPlot.domain.Services.Staff.BusinessIntelligence;
 
 namespace WayPlot.Api.BusinessIntelligence;
 

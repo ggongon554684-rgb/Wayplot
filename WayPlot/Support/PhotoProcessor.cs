@@ -2,7 +2,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
-using WayPlot.domain.Contracts.DataCollection;
+using WayPlot.domain.Contracts.Staff.DataCollection;
 
 namespace WayPlot.Support;
 

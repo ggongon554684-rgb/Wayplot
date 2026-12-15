@@ -1,4 +1,4 @@
-using WayPlot.domain.Services.DataCollection;
+using WayPlot.domain.Services.Staff.DataCollection;
 
 namespace WayPlot.UI.Maps;
 

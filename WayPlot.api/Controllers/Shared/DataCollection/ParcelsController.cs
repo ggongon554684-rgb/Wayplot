@@ -1,9 +1,9 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using WayPlot.domain.Common.Security;
-using WayPlot.domain.Services.DataCollection;
+using WayPlot.domain.Services.Staff.DataCollection;
 using WayPlot.domain.Contracts.Common;
-using WayPlot.domain.Contracts.DataCollection;
+using WayPlot.domain.Contracts.Staff.DataCollection;
 using WayPlot.domain.Entities;
 
 namespace WayPlot.api.Controllers.Shared.DataCollection;

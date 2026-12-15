@@ -6,7 +6,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.DependencyInjection;
 using WayPlot.domain.Common;
-using WayPlot.domain.Services.DataCollection;
+using WayPlot.domain.Services.Staff.DataCollection;
 using WayPlot.infrastructure;
 using WayPlot.infrastructure.Tenancy;
 using Xunit;
@@ -15,7 +15,7 @@ using WayPlot.api.Controllers.Shared.DataCollection;
 using WayPlot.Api.DataCollection;
 using WayPlot.domain.Common.Security;
 using WayPlot.domain.Contracts.Common;
-using WayPlot.domain.Contracts.DataCollection;
+using WayPlot.domain.Contracts.Staff.DataCollection;
 using WayPlot.domain.Entities;
 
 namespace WayPlot.Tests.DataCollection;

@@ -1,5 +1,5 @@
 using WayPlot.domain.Common;
-using WayPlot.domain.Contracts.Admin;
+using WayPlot.domain.Contracts.Staff.Admin;
 using WayPlot.Presenters.Shell;
 using WayPlot.UI;
 using WayPlot.UI.Controls;

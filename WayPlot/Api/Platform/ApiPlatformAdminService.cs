@@ -1,7 +1,7 @@
 using WayPlot.domain.Common;
-using WayPlot.domain.Services.Platform;
+using WayPlot.domain.Services.SuperAdmin.Platform;
 using WayPlot.Api.Auth;
-using WayPlot.domain.Contracts.Platform;
+using WayPlot.domain.Contracts.SuperAdmin.Platform;
 using WayPlot.domain.Events;
 using WayPlot.domain.Master;
 

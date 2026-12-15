@@ -1,6 +1,6 @@
 using WayPlot.domain.Common;
-using WayPlot.domain.Services.DataCollection;
-using WayPlot.domain.Contracts.MainTransaction;
+using WayPlot.domain.Services.Staff.DataCollection;
+using WayPlot.domain.Contracts.Staff.MainTransaction;
 using WayPlot.domain.Entities;
 
 namespace WayPlot.UI.Presentation;

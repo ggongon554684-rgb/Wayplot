@@ -6,8 +6,8 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.DependencyInjection;
 using WayPlot.domain.Common;
-using WayPlot.domain.Services.DataCollection;
-using WayPlot.domain.Services.MainTransaction;
+using WayPlot.domain.Services.Staff.DataCollection;
+using WayPlot.domain.Services.Staff.MainTransaction;
 using WayPlot.infrastructure;
 using WayPlot.infrastructure.Tenancy;
 using Xunit;
@@ -17,9 +17,9 @@ using WayPlot.api.Controllers.Shared.DealsPayments;
 using WayPlot.Api.DealsPayments;
 using WayPlot.domain.Common.Security;
 using WayPlot.domain.Contracts.Common;
-using WayPlot.domain.Contracts.DealsPayments;
+using WayPlot.domain.Contracts.Staff.DealsPayments;
 using WayPlot.domain.Entities;
-using WayPlot.domain.Services.DealsPayments;
+using WayPlot.domain.Services.Staff.DealsPayments;
 
 namespace WayPlot.Tests.DealsPayments;
 

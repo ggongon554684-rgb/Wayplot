@@ -4,7 +4,7 @@ using WayPlot.domain.Common;
 using WayPlot.domain.Entities;
 using WayPlot.domain.Common.Security;
 using WayPlot.domain.Contracts.Common;
-using WayPlot.domain.Contracts.MainTransaction;
+using WayPlot.domain.Contracts.Staff.MainTransaction;
 using WayPlot.domain.Master;
 
 namespace WayPlot.infrastructure.Tenancy;

@@ -1,10 +1,10 @@
 using WayPlot.domain.Common;
-using WayPlot.domain.Services.DataCollection;
+using WayPlot.domain.Services.Staff.DataCollection;
 using WayPlot.Api.Auth;
-using WayPlot.domain.Contracts.Admin;
-using WayPlot.domain.Contracts.MainTransaction;
+using WayPlot.domain.Contracts.Staff.Admin;
+using WayPlot.domain.Contracts.Staff.MainTransaction;
 using WayPlot.domain.Entities;
-using WayPlot.domain.Services.MainTransaction;
+using WayPlot.domain.Services.Staff.MainTransaction;
 
 namespace WayPlot.Api.MainTransaction;
 

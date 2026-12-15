@@ -1,6 +1,6 @@
 using System.ComponentModel;
 using WayPlot.domain.Common;
-using WayPlot.domain.Services.Actions;
+using WayPlot.domain.Services.Staff.Actions;
 using WayPlot.UI;
 using WayPlot.domain.Entities;
 using WayPlot.UI.Controls;

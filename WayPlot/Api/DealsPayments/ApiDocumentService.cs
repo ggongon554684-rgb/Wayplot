@@ -1,8 +1,8 @@
 using WayPlot.domain.Common;
-using WayPlot.domain.Services.DataCollection;
+using WayPlot.domain.Services.Staff.DataCollection;
 using WayPlot.Api.Auth;
-using WayPlot.domain.Contracts.DealsPayments;
-using WayPlot.domain.Services.DealsPayments;
+using WayPlot.domain.Contracts.Staff.DealsPayments;
+using WayPlot.domain.Services.Staff.DealsPayments;
 
 namespace WayPlot.Api.DealsPayments;
 

@@ -3,15 +3,15 @@ using System.Reflection;
 using System.Windows.Forms;
 using WayPlot.domain.Common;
 using WayPlot.domain.Interfaces;
-using WayPlot.domain.Services.DataCollection;
+using WayPlot.domain.Services.Staff.DataCollection;
 using WayPlot.UI;
 using Xunit;
 using WayPlot.domain.Common.Security;
-using WayPlot.domain.Contracts.DataCollection;
-using WayPlot.domain.Contracts.DealsPayments;
-using WayPlot.domain.Contracts.MainTransaction;
+using WayPlot.domain.Contracts.Staff.DataCollection;
+using WayPlot.domain.Contracts.Staff.DealsPayments;
+using WayPlot.domain.Contracts.Staff.MainTransaction;
 using WayPlot.domain.Entities;
-using WayPlot.domain.Services.BusinessIntelligence;
+using WayPlot.domain.Services.Staff.BusinessIntelligence;
 using WayPlot.Presenters.Shared.DataCollection;
 using WayPlot.Presenters.Shared.MainTransaction;
 using WayPlot.UI.Access;
@@ -412,7 +412,7 @@ public sealed class ScreenExtensionHostTests : IDisposable
         var features = Features(dataCollection);
         // Only CanEditScoringRules and EditUnavailableReason are read here; they touch the user and the
         // plan flags, never the unit of work, so the unused collaborators stay unset.
-        var scoringRules = new WayPlot.domain.Services.BusinessIntelligence.LeadScoringRulesService(
+        var scoringRules = new WayPlot.domain.Services.Staff.BusinessIntelligence.LeadScoringRulesService(
             null!, user, new TenantAccessPolicy(user), null!, features, null!);
         return new PipelineSummaryPresenter(
             null!, null!, null!, null!, null!, scoringRules, user, features);

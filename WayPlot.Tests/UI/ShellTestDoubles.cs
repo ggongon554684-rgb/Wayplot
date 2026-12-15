@@ -3,7 +3,7 @@ using WayPlot.domain.Interfaces;
 using WayPlot.UI;
 using WayPlot.domain.Contracts.Common;
 using WayPlot.domain.Master;
-using WayPlot.domain.Services.Actions;
+using WayPlot.domain.Services.Staff.Actions;
 using WayPlot.Presenters.Shell;
 using WayPlot.Shell;
 using WayPlot.UI.Access;

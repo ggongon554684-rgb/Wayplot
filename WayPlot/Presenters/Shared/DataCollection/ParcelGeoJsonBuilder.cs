@@ -1,5 +1,5 @@
 using System.Text.Json;
-using WayPlot.domain.Contracts.DataCollection;
+using WayPlot.domain.Contracts.Staff.DataCollection;
 using WayPlot.domain.Entities;
 
 namespace WayPlot.Presenters.Shared.DataCollection;

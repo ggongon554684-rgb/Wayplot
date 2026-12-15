@@ -1,9 +1,9 @@
 using System.ComponentModel;
 using System.Text;
 using WayPlot.UI;
-using WayPlot.domain.Contracts.BusinessIntelligence;
+using WayPlot.domain.Contracts.Staff.BusinessIntelligence;
 using WayPlot.domain.Entities;
-using WayPlot.domain.Services.BusinessIntelligence;
+using WayPlot.domain.Services.Staff.BusinessIntelligence;
 using WayPlot.Presenters.Shared.BusinessIntelligence;
 using WayPlot.UI.Controls;
 using WayPlot.UI.Infrastructure;

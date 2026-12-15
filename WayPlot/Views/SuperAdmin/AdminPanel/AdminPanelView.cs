@@ -1,9 +1,9 @@
 using System.ComponentModel;
 using System.Globalization;
 using WayPlot.domain.Common;
-using WayPlot.domain.Services.Platform;
+using WayPlot.domain.Services.SuperAdmin.Platform;
 using WayPlot.UI;
-using WayPlot.domain.Contracts.Platform;
+using WayPlot.domain.Contracts.SuperAdmin.Platform;
 using WayPlot.domain.Entities;
 using WayPlot.domain.Events;
 using WayPlot.domain.Master;

@@ -1,5 +1,5 @@
 using WayPlot.UI;
-using WayPlot.domain.Services.DataCollection;
+using WayPlot.domain.Services.Staff.DataCollection;
 using Xunit;
 using WayPlot.domain.Common.Security;
 using WayPlot.domain.Entities;

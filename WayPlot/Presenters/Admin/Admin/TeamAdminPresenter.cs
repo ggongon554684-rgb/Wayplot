@@ -1,11 +1,11 @@
 using WayPlot.domain.Common;
-using WayPlot.domain.Services.Admin;
-using WayPlot.domain.Services.DataCollection;
-using WayPlot.domain.Contracts.Admin;
-using WayPlot.domain.Contracts.DataCollection;
+using WayPlot.domain.Services.Staff.Admin;
+using WayPlot.domain.Services.Staff.DataCollection;
+using WayPlot.domain.Contracts.Staff.Admin;
+using WayPlot.domain.Contracts.Staff.DataCollection;
 using WayPlot.domain.Entities;
 using WayPlot.domain.Master;
-using WayPlot.domain.Services.MainTransaction;
+using WayPlot.domain.Services.Staff.MainTransaction;
 using WayPlot.Presenters.Shell;
 
 namespace WayPlot.Presenters.Admin.Admin;

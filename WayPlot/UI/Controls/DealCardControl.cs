@@ -1,7 +1,7 @@
 using System.ComponentModel;
 using System.Globalization;
 using WayPlot.domain.Common;
-using WayPlot.domain.Contracts.DealsPayments;
+using WayPlot.domain.Contracts.Staff.DealsPayments;
 using WayPlot.domain.Entities;
 using WayPlot.UI.Forms;
 using WayPlot.UI.Infrastructure;

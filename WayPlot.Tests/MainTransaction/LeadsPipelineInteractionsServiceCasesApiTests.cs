@@ -7,8 +7,8 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.DependencyInjection;
 using WayPlot.domain.Common;
 using WayPlot.domain.Interfaces;
-using WayPlot.domain.Services.Admin;
-using WayPlot.domain.Services.DataCollection;
+using WayPlot.domain.Services.Staff.Admin;
+using WayPlot.domain.Services.Staff.DataCollection;
 using WayPlot.infrastructure;
 using WayPlot.infrastructure.Tenancy;
 using Xunit;
@@ -19,12 +19,12 @@ using WayPlot.api.Controllers.Admin.MainTransaction;
 using WayPlot.api.Controllers.Shared.MainTransaction;
 using WayPlot.Api.MainTransaction;
 using WayPlot.domain.Common.Security;
-using WayPlot.domain.Contracts.Admin;
+using WayPlot.domain.Contracts.Staff.Admin;
 using WayPlot.domain.Contracts.Common;
-using WayPlot.domain.Contracts.MainTransaction;
+using WayPlot.domain.Contracts.Staff.MainTransaction;
 using WayPlot.domain.Entities;
-using WayPlot.domain.Services.BusinessIntelligence;
-using WayPlot.domain.Services.MainTransaction;
+using WayPlot.domain.Services.Staff.BusinessIntelligence;
+using WayPlot.domain.Services.Staff.MainTransaction;
 
 namespace WayPlot.Tests.MainTransaction;
 

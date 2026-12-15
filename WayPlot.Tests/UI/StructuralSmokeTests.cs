@@ -4,21 +4,21 @@ using System.Runtime.CompilerServices;
 using System.Windows.Forms;
 using WayPlot.domain.Common;
 using WayPlot.domain.Interfaces;
-using WayPlot.domain.Services.Admin;
-using WayPlot.domain.Services.DataCollection;
-using WayPlot.domain.Services.MainTransaction;
-using WayPlot.domain.Services.Platform;
+using WayPlot.domain.Services.Staff.Admin;
+using WayPlot.domain.Services.Staff.DataCollection;
+using WayPlot.domain.Services.Staff.MainTransaction;
+using WayPlot.domain.Services.SuperAdmin.Platform;
 using WayPlot.UI;
 using Xunit;
 using WayPlot.domain.Common.Security;
-using WayPlot.domain.Contracts.BusinessIntelligence;
-using WayPlot.domain.Contracts.Campaigns;
-using WayPlot.domain.Contracts.MainTransaction;
+using WayPlot.domain.Contracts.Staff.BusinessIntelligence;
+using WayPlot.domain.Contracts.Staff.Campaigns;
+using WayPlot.domain.Contracts.Staff.MainTransaction;
 using WayPlot.domain.Entities;
-using WayPlot.domain.Services.Actions;
-using WayPlot.domain.Services.BusinessIntelligence;
-using WayPlot.domain.Services.Campaigns;
-using WayPlot.domain.Services.DealsPayments;
+using WayPlot.domain.Services.Staff.Actions;
+using WayPlot.domain.Services.Staff.BusinessIntelligence;
+using WayPlot.domain.Services.Staff.Campaigns;
+using WayPlot.domain.Services.Staff.DealsPayments;
 using WayPlot.Shell;
 using WayPlot.UI.Controls;
 using WayPlot.UI.Dialogs;
@@ -378,10 +378,10 @@ public sealed class StructuralSmokeTests
             [typeof(IPipelineStageProvider)] = new DefaultPipelineStageProvider(),
             // These two answer CanEdit straight into a screen's toolbar while the screen is constructed,
             // so they need their real collaborators rather than an uninitialized instance.
-            [typeof(WayPlot.domain.Services.Actions.ActionRulesService)] =
-                new WayPlot.domain.Services.Actions.ActionRulesService(null!, user, access, null!, features, null!),
-            [typeof(WayPlot.domain.Services.BusinessIntelligence.LeadScoringRulesService)] =
-                new WayPlot.domain.Services.BusinessIntelligence.LeadScoringRulesService(null!, user, access, null!, features, null!),
+            [typeof(WayPlot.domain.Services.Staff.Actions.ActionRulesService)] =
+                new WayPlot.domain.Services.Staff.Actions.ActionRulesService(null!, user, access, null!, features, null!),
+            [typeof(WayPlot.domain.Services.Staff.BusinessIntelligence.LeadScoringRulesService)] =
+                new WayPlot.domain.Services.Staff.BusinessIntelligence.LeadScoringRulesService(null!, user, access, null!, features, null!),
             [typeof(BranchService)] =
                 new BranchService(null!, user, access, features, null!, null!)
         };
@@ -393,10 +393,10 @@ public sealed class StructuralSmokeTests
             typeof(ContactImportService), typeof(StaffService), typeof(DealService),
             typeof(PipelineConfigService), typeof(LandownerPayoutService), typeof(CommissionService),
             typeof(CompanyProfileService), typeof(BusinessIntelligenceService),
-            typeof(WayPlot.domain.Services.Actions.ActionInboxService),
-            typeof(WayPlot.domain.Services.Campaigns.CampaignService),
-            typeof(WayPlot.domain.Services.Campaigns.MessageService),
-            typeof(WayPlot.domain.Services.Campaigns.CampaignScoringRules),
+            typeof(WayPlot.domain.Services.Staff.Actions.ActionInboxService),
+            typeof(WayPlot.domain.Services.Staff.Campaigns.CampaignService),
+            typeof(WayPlot.domain.Services.Staff.Campaigns.MessageService),
+            typeof(WayPlot.domain.Services.Staff.Campaigns.CampaignScoringRules),
             typeof(PlatformAdminService)
         })
             services[type] = RuntimeHelpers.GetUninitializedObject(type);
@@ -405,8 +405,8 @@ public sealed class StructuralSmokeTests
         services[typeof(IContactService)] = services[typeof(ContactService)];
         services[typeof(ILeadService)] = services[typeof(LeadService)];
         services[typeof(IPipelineConfigService)] = services[typeof(PipelineConfigService)];
-        services[typeof(WayPlot.domain.Services.BusinessIntelligence.ILeadScoringRulesService)] =
-            services[typeof(WayPlot.domain.Services.BusinessIntelligence.LeadScoringRulesService)];
+        services[typeof(WayPlot.domain.Services.Staff.BusinessIntelligence.ILeadScoringRulesService)] =
+            services[typeof(WayPlot.domain.Services.Staff.BusinessIntelligence.LeadScoringRulesService)];
         services[typeof(IInteractionService)] = services[typeof(InteractionService)];
         services[typeof(IServiceCaseService)] = services[typeof(ServiceCaseService)];
         services[typeof(IDealService)] = services[typeof(DealService)];
@@ -417,14 +417,14 @@ public sealed class StructuralSmokeTests
         services[typeof(IBranchService)] = services[typeof(BranchService)];
         services[typeof(ICompanyProfileService)] = services[typeof(CompanyProfileService)];
         services[typeof(IBusinessIntelligenceService)] = services[typeof(BusinessIntelligenceService)];
-        services[typeof(WayPlot.domain.Services.Actions.IActionInboxService)] =
-            services[typeof(WayPlot.domain.Services.Actions.ActionInboxService)];
-        services[typeof(WayPlot.domain.Services.Actions.IActionRulesService)] =
-            services[typeof(WayPlot.domain.Services.Actions.ActionRulesService)];
-        services[typeof(WayPlot.domain.Services.Campaigns.IMessageService)] =
-            services[typeof(WayPlot.domain.Services.Campaigns.MessageService)];
-        services[typeof(WayPlot.domain.Services.Campaigns.ICampaignService)] =
-            services[typeof(WayPlot.domain.Services.Campaigns.CampaignService)];
+        services[typeof(WayPlot.domain.Services.Staff.Actions.IActionInboxService)] =
+            services[typeof(WayPlot.domain.Services.Staff.Actions.ActionInboxService)];
+        services[typeof(WayPlot.domain.Services.Staff.Actions.IActionRulesService)] =
+            services[typeof(WayPlot.domain.Services.Staff.Actions.ActionRulesService)];
+        services[typeof(WayPlot.domain.Services.Staff.Campaigns.IMessageService)] =
+            services[typeof(WayPlot.domain.Services.Staff.Campaigns.MessageService)];
+        services[typeof(WayPlot.domain.Services.Staff.Campaigns.ICampaignService)] =
+            services[typeof(WayPlot.domain.Services.Staff.Campaigns.CampaignService)];
         services[typeof(IParcelPhotoService)] = services[typeof(ParcelPhotoService)];
         services[typeof(IPlatformAdminService)] = services[typeof(PlatformAdminService)];
         return new DictionaryServices(services);

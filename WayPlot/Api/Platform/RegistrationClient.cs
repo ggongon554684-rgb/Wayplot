@@ -3,7 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using WayPlot.domain.Common;
 using WayPlot.domain.Contracts.Common;
-using WayPlot.domain.Contracts.Platform;
+using WayPlot.domain.Contracts.SuperAdmin.Platform;
 
 namespace WayPlot.Api.Platform;
 
