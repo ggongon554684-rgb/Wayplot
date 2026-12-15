@@ -367,22 +367,19 @@
 |   +-- Auth/
 |   |   \-- JwtSetup.cs
 |   +-- Controllers/
-|   |   +-- Admin/
-|   |   |   +-- DealsPayments/
-|   |   |   |   \-- LandownerPayoutsController.cs
-|   |   |   \-- MainTransaction/
-|   |   |       \-- PipelineConfigController.cs
 |   |   +-- Public/
 |   |   |   +-- Auth/
 |   |   |   |   \-- AuthController.cs
 |   |   |   \-- Registration/
 |   |   |       \-- RegistrationsController.cs
-|   |   +-- Shared/
+|   |   +-- Staff/
 |   |   |   +-- Actions/
 |   |   |   |   \-- ActionsController.cs
 |   |   |   +-- Admin/
 |   |   |   |   +-- CompanyProfileController.cs
 |   |   |   |   \-- StaffController.cs
+|   |   |   +-- Branching/
+|   |   |   |   \-- BranchesController.cs
 |   |   |   +-- BusinessIntelligence/
 |   |   |   |   \-- BusinessIntelligenceController.cs
 |   |   |   +-- Campaigns/
@@ -394,10 +391,12 @@
 |   |   |   +-- DealsPayments/
 |   |   |   |   +-- CommissionsController.cs
 |   |   |   |   +-- DealsController.cs
-|   |   |   |   \-- DocumentsController.cs
+|   |   |   |   +-- DocumentsController.cs
+|   |   |   |   \-- LandownerPayoutsController.cs
 |   |   |   \-- MainTransaction/
 |   |   |       +-- InteractionsController.cs
 |   |   |       +-- LeadsController.cs
+|   |   |       +-- PipelineConfigController.cs
 |   |   |       \-- ServiceCasesController.cs
 |   |   \-- SuperAdmin/
 |   |       \-- AdminPanel/
@@ -437,38 +436,41 @@
 |   |   +-- RuleResult.cs
 |   |   \-- ServiceResult.cs
 |   +-- Contracts/
-|   |   +-- Actions/
-|   |   |   \-- ActionApiContracts.cs
-|   |   +-- Admin/
-|   |   |   +-- AdminApiContracts.cs
-|   |   |   +-- CompanyProfileContracts.cs
-|   |   |   \-- StaffContracts.cs
-|   |   +-- BusinessIntelligence/
-|   |   |   \-- BiContracts.cs
-|   |   +-- Campaigns/
-|   |   |   +-- CampaignApiContracts.cs
-|   |   |   \-- CampaignContracts.cs
 |   |   +-- Common/
 |   |   |   +-- ApiEnvelope.cs
 |   |   |   \-- AuthContracts.cs
-|   |   +-- DataCollection/
-|   |   |   +-- ContactListItem.cs
-|   |   |   +-- DataCollectionContracts.cs
-|   |   |   +-- ParcelPhotoApiContracts.cs
-|   |   |   \-- PeopleContracts.cs
-|   |   +-- DealsPayments/
-|   |   |   +-- CommissionContracts.cs
-|   |   |   +-- DealApiContracts.cs
-|   |   |   +-- DealContracts.cs
-|   |   |   +-- DealSummaryContracts.cs
-|   |   |   \-- DocumentContracts.cs
-|   |   +-- MainTransaction/
-|   |   |   +-- LeadAndInteractionContracts.cs
-|   |   |   +-- LeadApiContracts.cs
-|   |   |   +-- PipelineAndServiceCaseContracts.cs
-|   |   |   \-- PipelineStageContracts.cs
-|   |   \-- Platform/
-|   |       \-- PlatformAdminContracts.cs
+|   |   +-- Staff/
+|   |   |   +-- Actions/
+|   |   |   |   \-- ActionApiContracts.cs
+|   |   |   +-- Admin/
+|   |   |   |   +-- AdminApiContracts.cs
+|   |   |   |   +-- BranchContracts.cs
+|   |   |   |   +-- CompanyProfileContracts.cs
+|   |   |   |   \-- StaffContracts.cs
+|   |   |   +-- BusinessIntelligence/
+|   |   |   |   \-- BiContracts.cs
+|   |   |   +-- Campaigns/
+|   |   |   |   +-- CampaignApiContracts.cs
+|   |   |   |   \-- CampaignContracts.cs
+|   |   |   +-- DataCollection/
+|   |   |   |   +-- ContactListItem.cs
+|   |   |   |   +-- DataCollectionContracts.cs
+|   |   |   |   +-- ParcelPhotoApiContracts.cs
+|   |   |   |   \-- PeopleContracts.cs
+|   |   |   +-- DealsPayments/
+|   |   |   |   +-- CommissionContracts.cs
+|   |   |   |   +-- DealApiContracts.cs
+|   |   |   |   +-- DealContracts.cs
+|   |   |   |   +-- DealSummaryContracts.cs
+|   |   |   |   \-- DocumentContracts.cs
+|   |   |   \-- MainTransaction/
+|   |   |       +-- LeadAndInteractionContracts.cs
+|   |   |       +-- LeadApiContracts.cs
+|   |   |       +-- PipelineAndServiceCaseContracts.cs
+|   |   |       \-- PipelineStageContracts.cs
+|   |   \-- SuperAdmin/
+|   |       \-- Platform/
+|   |           \-- PlatformAdminContracts.cs
 |   +-- Entities/
 |   |   +-- Admin/
 |   |   |   \-- TenantWorkspace.cs
@@ -490,93 +492,104 @@
 |   +-- Master/
 |   |   \-- MasterEntities.cs
 |   +-- Repositories/
-|   |   +-- Admin/
-|   |   |   \-- IAdminRepositories.cs
-|   |   +-- BusinessIntelligence/
-|   |   |   \-- IBusinessIntelligenceQueries.cs
-|   |   +-- Campaigns/
-|   |   |   \-- ICampaignRepositories.cs
-|   |   +-- DataCollection/
-|   |   |   \-- IDataCollectionRepositories.cs
-|   |   +-- DealsPayments/
-|   |   |   \-- IDealsPaymentsRepositories.cs
-|   |   +-- MainTransaction/
-|   |   |   \-- IMainTransactionRepositories.cs
-|   |   +-- Platform/
-|   |   |   \-- IPlatformUnitOfWork.cs
+|   |   +-- Staff/
+|   |   |   +-- Admin/
+|   |   |   |   \-- IAdminRepositories.cs
+|   |   |   +-- BusinessIntelligence/
+|   |   |   |   \-- IBusinessIntelligenceQueries.cs
+|   |   |   +-- Campaigns/
+|   |   |   |   \-- ICampaignRepositories.cs
+|   |   |   +-- DataCollection/
+|   |   |   |   \-- IDataCollectionRepositories.cs
+|   |   |   +-- DealsPayments/
+|   |   |   |   \-- IDealsPaymentsRepositories.cs
+|   |   |   \-- MainTransaction/
+|   |   |       \-- IMainTransactionRepositories.cs
+|   |   +-- SuperAdmin/
+|   |   |   \-- Platform/
+|   |   |       \-- IPlatformUnitOfWork.cs
 |   |   \-- ITenantUnitOfWork.cs
 |   +-- Services/
-|   |   +-- Actions/
-|   |   |   +-- ActionInbox.cs
-|   |   |   +-- ActionInboxService.cs
-|   |   |   +-- ActionRulesService.cs
-|   |   |   +-- IActionInboxService.cs
-|   |   |   \-- IActionRulesService.cs
-|   |   +-- Admin/
-|   |   |   +-- CompanyProfileService.cs
-|   |   |   +-- ICompanyProfileService.cs
-|   |   |   +-- IPipelineConfigService.cs
-|   |   |   +-- IStaffService.cs
-|   |   |   +-- PipelineConfigService.cs
-|   |   |   +-- StaffService.cs
-|   |   |   \-- TenantFeatures.cs
-|   |   +-- BusinessIntelligence/
-|   |   |   +-- BiCalculator.cs
-|   |   |   +-- BiRangeRules.cs
-|   |   |   +-- BiReportCsv.cs
-|   |   |   +-- BiRowAnalysis.cs
-|   |   |   +-- BusinessIntelligenceService.cs
-|   |   |   +-- IBusinessIntelligenceService.cs
-|   |   |   +-- ILeadScoringRulesService.cs
-|   |   |   +-- LeadScoring.cs
-|   |   |   +-- LeadScoringRulesService.cs
-|   |   |   \-- ParcelRegion.cs
-|   |   +-- Campaigns/
-|   |   |   +-- CampaignAudience.cs
-|   |   |   +-- CampaignGoalRules.cs
-|   |   |   +-- CampaignOrigin.cs
-|   |   |   +-- CampaignScoringRules.cs
-|   |   |   +-- CampaignService.cs
-|   |   |   +-- ICampaignService.cs
-|   |   |   +-- IMessageService.cs
-|   |   |   \-- MessageService.cs
-|   |   +-- DataCollection/
-|   |   |   +-- ContactDuplicateConflictDetector.cs
-|   |   |   +-- ContactImportService.cs
-|   |   |   +-- ContactService.cs
-|   |   |   +-- IContactService.cs
-|   |   |   +-- IParcelPhotoService.cs
-|   |   |   +-- IParcelService.cs
-|   |   |   +-- ParcelArchiveRules.cs
-|   |   |   +-- ParcelGeometry.cs
-|   |   |   +-- ParcelPhotoService.cs
-|   |   |   +-- ParcelService.cs
-|   |   |   \-- PhoneNormalizer.cs
-|   |   +-- DealsPayments/
-|   |   |   +-- CommissionService.cs
-|   |   |   +-- DealScheduleBuilder.cs
-|   |   |   +-- DealService.cs
-|   |   |   +-- DocumentService.cs
-|   |   |   +-- ICommissionService.cs
-|   |   |   +-- IDealService.cs
-|   |   |   +-- IDocumentService.cs
-|   |   |   +-- ILandownerPayoutService.cs
-|   |   |   +-- LandownerPayoutRules.cs
-|   |   |   \-- LandownerPayoutService.cs
-|   |   +-- MainTransaction/
-|   |   |   +-- IInteractionService.cs
-|   |   |   +-- ILeadService.cs
-|   |   |   +-- InteractionService.cs
-|   |   |   +-- IServiceCaseService.cs
-|   |   |   +-- LeadService.cs
-|   |   |   +-- PipelineRules.cs
-|   |   |   +-- QuickLogPresets.cs
-|   |   |   +-- ServiceCaseArchiveRules.cs
-|   |   |   \-- ServiceCaseService.cs
-|   |   \-- Platform/
-|   |       +-- IPlatformAdminService.cs
-|   |       +-- PlatformAdminService.cs
-|   |       \-- PlatformRules.cs
+|   |   +-- Staff/
+|   |   |   +-- Actions/
+|   |   |   |   +-- ActionInbox.cs
+|   |   |   |   +-- ActionInboxService.cs
+|   |   |   |   +-- ActionRulesService.cs
+|   |   |   |   +-- IActionInboxService.cs
+|   |   |   |   \-- IActionRulesService.cs
+|   |   |   +-- Admin/
+|   |   |   |   +-- BranchService.cs
+|   |   |   |   +-- CompanyProfileService.cs
+|   |   |   |   +-- IBranchService.cs
+|   |   |   |   +-- ICompanyProfileService.cs
+|   |   |   |   +-- IPipelineConfigService.cs
+|   |   |   |   +-- IStaffService.cs
+|   |   |   |   +-- PipelineConfigService.cs
+|   |   |   |   +-- StaffService.cs
+|   |   |   |   \-- TenantFeatures.cs
+|   |   |   +-- BusinessIntelligence/
+|   |   |   |   +-- BiCalculator.cs
+|   |   |   |   +-- BiCampaignSeedBuilder.cs
+|   |   |   |   +-- BiRangeRules.cs
+|   |   |   |   +-- BiReportCsv.cs
+|   |   |   |   +-- BiRowAnalysis.cs
+|   |   |   |   +-- BusinessIntelligenceService.cs
+|   |   |   |   +-- IBusinessIntelligenceService.cs
+|   |   |   |   +-- ILeadScoringRulesService.cs
+|   |   |   |   +-- LeadScoring.cs
+|   |   |   |   +-- LeadScoringRulesService.cs
+|   |   |   |   \-- ParcelRegion.cs
+|   |   |   +-- Campaigns/
+|   |   |   |   +-- CampaignAudience.cs
+|   |   |   |   +-- CampaignGoalRules.cs
+|   |   |   |   +-- CampaignOrigin.cs
+|   |   |   |   +-- CampaignScoringRules.cs
+|   |   |   |   +-- CampaignService.cs
+|   |   |   |   +-- ICampaignService.cs
+|   |   |   |   +-- IMessageService.cs
+|   |   |   |   \-- MessageService.cs
+|   |   |   +-- DataCollection/
+|   |   |   |   +-- ContactDuplicateConflictDetector.cs
+|   |   |   |   +-- ContactImportService.cs
+|   |   |   |   +-- ContactService.cs
+|   |   |   |   +-- IContactService.cs
+|   |   |   |   +-- IParcelPhotoService.cs
+|   |   |   |   +-- IParcelService.cs
+|   |   |   |   +-- ParcelArchiveRules.cs
+|   |   |   |   +-- ParcelGeometry.cs
+|   |   |   |   +-- ParcelPhotoService.cs
+|   |   |   |   +-- ParcelService.cs
+|   |   |   |   +-- ParcelUtilityNames.cs
+|   |   |   |   \-- PhoneNormalizer.cs
+|   |   |   +-- DealsPayments/
+|   |   |   |   +-- CommissionService.cs
+|   |   |   |   +-- DealScheduleBuilder.cs
+|   |   |   |   +-- DealService.cs
+|   |   |   |   +-- DocumentService.cs
+|   |   |   |   +-- ICommissionService.cs
+|   |   |   |   +-- IDealService.cs
+|   |   |   |   +-- IDocumentService.cs
+|   |   |   |   +-- ILandownerPayoutService.cs
+|   |   |   |   +-- LandownerPayoutRules.cs
+|   |   |   |   +-- LandownerPayoutService.cs
+|   |   |   |   +-- LatePenaltyRules.cs
+|   |   |   |   +-- PaymentReversalRules.cs
+|   |   |   |   \-- StatementOfAccountBuilder.cs
+|   |   |   \-- MainTransaction/
+|   |   |       +-- IInteractionService.cs
+|   |   |       +-- ILeadService.cs
+|   |   |       +-- InteractionService.cs
+|   |   |       +-- IServiceCaseService.cs
+|   |   |       +-- LeadService.cs
+|   |   |       +-- PipelineRules.cs
+|   |   |       +-- QuickLogPresets.cs
+|   |   |       +-- ServiceCaseArchiveRules.cs
+|   |   |       \-- ServiceCaseService.cs
+|   |   \-- SuperAdmin/
+|   |       \-- Platform/
+|   |           +-- IPlatformAdminService.cs
+|   |           +-- PlatformAdminService.cs
+|   |           \-- PlatformRules.cs
 |   \-- WayPlot.domain.csproj
 +-- WayPlot.infrastructure/
 |   +-- Common/
@@ -645,32 +658,37 @@
 |   |       +-- 20261211034814_CampaignRedesign.Designer.cs
 |   |       \-- TenantDbContextModelSnapshot.cs
 |   +-- Repositories/
-|   |   +-- Admin/
-|   |   |   +-- BranchRepository.cs
-|   |   |   +-- SettingRepository.cs
-|   |   |   \-- StaffRepository.cs
-|   |   +-- BusinessIntelligence/
-|   |   |   \-- BusinessIntelligenceQueries.cs
-|   |   +-- Campaigns/
-|   |   |   \-- CampaignRepositories.cs
-|   |   +-- DataCollection/
-|   |   |   +-- ContactRepository.cs
-|   |   |   +-- DuplicateInquiryRepository.cs
-|   |   |   +-- OwnerRepository.cs
-|   |   |   +-- ParcelPhotoRepository.cs
-|   |   |   \-- ParcelRepository.cs
-|   |   +-- DealsPayments/
-|   |   |   +-- CommissionRepository.cs
-|   |   |   +-- DealRepository.cs
-|   |   |   +-- DocumentRepository.cs
-|   |   |   +-- LandownerPayoutRepository.cs
-|   |   |   +-- PaymentRepository.cs
-|   |   |   \-- ReferralBonusRepository.cs
-|   |   +-- MainTransaction/
-|   |   |   +-- InteractionRepository.cs
-|   |   |   +-- LeadRepository.cs
-|   |   |   +-- ServiceCaseRepository.cs
-|   |   |   \-- StageHistoryRepository.cs
+|   |   +-- Staff/
+|   |   |   +-- Admin/
+|   |   |   |   +-- ActionDismissalRepository.cs
+|   |   |   |   +-- BranchRepository.cs
+|   |   |   |   +-- SettingRepository.cs
+|   |   |   |   \-- StaffRepository.cs
+|   |   |   +-- BusinessIntelligence/
+|   |   |   |   \-- BusinessIntelligenceQueries.cs
+|   |   |   +-- Campaigns/
+|   |   |   |   \-- CampaignRepositories.cs
+|   |   |   +-- DataCollection/
+|   |   |   |   +-- ContactRepository.cs
+|   |   |   |   +-- DuplicateInquiryRepository.cs
+|   |   |   |   +-- ExternalReferrerRepository.cs
+|   |   |   |   +-- OwnerRepository.cs
+|   |   |   |   +-- ParcelPhotoRepository.cs
+|   |   |   |   +-- ParcelRepository.cs
+|   |   |   |   \-- UtilityRepository.cs
+|   |   |   +-- DealsPayments/
+|   |   |   |   +-- CommissionRepository.cs
+|   |   |   |   +-- CommissionRuleRepository.cs
+|   |   |   |   +-- DealRepository.cs
+|   |   |   |   +-- DocumentRepository.cs
+|   |   |   |   +-- LandownerPayoutRepository.cs
+|   |   |   |   +-- PaymentRepository.cs
+|   |   |   |   \-- ReferralBonusRepository.cs
+|   |   |   \-- MainTransaction/
+|   |   |       +-- InteractionRepository.cs
+|   |   |       +-- LeadRepository.cs
+|   |   |       +-- ServiceCaseRepository.cs
+|   |   |       \-- StageHistoryRepository.cs
 |   |   +-- MasterPlatformUnitOfWork.cs
 |   |   \-- TenantUnitOfWork.cs
 |   +-- Tenancy/
