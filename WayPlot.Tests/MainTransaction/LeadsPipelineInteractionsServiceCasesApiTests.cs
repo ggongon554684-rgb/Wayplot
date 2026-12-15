@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.DependencyInjection;
 using WayPlot.domain.Common;
 using WayPlot.domain.Interfaces;
-using WayPlot.domain.Services.Staff.Admin;
+using WayPlot.domain.Services.Admin.Admin;
 using WayPlot.domain.Services.Staff.DataCollection;
 using WayPlot.infrastructure;
 using WayPlot.infrastructure.Tenancy;
@@ -15,10 +15,11 @@ using Xunit;
 using WayPlot.Api.Admin;
 using WayPlot.Api.Auth;
 using WayPlot.Api.BusinessIntelligence;
+using WayPlot.api.Controllers.Admin.MainTransaction;
 using WayPlot.api.Controllers.Staff.MainTransaction;
 using WayPlot.Api.MainTransaction;
 using WayPlot.domain.Common.Security;
-using WayPlot.domain.Contracts.Staff.Admin;
+using WayPlot.domain.Contracts.Admin.Admin;
 using WayPlot.domain.Contracts.Common;
 using WayPlot.domain.Contracts.Staff.MainTransaction;
 using WayPlot.domain.Entities;
@@ -55,7 +56,7 @@ public sealed class LeadsPipelineInteractionsServiceCasesApiTests
     [InlineData(typeof(LeadsController), nameof(LeadsController.MoveStageAsync), Roles.BranchManager, false)]
     [InlineData(typeof(LeadsController), nameof(LeadsController.MoveStageAsync), Roles.Agent, true)]
     [InlineData(typeof(LeadsController), nameof(LeadsController.ReassignLeadAsync), Roles.SuperAdmin, false)]
-    [InlineData(typeof(LeadsController), nameof(LeadsController.ReassignLeadAsync), Roles.BranchManager, false)]
+    [InlineData(typeof(LeadsController), nameof(LeadsController.ReassignLeadAsync), Roles.BranchManager, true)]
     [InlineData(typeof(LeadsController), nameof(LeadsController.ReassignLeadAsync), Roles.Agent, false)]
     [InlineData(typeof(LeadsController), nameof(LeadsController.ReassignLeadAsync), Roles.TenantAdmin, true)]
     [InlineData(typeof(LeadsController), nameof(LeadsController.ReassignAllAsync), Roles.Agent, false)]

@@ -1,7 +1,7 @@
 using System.Reflection;
 using WayPlot.domain.Common;
 using WayPlot.domain.Interfaces;
-using WayPlot.domain.Services.Staff.Admin;
+using WayPlot.domain.Services.Admin.Admin;
 using WayPlot.domain.Services.Staff.DataCollection;
 using WayPlot.domain.Services.Staff.MainTransaction;
 using WayPlot.UI;

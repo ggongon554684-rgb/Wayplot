@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using WayPlot.domain.Common;
 using WayPlot.domain.Services.Staff.DataCollection;
 using WayPlot.domain.Common.Security;
-using WayPlot.domain.Contracts.Staff.Admin;
+using WayPlot.domain.Contracts.Admin.Admin;
 using WayPlot.domain.Contracts.Common;
 using WayPlot.domain.Contracts.Staff.MainTransaction;
 using WayPlot.domain.Entities;

@@ -1,4 +1,5 @@
 using WayPlot.domain.Common;
+using WayPlot.domain.Services.Admin.DataCollection;
 using WayPlot.domain.Services.Staff.DataCollection;
 using WayPlot.Api.Auth;
 using WayPlot.domain.Contracts.Staff.DataCollection;
@@ -10,7 +11,7 @@ namespace WayPlot.Api.DataCollection;
 /// returns the same ServiceResult, so the presenter cannot tell the difference; the transport itself,
 /// its messages and its status mapping live in <see cref="ApiCall"/>.
 /// </summary>
-public sealed class ApiParcelService(HttpClient http, AuthClient auth) : IParcelService
+public sealed class ApiParcelService(HttpClient http, AuthClient auth) : IParcelService, IParcelAdminService
 {
     private const string BaseRoute = "api/v1/parcels";
 

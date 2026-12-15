@@ -20,9 +20,10 @@ using WayPlot.domain.Contracts.Common;
 using WayPlot.domain.Contracts.Staff.DataCollection;
 using WayPlot.domain.Contracts.Staff.DealsPayments;
 using WayPlot.domain.Master;
-using WayPlot.domain.Repositories.Staff.Admin;
+using WayPlot.domain.Repositories.Admin.Admin;
 using WayPlot.domain.Repositories.Staff.Campaigns;
 using WayPlot.domain.Repositories.Staff.DataCollection;
+using WayPlot.domain.Repositories.Admin.DealsPayments;
 using WayPlot.domain.Repositories.Staff.DealsPayments;
 using WayPlot.domain.Repositories.Staff.MainTransaction;
 

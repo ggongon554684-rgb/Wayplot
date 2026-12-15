@@ -4,7 +4,7 @@ using System.Runtime.CompilerServices;
 using System.Windows.Forms;
 using WayPlot.domain.Common;
 using WayPlot.domain.Interfaces;
-using WayPlot.domain.Services.Staff.Admin;
+using WayPlot.domain.Services.Admin.Admin;
 using WayPlot.domain.Services.Staff.DataCollection;
 using WayPlot.domain.Services.Staff.MainTransaction;
 using WayPlot.domain.Services.SuperAdmin.Platform;
@@ -18,6 +18,8 @@ using WayPlot.domain.Entities;
 using WayPlot.domain.Services.Staff.Actions;
 using WayPlot.domain.Services.Staff.BusinessIntelligence;
 using WayPlot.domain.Services.Staff.Campaigns;
+using WayPlot.domain.Services.Admin.DataCollection;
+using WayPlot.domain.Services.Admin.DealsPayments;
 using WayPlot.domain.Services.Staff.DealsPayments;
 using WayPlot.Shell;
 using WayPlot.UI.Controls;
@@ -387,7 +389,7 @@ public sealed class StructuralSmokeTests
         };
         foreach (var type in new[]
         {
-            typeof(ParcelService), typeof(LeadService), typeof(ContactService),
+            typeof(ParcelService), typeof(ParcelAdminService), typeof(LeadService), typeof(ContactService),
             typeof(InteractionService), typeof(ParcelPhotoService), typeof(DocumentService),
             typeof(ServiceCaseService),
             typeof(ContactImportService), typeof(StaffService), typeof(DealService),
@@ -402,6 +404,7 @@ public sealed class StructuralSmokeTests
             services[type] = RuntimeHelpers.GetUninitializedObject(type);
         // Presenters resolve the interfaces, so the same stand-in answers both names.
         services[typeof(IParcelService)] = services[typeof(ParcelService)];
+        services[typeof(IParcelAdminService)] = services[typeof(ParcelAdminService)];
         services[typeof(IContactService)] = services[typeof(ContactService)];
         services[typeof(ILeadService)] = services[typeof(LeadService)];
         services[typeof(IPipelineConfigService)] = services[typeof(PipelineConfigService)];

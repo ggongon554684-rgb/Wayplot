@@ -3,7 +3,7 @@ using System.Diagnostics;
 using System.Globalization;
 using WayPlot.domain.Common;
 using WayPlot.UI;
-using WayPlot.domain.Contracts.Staff.Admin;
+using WayPlot.domain.Contracts.Admin.Admin;
 using WayPlot.domain.Contracts.Staff.DealsPayments;
 using WayPlot.domain.Entities;
 using WayPlot.Presenters.Shared.DealsPayments;

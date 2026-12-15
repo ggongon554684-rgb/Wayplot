@@ -1,7 +1,7 @@
 using WayPlot.domain.Common;
-using WayPlot.domain.Services.Staff.Admin;
+using WayPlot.domain.Services.Admin.Admin;
 using WayPlot.domain.Services.Staff.DataCollection;
-using WayPlot.domain.Contracts.Staff.Admin;
+using WayPlot.domain.Contracts.Admin.Admin;
 using WayPlot.domain.Contracts.Staff.DataCollection;
 using WayPlot.domain.Entities;
 using WayPlot.domain.Master;

@@ -5,7 +5,9 @@ using WayPlot.domain.Interfaces;
 using WayPlot.domain.Repositories;
 using WayPlot.domain.Services.Staff.Actions;
 using WayPlot.domain.Services.Staff.Campaigns;
-using WayPlot.domain.Services.Staff.Admin;
+using WayPlot.domain.Services.Admin.Admin;
+using WayPlot.domain.Services.Admin.DealsPayments;
+using WayPlot.domain.Services.Admin.DataCollection;
 using WayPlot.domain.Services.Staff.DataCollection;
 using WayPlot.domain.Services.Staff.MainTransaction;
 using WayPlot.infrastructure.Common;
@@ -53,6 +55,7 @@ public static class TenantClientExtensions
         services.AddSingleton<ContactService>();
         services.AddSingleton<ContactImportService>();
         services.AddSingleton<ParcelService>();
+        services.AddSingleton<ParcelAdminService>();
         services.AddSingleton<ParcelPhotoService>();
         services.AddSingleton<DocumentService>();
         services.AddSingleton<LeadService>();

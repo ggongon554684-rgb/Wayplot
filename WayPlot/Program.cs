@@ -9,7 +9,9 @@ using WayPlot.domain.Services.Staff.Campaigns;
 using WayPlot.domain.Services.Staff.DataCollection;
 using WayPlot.domain.Services.Staff.MainTransaction;
 using WayPlot.domain.Services.SuperAdmin.Platform;
-using WayPlot.domain.Services.Staff.Admin;
+using WayPlot.domain.Services.Admin.Admin;
+using WayPlot.domain.Services.Admin.DataCollection;
+using WayPlot.domain.Services.Admin.DealsPayments;
 using WayPlot.UI;
 using WayPlot.Api.Actions;
 using WayPlot.Api.Admin;
@@ -98,6 +100,9 @@ internal static class Program
         builder.Services.AddSingleton<IParcelService>(sp => useParcelApi
             ? sp.GetRequiredService<ApiParcelService>()
             : sp.GetRequiredService<ParcelService>());
+        builder.Services.AddSingleton<IParcelAdminService>(sp => useParcelApi
+            ? sp.GetRequiredService<ApiParcelService>()
+            : sp.GetRequiredService<ParcelAdminService>());
 
         // The contacts screen has its own switch. Both implementations are registered, so flipping
         // Api:UseContactsApi is the only change needed; it is independent of the parcel switch.

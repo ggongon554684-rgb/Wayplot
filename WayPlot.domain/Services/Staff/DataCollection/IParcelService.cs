@@ -18,9 +18,7 @@ public interface IParcelService
     Task<ServiceResult<IReadOnlyList<ParcelAgentOption>>> ListActiveAgentsAsync();
     Task<ServiceResult<ParcelDto>> CreateAsync(CreateParcelRequest request);
     Task<ServiceResult<ParcelDto>> UpdateAsync(UpdateParcelRequest request);
-    Task<ServiceResult<ParcelDto>> ChangePriceAsync(ChangeParcelPriceRequest request);
     Task<ServiceResult<ParcelDto>> ReassignAsync(ReassignParcelRequest request);
-    Task<ServiceResult<bool>> ArchiveAsync(Guid parcelId);
     Task<ServiceResult<IReadOnlyList<ParcelDto>>> ListAsync();
     Task<ServiceResult<IReadOnlyList<ParcelFilterOption>>> ListFilterOptionsAsync();
     Task<ServiceResult<ParcelDto>> GetAsync(Guid id);

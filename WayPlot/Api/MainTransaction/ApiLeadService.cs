@@ -1,7 +1,7 @@
 using WayPlot.domain.Common;
 using WayPlot.domain.Services.Staff.DataCollection;
 using WayPlot.Api.Auth;
-using WayPlot.domain.Contracts.Staff.Admin;
+using WayPlot.domain.Contracts.Admin.Admin;
 using WayPlot.domain.Contracts.Staff.MainTransaction;
 using WayPlot.domain.Entities;
 using WayPlot.domain.Services.Staff.MainTransaction;

@@ -1,9 +1,9 @@
 using WayPlot.Api.Auth;
 using WayPlot.domain.Common;
 using WayPlot.domain.Common.Security;
-using WayPlot.domain.Contracts.Staff.Admin;
+using WayPlot.domain.Contracts.Admin.Admin;
 using WayPlot.domain.Interfaces;
-using WayPlot.domain.Services.Staff.Admin;
+using WayPlot.domain.Services.Admin.Admin;
 
 namespace WayPlot.Api.Branching;
 

@@ -7,7 +7,9 @@ using WayPlot.domain.Events;
 using WayPlot.domain.Interfaces;
 using WayPlot.domain.Repositories;
 using WayPlot.domain.Services.Staff.Actions;
-using WayPlot.domain.Services.Staff.Admin;
+using WayPlot.domain.Services.Admin.Admin;
+using WayPlot.domain.Services.Admin.DealsPayments;
+using WayPlot.domain.Services.Admin.DataCollection;
 using WayPlot.domain.Services.Staff.Campaigns;
 using WayPlot.domain.Services.Staff.DataCollection;
 using WayPlot.domain.Services.Staff.MainTransaction;
@@ -67,6 +69,8 @@ public static class TenantApiExtensions
 
         services.AddScoped<ParcelService>();
         services.AddScoped<IParcelService>(sp => sp.GetRequiredService<ParcelService>());
+        services.AddScoped<ParcelAdminService>();
+        services.AddScoped<IParcelAdminService>(sp => sp.GetRequiredService<ParcelAdminService>());
 
         // The contacts screen's service. Same scoped collaborators as ParcelService, so the row
         // scope an Agent or Branch Manager gets is the one their own request identity produces.

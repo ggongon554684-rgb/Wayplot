@@ -4,7 +4,7 @@ using WayPlot.domain.Common;
 using WayPlot.UI;
 using Xunit;
 using WayPlot.domain.Common.Security;
-using WayPlot.domain.Contracts.Staff.Admin;
+using WayPlot.domain.Contracts.Admin.Admin;
 using WayPlot.domain.Contracts.Staff.MainTransaction;
 using WayPlot.domain.Entities;
 using WayPlot.UI.Forms;

@@ -7,7 +7,7 @@ using LeadResult = WayPlot.domain.Common.ServiceResult<WayPlot.domain.Contracts.
 using WayPlot.domain.Common.Diagnostics;
 using WayPlot.domain.Common.Exceptions;
 using WayPlot.domain.Common.Security;
-using WayPlot.domain.Contracts.Staff.Admin;
+using WayPlot.domain.Contracts.Admin.Admin;
 using WayPlot.domain.Contracts.Staff.MainTransaction;
 using WayPlot.domain.Master;
 using WayPlot.domain.Services.Staff.BusinessIntelligence;

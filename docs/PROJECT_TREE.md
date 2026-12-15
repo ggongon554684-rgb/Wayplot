@@ -367,6 +367,16 @@
 |   +-- Auth/
 |   |   \-- JwtSetup.cs
 |   +-- Controllers/
+|   |   +-- Admin/
+|   |   |   +-- Admin/
+|   |   |   |   +-- CompanyProfileController.cs
+|   |   |   |   \-- StaffController.cs
+|   |   |   +-- Branching/
+|   |   |   |   \-- BranchesController.cs
+|   |   |   +-- DealsPayments/
+|   |   |   |   \-- LandownerPayoutsController.cs
+|   |   |   \-- MainTransaction/
+|   |   |       \-- PipelineConfigController.cs
 |   |   +-- Public/
 |   |   |   +-- Auth/
 |   |   |   |   \-- AuthController.cs
@@ -375,11 +385,6 @@
 |   |   +-- Staff/
 |   |   |   +-- Actions/
 |   |   |   |   \-- ActionsController.cs
-|   |   |   +-- Admin/
-|   |   |   |   +-- CompanyProfileController.cs
-|   |   |   |   \-- StaffController.cs
-|   |   |   +-- Branching/
-|   |   |   |   \-- BranchesController.cs
 |   |   |   +-- BusinessIntelligence/
 |   |   |   |   \-- BusinessIntelligenceController.cs
 |   |   |   +-- Campaigns/
@@ -391,12 +396,10 @@
 |   |   |   +-- DealsPayments/
 |   |   |   |   +-- CommissionsController.cs
 |   |   |   |   +-- DealsController.cs
-|   |   |   |   +-- DocumentsController.cs
-|   |   |   |   \-- LandownerPayoutsController.cs
+|   |   |   |   \-- DocumentsController.cs
 |   |   |   \-- MainTransaction/
 |   |   |       +-- InteractionsController.cs
 |   |   |       +-- LeadsController.cs
-|   |   |       +-- PipelineConfigController.cs
 |   |   |       \-- ServiceCasesController.cs
 |   |   \-- SuperAdmin/
 |   |       \-- AdminPanel/
@@ -436,17 +439,20 @@
 |   |   +-- RuleResult.cs
 |   |   \-- ServiceResult.cs
 |   +-- Contracts/
+|   |   +-- Admin/
+|   |   |   +-- Admin/
+|   |   |   |   +-- AdminApiContracts.cs
+|   |   |   |   +-- BranchContracts.cs
+|   |   |   |   +-- CompanyProfileContracts.cs
+|   |   |   |   \-- StaffContracts.cs
+|   |   |   \-- DealsPayments/
+|   |   |       \-- LandownerPayoutContracts.cs
 |   |   +-- Common/
 |   |   |   +-- ApiEnvelope.cs
 |   |   |   \-- AuthContracts.cs
 |   |   +-- Staff/
 |   |   |   +-- Actions/
 |   |   |   |   \-- ActionApiContracts.cs
-|   |   |   +-- Admin/
-|   |   |   |   +-- AdminApiContracts.cs
-|   |   |   |   +-- BranchContracts.cs
-|   |   |   |   +-- CompanyProfileContracts.cs
-|   |   |   |   \-- StaffContracts.cs
 |   |   |   +-- BusinessIntelligence/
 |   |   |   |   \-- BiContracts.cs
 |   |   |   +-- Campaigns/
@@ -492,9 +498,12 @@
 |   +-- Master/
 |   |   \-- MasterEntities.cs
 |   +-- Repositories/
-|   |   +-- Staff/
+|   |   +-- Admin/
 |   |   |   +-- Admin/
 |   |   |   |   \-- IAdminRepositories.cs
+|   |   |   \-- DealsPayments/
+|   |   |       \-- ILandownerPayoutRepository.cs
+|   |   +-- Staff/
 |   |   |   +-- BusinessIntelligence/
 |   |   |   |   \-- IBusinessIntelligenceQueries.cs
 |   |   |   +-- Campaigns/
@@ -510,13 +519,7 @@
 |   |   |       \-- IPlatformUnitOfWork.cs
 |   |   \-- ITenantUnitOfWork.cs
 |   +-- Services/
-|   |   +-- Staff/
-|   |   |   +-- Actions/
-|   |   |   |   +-- ActionInbox.cs
-|   |   |   |   +-- ActionInboxService.cs
-|   |   |   |   +-- ActionRulesService.cs
-|   |   |   |   +-- IActionInboxService.cs
-|   |   |   |   \-- IActionRulesService.cs
+|   |   +-- Admin/
 |   |   |   +-- Admin/
 |   |   |   |   +-- BranchService.cs
 |   |   |   |   +-- CompanyProfileService.cs
@@ -527,6 +530,21 @@
 |   |   |   |   +-- PipelineConfigService.cs
 |   |   |   |   +-- StaffService.cs
 |   |   |   |   \-- TenantFeatures.cs
+|   |   |   +-- DataCollection/
+|   |   |   |   +-- IParcelAdminService.cs
+|   |   |   |   +-- ParcelAdminService.cs
+|   |   |   |   \-- ParcelArchiveRules.cs
+|   |   |   \-- DealsPayments/
+|   |   |       +-- ILandownerPayoutService.cs
+|   |   |       +-- LandownerPayoutRules.cs
+|   |   |       \-- LandownerPayoutService.cs
+|   |   +-- Staff/
+|   |   |   +-- Actions/
+|   |   |   |   +-- ActionInbox.cs
+|   |   |   |   +-- ActionInboxService.cs
+|   |   |   |   +-- ActionRulesService.cs
+|   |   |   |   +-- IActionInboxService.cs
+|   |   |   |   \-- IActionRulesService.cs
 |   |   |   +-- BusinessIntelligence/
 |   |   |   |   +-- BiCalculator.cs
 |   |   |   |   +-- BiCampaignSeedBuilder.cs
@@ -555,7 +573,6 @@
 |   |   |   |   +-- IContactService.cs
 |   |   |   |   +-- IParcelPhotoService.cs
 |   |   |   |   +-- IParcelService.cs
-|   |   |   |   +-- ParcelArchiveRules.cs
 |   |   |   |   +-- ParcelGeometry.cs
 |   |   |   |   +-- ParcelPhotoService.cs
 |   |   |   |   +-- ParcelService.cs
@@ -569,9 +586,6 @@
 |   |   |   |   +-- ICommissionService.cs
 |   |   |   |   +-- IDealService.cs
 |   |   |   |   +-- IDocumentService.cs
-|   |   |   |   +-- ILandownerPayoutService.cs
-|   |   |   |   +-- LandownerPayoutRules.cs
-|   |   |   |   +-- LandownerPayoutService.cs
 |   |   |   |   +-- LatePenaltyRules.cs
 |   |   |   |   +-- PaymentReversalRules.cs
 |   |   |   |   \-- StatementOfAccountBuilder.cs
@@ -658,12 +672,15 @@
 |   |       +-- 20261211034814_CampaignRedesign.Designer.cs
 |   |       \-- TenantDbContextModelSnapshot.cs
 |   +-- Repositories/
-|   |   +-- Staff/
+|   |   +-- Admin/
 |   |   |   +-- Admin/
 |   |   |   |   +-- ActionDismissalRepository.cs
 |   |   |   |   +-- BranchRepository.cs
 |   |   |   |   +-- SettingRepository.cs
 |   |   |   |   \-- StaffRepository.cs
+|   |   |   \-- DealsPayments/
+|   |   |       \-- LandownerPayoutRepository.cs
+|   |   +-- Staff/
 |   |   |   +-- BusinessIntelligence/
 |   |   |   |   \-- BusinessIntelligenceQueries.cs
 |   |   |   +-- Campaigns/
@@ -681,7 +698,6 @@
 |   |   |   |   +-- CommissionRuleRepository.cs
 |   |   |   |   +-- DealRepository.cs
 |   |   |   |   +-- DocumentRepository.cs
-|   |   |   |   +-- LandownerPayoutRepository.cs
 |   |   |   |   +-- PaymentRepository.cs
 |   |   |   |   \-- ReferralBonusRepository.cs
 |   |   |   \-- MainTransaction/

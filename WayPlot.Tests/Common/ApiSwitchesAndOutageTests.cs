@@ -16,10 +16,12 @@ using WayPlot.domain.Contracts.SuperAdmin.Platform;
 using WayPlot.domain.Entities;
 using WayPlot.domain.Interfaces;
 using WayPlot.domain.Services.Staff.Actions;
-using WayPlot.domain.Services.Staff.Admin;
+using WayPlot.domain.Services.Admin.Admin;
 using WayPlot.domain.Services.Staff.BusinessIntelligence;
 using WayPlot.domain.Services.Staff.Campaigns;
 using WayPlot.domain.Services.Staff.DataCollection;
+using WayPlot.domain.Services.Admin.DataCollection;
+using WayPlot.domain.Services.Admin.DealsPayments;
 using WayPlot.domain.Services.Staff.DealsPayments;
 using WayPlot.domain.Services.Staff.MainTransaction;
 using WayPlot.domain.Services.SuperAdmin.Platform;
@@ -99,6 +101,7 @@ public sealed class ApiSwitchesAndOutageTests
             [typeof(IPipelineStageProvider)] = new DefaultPipelineStageProvider(),
             [typeof(ContactImportService)] = RuntimeHelpers.GetUninitializedObject(typeof(ContactImportService)),
             [typeof(IParcelService)] = RuntimeHelpers.GetUninitializedObject(typeof(ParcelService)),
+            [typeof(IParcelAdminService)] = RuntimeHelpers.GetUninitializedObject(typeof(ParcelAdminService)),
             [typeof(IContactService)] = RuntimeHelpers.GetUninitializedObject(typeof(ContactService)),
             [typeof(ILeadService)] = RuntimeHelpers.GetUninitializedObject(typeof(LeadService)),
             [typeof(IPipelineConfigService)] = RuntimeHelpers.GetUninitializedObject(typeof(PipelineConfigService)),
@@ -264,6 +267,7 @@ public sealed class ApiSwitchesAndOutageTests
         Type[] expectedInterfaces =
         [
             typeof(IParcelService),
+            typeof(IParcelAdminService),
             typeof(IContactService),
             typeof(ILeadService),
             typeof(IPipelineConfigService),

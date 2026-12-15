@@ -11,6 +11,7 @@ using WayPlot.domain.Common.Exceptions;
 using WayPlot.domain.Common.Security;
 using WayPlot.domain.Contracts.Staff.DataCollection;
 using WayPlot.domain.Contracts.Staff.MainTransaction;
+using WayPlot.domain.Services.Admin.DataCollection;
 
 namespace WayPlot.domain.Services.Staff.DataCollection;
 
@@ -20,8 +21,7 @@ public sealed class ParcelService(
     TenantAccessPolicy access,
     ITenantFeatures features,
     IDomainEventDispatcher events,
-    IClock clock,
-    IPipelineStageProvider pipelineStages)
+    IClock clock)
     : IParcelService
 {
     public async Task<OwnerResult> CreateOwnerAsync(CreateOwnerRequest request)
@@ -275,37 +275,6 @@ public sealed class ParcelService(
         return ParcelResult.Success(ToDto(parcel, owner), "Parcel details saved.");
     }
 
-    public async Task<ParcelResult> ChangePriceAsync(ChangeParcelPriceRequest request)
-    {
-        var permission = access.CanChangeParcelPrice();
-        if (!permission.Ok)
-            return ParcelResult.Fail(permission.Message);
-        if (request.Price < 0)
-            return ParcelResult.Fail("The price cannot be negative.");
-        if (request.ReservationFee < 0)
-            return ParcelResult.Fail("The reservation fee cannot be negative.");
-        if (request.ReservationFee > request.Price)
-            return ParcelResult.Fail("The reservation fee cannot be higher than the price.");
-
-        await using var uow = uowFactory.Create();
-        var parcel = await uow.Parcels.GetAsync(request.ParcelId);
-        if (parcel is null)
-            return ParcelResult.Fail("That parcel was not found or has been archived.");
-
-        parcel.Price = request.Price;
-        parcel.ReservationFee = request.ReservationFee;
-        try
-        {
-            await uow.SaveAsync();
-        }
-        catch (ParcelConcurrencyConflictException)
-        {
-            return ParcelResult.Fail("This parcel changed while you were editing it. Reload it and try again.");
-        }
-
-        return ParcelResult.Success(ToDto(parcel, parcel.Owner), "Parcel price and reservation fee saved.");
-    }
-
     public async Task<ParcelResult> ReassignAsync(ReassignParcelRequest request)
     {
         var permission = access.CanReassignParcel();
@@ -343,49 +312,6 @@ public sealed class ParcelService(
 
         await events.DispatchAsync(new ParcelChanged(parcel.Id, clock.UtcNow));
         return ParcelResult.Success(ToDto(parcel, parcel.Owner), "Parcel reassigned. Existing leads were not changed.");
-    }
-
-    public async Task<ServiceResult<bool>> ArchiveAsync(Guid parcelId)
-    {
-        var permission = access.CanArchiveParcel();
-        if (!permission.Ok)
-            return ServiceResult<bool>.Fail(permission.Message);
-
-        await pipelineStages.EnsureLoadedAsync();
-        await using var uow = uowFactory.Create();
-        var parcel = await uow.Parcels.GetAsync(parcelId);
-        if (parcel is null)
-            return ServiceResult<bool>.Fail("That parcel was not found or has already been archived.");
-
-        var blockingDeal = (await uow.Deals.ListStatusesByParcelAsync(parcelId))
-            .Where(status => status is not (DealStatus.Cancelled or DealStatus.Defaulted))
-            .Select(status => (DealStatus?)status)
-            .FirstOrDefault();
-        if (blockingDeal is { } dealStatus)
-            return ServiceResult<bool>.Fail(
-                $"Cannot archive parcel \"{parcel.Label}\": it has a deal with status {dealStatus}. Only Cancelled or Defaulted deals permit archiving.");
-
-        var blockingLead = (await uow.Leads.ListStagesByParcelAsync(parcelId))
-            .Where(stage => stage is not (LeadStage.Lost or LeadStage.Closed))
-            .Select(stage => (LeadStage?)stage)
-            .FirstOrDefault();
-        if (blockingLead is { } leadStage)
-            return ServiceResult<bool>.Fail(
-                $"Cannot archive parcel \"{parcel.Label}\": it has a lead at stage " +
-                $"{pipelineStages.GetDisplayName(leadStage)}. Every open lead must be " +
-                $"{pipelineStages.GetDisplayName(LeadStage.Lost)} first.");
-
-        parcel.IsDeleted = true;
-        try
-        {
-            await uow.SaveAsync();
-        }
-        catch (ParcelConcurrencyConflictException)
-        {
-            return ServiceResult<bool>.Fail("This parcel changed while you were archiving it. Reload it and try again.");
-        }
-
-        return ServiceResult<bool>.Success(true, $"Parcel \"{parcel.Label}\" archived. Its label remains reserved.");
     }
 
     public async Task<ServiceResult<IReadOnlyList<ParcelDto>>> ListAsync()
@@ -529,7 +455,7 @@ public sealed class ParcelService(
             : GeometryValues.Fail(markerValidation.Message);
     }
 
-    private static ParcelDto ToDto(Parcel parcel, Owner owner, bool isArchived = false)
+    internal static ParcelDto ToDto(Parcel parcel, Owner owner, bool isArchived = false)
     {
         var pricePerSqm = parcel.AreaSqm > 0 ? Math.Round(parcel.Price / parcel.AreaSqm, 2) : 0m;
         var reservationPercent = parcel.Price > 0 ? Math.Round(parcel.ReservationFee / parcel.Price * 100m, 2) : 0m;

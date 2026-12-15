@@ -5,13 +5,14 @@ using WayPlot.domain.Events;
 using WayPlot.domain.Interfaces;
 using WayPlot.domain.Repositories;
 using WayPlot.domain.Services.Staff.Actions;
-using WayPlot.domain.Services.Staff.Admin;
+using WayPlot.domain.Services.Admin.Admin;
 using WayPlot.domain.Services.Staff.DataCollection;
 using Xunit;
 using WayPlot.domain.Common.Security;
-using WayPlot.domain.Repositories.Staff.Admin;
+using WayPlot.domain.Repositories.Admin.Admin;
 using WayPlot.domain.Repositories.Staff.Campaigns;
 using WayPlot.domain.Repositories.Staff.DataCollection;
+using WayPlot.domain.Repositories.Admin.DealsPayments;
 using WayPlot.domain.Repositories.Staff.DealsPayments;
 using WayPlot.domain.Repositories.Staff.MainTransaction;
 

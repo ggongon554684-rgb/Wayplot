@@ -5,13 +5,14 @@ using WayPlot.domain.Services.Staff.Campaigns;
 using WayPlot.domain.Services.Staff.DataCollection;
 using WayPlot.domain.Services.Staff.MainTransaction;
 using WayPlot.domain.Common.Security;
-using WayPlot.domain.Contracts.Staff.Admin;
+using WayPlot.domain.Contracts.Admin.Admin;
 using WayPlot.domain.Contracts.Staff.Campaigns;
 using WayPlot.domain.Contracts.Staff.DataCollection;
 using WayPlot.domain.Contracts.Staff.DealsPayments;
 using WayPlot.domain.Contracts.Staff.MainTransaction;
 using WayPlot.domain.Entities;
-using WayPlot.domain.Services.Staff.Admin;
+using WayPlot.domain.Services.Admin.Admin;
+using WayPlot.domain.Services.Admin.DataCollection;
 using WayPlot.domain.Services.Staff.DealsPayments;
 using WayPlot.UI.Infrastructure;
 
@@ -71,7 +72,8 @@ public sealed class ParcelMapPresenter(
     ICurrentUser currentUser,
     ITenantFeatures? features = null,
     ICampaignService? campaigns = null,
-    IStaffService? staff = null)
+    IStaffService? staff = null,
+    IParcelAdminService? parcelAdmin = null)
 {
     private readonly Dictionary<Guid, ParcelDto> _byId = [];
     private IReadOnlyList<ParcelDto> _allParcels = [];
@@ -252,7 +254,9 @@ public sealed class ParcelMapPresenter(
 
     public async Task<ServiceResult<ParcelDto>> ChangeParcelPriceAsync(ChangeParcelPriceRequest request)
     {
-        var result = await parcels.ChangePriceAsync(request);
+        if (parcelAdmin is null)
+            return ServiceResult<ParcelDto>.Fail("Parcel price changes are not available.");
+        var result = await parcelAdmin.ChangePriceAsync(request);
         if (result.Ok && result.Value is { } parcel)
             await ReloadAndSelectSavedAsync(parcel.Id);
         return result;
@@ -268,7 +272,9 @@ public sealed class ParcelMapPresenter(
 
     public async Task<ServiceResult<bool>> ArchiveParcelAsync(Guid parcelId)
     {
-        var result = await parcels.ArchiveAsync(parcelId);
+        if (parcelAdmin is null)
+            return ServiceResult<bool>.Fail("Parcel archiving is not available.");
+        var result = await parcelAdmin.ArchiveAsync(parcelId);
         if (result.Ok)
         {
             await LoadAsync();

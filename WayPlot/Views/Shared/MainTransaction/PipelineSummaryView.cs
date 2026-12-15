@@ -3,7 +3,7 @@ using System.Drawing.Drawing2D;
 using WayPlot.domain.Common;
 using WayPlot.domain.Interfaces;
 using WayPlot.UI;
-using WayPlot.domain.Contracts.Staff.Admin;
+using WayPlot.domain.Contracts.Admin.Admin;
 using WayPlot.domain.Contracts.Staff.MainTransaction;
 using WayPlot.domain.Entities;
 using WayPlot.Presenters.Shared.MainTransaction;

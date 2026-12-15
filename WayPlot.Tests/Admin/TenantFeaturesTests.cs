@@ -1,6 +1,6 @@
 using WayPlot.domain.Common;
 using WayPlot.domain.Interfaces;
-using WayPlot.domain.Services.Staff.Admin;
+using WayPlot.domain.Services.Admin.Admin;
 using Xunit;
 using WayPlot.domain.Common.Security;
 

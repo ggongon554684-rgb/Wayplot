@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using WayPlot.domain.Common.Security;
+using WayPlot.domain.Services.Admin.DataCollection;
 using WayPlot.domain.Services.Staff.DataCollection;
 using WayPlot.domain.Contracts.Common;
 using WayPlot.domain.Contracts.Staff.DataCollection;
@@ -16,7 +17,7 @@ namespace WayPlot.api.Controllers.Staff.DataCollection;
 [ApiController]
 [Route("api/v1/parcels")]
 [Authorize]
-public sealed class ParcelsController(IParcelService parcels) : ControllerBase
+public sealed class ParcelsController(IParcelService parcels, IParcelAdminService parcelAdmin) : ControllerBase
 {
     private const string ParcelIdMismatch = "The parcel in the address does not match the parcel in the request.";
     private const string OwnerIdMismatch = "The owner in the address does not match the owner in the request.";
@@ -81,7 +82,7 @@ public sealed class ParcelsController(IParcelService parcels) : ControllerBase
     {
         if (id != request.ParcelId)
             return ServiceResultEnvelope<ParcelDto>.Fail(ParcelIdMismatch);
-        return ServiceResultEnvelope<ParcelDto>.From(await parcels.ChangePriceAsync(request));
+        return ServiceResultEnvelope<ParcelDto>.From(await parcelAdmin.ChangePriceAsync(request));
     }
 
     [HttpPost("{id:guid}/reassign")]
@@ -96,5 +97,5 @@ public sealed class ParcelsController(IParcelService parcels) : ControllerBase
     [HttpDelete("{id:guid}")]
     [Authorize(Roles = Roles.TenantAdmin)]
     public async Task<ServiceResultEnvelope<bool>> ArchiveAsync(Guid id) =>
-        ServiceResultEnvelope<bool>.From(await parcels.ArchiveAsync(id));
+        ServiceResultEnvelope<bool>.From(await parcelAdmin.ArchiveAsync(id));
 }

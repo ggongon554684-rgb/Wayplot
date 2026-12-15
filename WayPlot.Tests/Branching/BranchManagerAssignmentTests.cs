@@ -8,12 +8,14 @@ using WayPlot.domain.Events;
 using WayPlot.domain.Interfaces;
 using WayPlot.domain.Master;
 using WayPlot.domain.Repositories;
-using WayPlot.domain.Repositories.Staff.Admin;
+using WayPlot.domain.Repositories.Admin.Admin;
 using WayPlot.domain.Repositories.Staff.Campaigns;
 using WayPlot.domain.Repositories.Staff.DataCollection;
+using WayPlot.domain.Repositories.Admin.DealsPayments;
 using WayPlot.domain.Repositories.Staff.DealsPayments;
 using WayPlot.domain.Repositories.Staff.MainTransaction;
-using WayPlot.domain.Services.Staff.Admin;
+using WayPlot.domain.Services.Admin.Admin;
+using WayPlot.domain.Services.Admin.DataCollection;
 using WayPlot.domain.Services.Staff.DataCollection;
 using WayPlot.domain.Services.Staff.MainTransaction;
 using Xunit;
@@ -180,7 +182,7 @@ public sealed class BranchManagerAssignmentTests
         var store = new FakeStore();
         var parcel = Parcel(OwnBranch, OwnAgentId);
         store.Parcels.Add(parcel);
-        var service = ParcelService(store, Roles.BranchManager, OwnBranch);
+        var service = ParcelAdminService(store, Roles.BranchManager, OwnBranch);
 
         var result = await service.ChangePriceAsync(
             new ChangeParcelPriceRequest(parcel.Id, 9_000_000m, 300_000m));
@@ -196,7 +198,7 @@ public sealed class BranchManagerAssignmentTests
         var store = new FakeStore();
         var parcel = Parcel(OwnBranch, OwnAgentId);
         store.Parcels.Add(parcel);
-        var service = ParcelService(store, Roles.BranchManager, OwnBranch);
+        var service = ParcelAdminService(store, Roles.BranchManager, OwnBranch);
 
         var result = await service.ArchiveAsync(parcel.Id);
 
@@ -245,7 +247,16 @@ public sealed class BranchManagerAssignmentTests
             access,
             new TenantFeatures(user),
             new RecordingEvents(),
-            new FixedClock(),
+            new FixedClock());
+    }
+
+    private static ParcelAdminService ParcelAdminService(FakeStore store, string role, Guid? branchId)
+    {
+        var user = new TestUser(role, branchId);
+        var access = new TenantAccessPolicy(user);
+        return new ParcelAdminService(
+            new FakeUnitOfWorkFactory(store),
+            access,
             new DefaultPipelineStageProvider());
     }
 

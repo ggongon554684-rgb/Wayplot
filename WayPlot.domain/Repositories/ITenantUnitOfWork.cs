@@ -1,6 +1,7 @@
 using System.Data;
 using WayPlot.domain.Entities;
-using WayPlot.domain.Repositories.Staff.Admin;
+using WayPlot.domain.Repositories.Admin.Admin;
+using WayPlot.domain.Repositories.Admin.DealsPayments;
 using WayPlot.domain.Repositories.Staff.Campaigns;
 using WayPlot.domain.Repositories.Staff.DataCollection;
 using WayPlot.domain.Repositories.Staff.DealsPayments;
