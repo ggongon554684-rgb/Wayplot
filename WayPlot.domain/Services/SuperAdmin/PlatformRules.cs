@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using WayPlot.domain.Common;
@@ -327,5 +328,69 @@ public static class PlatformFilters
         return values.Any(value =>
             !string.IsNullOrWhiteSpace(value)
             && value.Contains(term, StringComparison.OrdinalIgnoreCase));
+    }
+}
+
+/// <summary>Human-readable pricing breakdown and included CRM modules per subscription tier.</summary>
+public sealed record PlanTierDescription(
+    string Tagline,
+    IReadOnlyList<string> IncludedFeatures,
+    string? HigherTierNote);
+
+/// <summary>Catalog of plan features and multi-month pricing shown during public registration.</summary>
+public static class PlanFeatureCatalog
+{
+    private static readonly CultureInfo PhCulture = CultureInfo.GetCultureInfo("en-PH");
+
+    public static PlanTierDescription Describe(Tier tier) => tier switch
+    {
+        Tier.A => new(
+            "Core land & real estate CRM for single-office brokerages.",
+            [
+                "Interactive parcel map, lot boundaries, photos & landowner records",
+                "Contacts, CSV import, duplicate checks & referral tracking",
+                "Lead pipeline, site viewings, interactions & configurable stages",
+                "Deals, installment schedules, payments, statements of account & documents",
+                "Commissions, referral bonuses, landowner payouts & Admin Review",
+                "Team & staff account management"
+            ],
+            "Not included in Tier A: Business Intelligence, Action Inbox & Campaigns (Tier B); Multi-branch operations (Tier C)."),
+        Tier.B => new(
+            "Adds lead scoring, Business Intelligence dashboards, reminders, and promo campaigns.",
+            [
+                "Everything in Tier A",
+                "Lead scoring & Hot / Warm / Cold temperature bands",
+                "Business Intelligence dashboards, charts, KPI drilldowns & CSV reports",
+                "Personal agent performance dashboard",
+                "Follow-up & payment reminders (Action Inbox & reminder rules)",
+                "Promotional campaigns with consent checks & Tenant Admin approval"
+            ],
+            "Not included in Tier B: Multi-branch operations & branch commission splits (Tier C)."),
+        Tier.C => new(
+            "Full enterprise CRM with multi-branch management, branch managers, and branch commission splits.",
+            [
+                "Everything in Tier A and Tier B",
+                "Multiple branches with Branch Manager roles & branch-scoped views",
+                "Branch-specific agents, parcel assignments & parcel transfers",
+                "Per-branch Company / Branch Manager / Agent commission splits",
+                "Cross-branch roll-up dashboards and branch filters across screens"
+            ],
+            null),
+        _ => new(
+            "Standard WayPlot CRM workspace.",
+            ["Contact, parcel, lead, and deal management."],
+            null)
+    };
+
+    public static string FormatBillingBreakdown(decimal monthlyPrice)
+    {
+        var price = Math.Max(0m, monthlyPrice);
+        var parts = SubscriptionRules.AllowedPaidMonths.Select(months =>
+        {
+            var unit = months == 1 ? "mo" : "mos";
+            var total = (price * months).ToString("N2", PhCulture);
+            return $"{months} {unit} ₱{total}";
+        });
+        return "Payment options: " + string.Join(" · ", parts);
     }
 }

@@ -48,6 +48,34 @@ public sealed partial class RegisterBusinessDialog : DialogBase
         var wrapWidth = LogicalToDeviceUnits(420);
         lblPaymentHint.MaximumSize = new Size(wrapWidth, 0);
         lblStatus.MaximumSize = new Size(wrapWidth, 0);
+        var planDetailsWrapWidth = LogicalToDeviceUnits(400);
+        lblPlanSummary.MaximumSize = new Size(planDetailsWrapWidth, 0);
+        lblPlanBilling.MaximumSize = new Size(planDetailsWrapWidth, 0);
+        lblPlanFeatures.MaximumSize = new Size(planDetailsWrapWidth, 0);
+
+        pnlPlanDetails.Padding = new Padding(LogicalToDeviceUnits(Theme.SpaceMd));
+        pnlPlanDetails.Margin = Padding.Empty;
+        var planDetailsStack = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 1,
+            RowCount = 3,
+            BackColor = Theme.SurfaceAlt,
+            Margin = Padding.Empty
+        };
+        planDetailsStack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        planDetailsStack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        planDetailsStack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        planDetailsStack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        lblPlanSummary.Margin = Padding.Empty;
+        lblPlanBilling.Margin = new Padding(0, LogicalToDeviceUnits(Theme.SpaceXs), 0, 0);
+        lblPlanFeatures.Margin = new Padding(0, LogicalToDeviceUnits(Theme.SpaceSm), 0, 0);
+        planDetailsStack.Controls.Add(lblPlanSummary, 0, 0);
+        planDetailsStack.Controls.Add(lblPlanBilling, 0, 1);
+        planDetailsStack.Controls.Add(lblPlanFeatures, 0, 2);
+        pnlPlanDetails.Controls.Add(planDetailsStack);
 
         var businessSection = new FormSection("Business details");
         businessSection.AddRows([
@@ -123,6 +151,7 @@ public sealed partial class RegisterBusinessDialog : DialogBase
         var planSection = new FormSection("Subscription and payment");
         planSection.AddRows([
             new FieldRow(planHost) { LabelText = "Plan", Required = true },
+            new FieldRow(pnlPlanDetails) { LabelText = "Included" },
             new FieldRow(txtPaymentReference) { LabelText = "Payment reference", Required = true },
             new FieldRow(lblPaymentHint) { LabelText = "Payment proof" },
             new FieldRow(proofHost) { LabelText = "Picture" },
@@ -147,8 +176,13 @@ public sealed partial class RegisterBusinessDialog : DialogBase
         txtEmail.TextChanged += (_, _) => UpdateAvailability();
         txtPhone.TextChanged += (_, _) => UpdateAvailability();
         txtPaymentReference.TextChanged += (_, _) => UpdateAvailability();
-        cboPlan.SelectedIndexChanged += (_, _) => UpdateAvailability();
+        cboPlan.SelectedIndexChanged += (_, _) =>
+        {
+            UpdatePlanSummary();
+            UpdateAvailability();
+        };
 
+        UpdatePlanSummary();
         UpdateAvailability();
         FitToContent();
     }
@@ -181,6 +215,7 @@ public sealed partial class RegisterBusinessDialog : DialogBase
         foreach (var plan in plans.Where(item => item.IsActive))
             cboPlan.Items.Add(new PlanOption(plan));
         cboPlan.SelectedIndex = cboPlan.Items.Count > 0 ? 0 : -1;
+        UpdatePlanSummary();
         UpdateAvailability();
     }
 
@@ -401,6 +436,32 @@ public sealed partial class RegisterBusinessDialog : DialogBase
         btnReloadPlans.Visible = false;
         btnUploadPicture.Enabled = !readOnly;
         btnRemovePicture.Visible = !readOnly && _paymentProofBytes is not null;
+    }
+
+    private void UpdatePlanSummary()
+    {
+        if (cboPlan.SelectedItem is not PlanOption selected)
+        {
+            lblPlanSummary.Text = "Choose a plan to see pricing and included features.";
+            lblPlanBilling.Visible = false;
+            lblPlanFeatures.Visible = false;
+            FitToContent();
+            return;
+        }
+
+        var plan = selected.Plan;
+        var price = plan.MonthlyPrice.ToString("N2", CultureInfo.GetCultureInfo("en-PH"));
+        lblPlanSummary.Text = $"{plan.Name} (Tier {plan.Tier}) — ₱{price} / month";
+        lblPlanBilling.Text = PlanFeatureCatalog.FormatBillingBreakdown(plan.MonthlyPrice);
+        lblPlanBilling.Visible = true;
+
+        var details = PlanFeatureCatalog.Describe(plan.Tier);
+        var bullets = string.Join(Environment.NewLine, details.IncludedFeatures.Select(feature => "• " + feature));
+        lblPlanFeatures.Text = details.HigherTierNote is null
+            ? $"{details.Tagline}{Environment.NewLine}{bullets}"
+            : $"{details.Tagline}{Environment.NewLine}{bullets}{Environment.NewLine}{Environment.NewLine}{details.HigherTierNote}";
+        lblPlanFeatures.Visible = true;
+        FitToContent();
     }
 
     private void UpdateAvailability()

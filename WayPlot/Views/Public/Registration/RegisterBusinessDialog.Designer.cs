@@ -14,6 +14,10 @@ namespace WayPlot.Views.Public.Registration
         private TextBox txtEmail;
         private TextBox txtPhone;
         private ComboBox cboPlan;
+        private Panel pnlPlanDetails;
+        private Label lblPlanSummary;
+        private Label lblPlanBilling;
+        private Label lblPlanFeatures;
         private TextBox txtPaymentReference;
         private Label lblPaymentHint;
         private PictureBox picPaymentProof;
@@ -40,6 +44,10 @@ namespace WayPlot.Views.Public.Registration
             txtEmail = new TextBox();
             txtPhone = new TextBox();
             cboPlan = new ComboBox();
+            pnlPlanDetails = new Panel();
+            lblPlanSummary = new Label();
+            lblPlanBilling = new Label();
+            lblPlanFeatures = new Label();
             txtPaymentReference = new TextBox();
             lblPaymentHint = new Label();
             picPaymentProof = new PictureBox();
@@ -71,6 +79,33 @@ namespace WayPlot.Views.Public.Registration
             cboPlan.Dock = DockStyle.Fill;
             cboPlan.DropDownStyle = ComboBoxStyle.DropDownList;
             cboPlan.Font = Theme.Body;
+
+            pnlPlanDetails.Name = "pnlPlanDetails";
+            pnlPlanDetails.Dock = DockStyle.Fill;
+            pnlPlanDetails.AutoSize = true;
+            pnlPlanDetails.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            pnlPlanDetails.BackColor = Theme.SurfaceAlt;
+
+            lblPlanSummary.Name = "lblPlanSummary";
+            lblPlanSummary.AutoSize = true;
+            lblPlanSummary.Font = Theme.BodyBold;
+            lblPlanSummary.ForeColor = Theme.TextPrimary;
+            lblPlanSummary.Text = "Choose a plan to see pricing and included features.";
+            lblPlanSummary.UseMnemonic = false;
+
+            lblPlanBilling.Name = "lblPlanBilling";
+            lblPlanBilling.AutoSize = true;
+            lblPlanBilling.Font = Theme.Small;
+            lblPlanBilling.ForeColor = Theme.PrimaryDark;
+            lblPlanBilling.UseMnemonic = false;
+            lblPlanBilling.Visible = false;
+
+            lblPlanFeatures.Name = "lblPlanFeatures";
+            lblPlanFeatures.AutoSize = true;
+            lblPlanFeatures.Font = Theme.Small;
+            lblPlanFeatures.ForeColor = Theme.TextPrimary;
+            lblPlanFeatures.UseMnemonic = false;
+            lblPlanFeatures.Visible = false;
 
             txtPaymentReference.Name = "txtPaymentReference";
             txtPaymentReference.Dock = DockStyle.Fill;

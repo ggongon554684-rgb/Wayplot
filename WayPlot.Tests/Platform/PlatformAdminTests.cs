@@ -987,6 +987,56 @@ public sealed class PlatformAdminTests
         Assert.Equal("receipt.png", captured.PaymentProofFileName);
     }
 
+    [Fact]
+    public void RegisterBusinessDialog_shows_pricing_and_included_features_for_selected_plan()
+    {
+        Assert.Contains("1 mo ₱1,500.00", PlanFeatureCatalog.FormatBillingBreakdown(1500m), StringComparison.Ordinal);
+        Assert.Contains("12 mos ₱18,000.00", PlanFeatureCatalog.FormatBillingBreakdown(1500m), StringComparison.Ordinal);
+        Assert.Contains("Business Intelligence", string.Join(" ", PlanFeatureCatalog.Describe(Tier.B).IncludedFeatures));
+        Assert.Contains("Multiple branches", string.Join(" ", PlanFeatureCatalog.Describe(Tier.C).IncludedFeatures));
+
+        var tierA = new PlanListItem(Guid.NewGuid(), "Starter", Tier.A, 1500m, true);
+        var tierB = new PlanListItem(Guid.NewGuid(), "Growth", Tier.B, 3000m, true);
+        var tierC = new PlanListItem(Guid.NewGuid(), "Enterprise", Tier.C, 5000m, true);
+
+        using var dialog = new RegisterBusinessDialog();
+        dialog.SetPlans([tierA, tierB, tierC]);
+        dialog.Show();
+        try
+        {
+            var combo = Descendants(dialog).OfType<ComboBox>().Single(c => c.Name == "cboPlan");
+            var summary = Descendants(dialog).OfType<Label>().Single(l => l.Name == "lblPlanSummary");
+            var billing = Descendants(dialog).OfType<Label>().Single(l => l.Name == "lblPlanBilling");
+            var features = Descendants(dialog).OfType<Label>().Single(l => l.Name == "lblPlanFeatures");
+
+            Assert.True(billing.Visible);
+            Assert.True(features.Visible);
+            Assert.Contains("Starter (Tier A)", summary.Text, StringComparison.Ordinal);
+            Assert.Contains("₱1,500.00 / month", summary.Text, StringComparison.Ordinal);
+            Assert.Contains("3 mos ₱4,500.00", billing.Text, StringComparison.Ordinal);
+            Assert.Contains("Interactive parcel map", features.Text, StringComparison.Ordinal);
+            Assert.Contains("Not included in Tier A", features.Text, StringComparison.Ordinal);
+
+            combo.SelectedIndex = 1;
+            Assert.Contains("Growth (Tier B)", summary.Text, StringComparison.Ordinal);
+            Assert.Contains("₱3,000.00 / month", summary.Text, StringComparison.Ordinal);
+            Assert.Contains("6 mos ₱18,000.00", billing.Text, StringComparison.Ordinal);
+            Assert.Contains("Business Intelligence", features.Text, StringComparison.Ordinal);
+            Assert.Contains("Promotional campaigns", features.Text, StringComparison.Ordinal);
+
+            combo.SelectedIndex = 2;
+            Assert.Contains("Enterprise (Tier C)", summary.Text, StringComparison.Ordinal);
+            Assert.Contains("₱5,000.00 / month", summary.Text, StringComparison.Ordinal);
+            Assert.Contains("12 mos ₱60,000.00", billing.Text, StringComparison.Ordinal);
+            Assert.Contains("Multiple branches", features.Text, StringComparison.Ordinal);
+            Assert.DoesNotContain("Not included", features.Text, StringComparison.Ordinal);
+        }
+        finally
+        {
+            dialog.Hide();
+        }
+    }
+
     // ---- Test doubles --------------------------------------------------------------------------
 
     private static HttpResponseMessage JsonOk<T>(T value) => new(HttpStatusCode.OK)
