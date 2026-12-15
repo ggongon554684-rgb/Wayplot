@@ -122,16 +122,16 @@ public partial class AdminPanelView : UserControl
 
     private void AddColumns()
     {
-        AddTextColumn(gridRegistrations, "Business", 2);
+        AddTextColumn(gridRegistrations, "Business", 3);
         AddTextColumn(gridRegistrations, "Contact", 2);
         AddTextColumn(gridRegistrations, "Email", 3);
         AddTextColumn(gridRegistrations, "Phone", 2);
         AddTextColumn(gridRegistrations, "Plan", 2);
         AddTextColumn(gridRegistrations, "Payment reference", 2);
         AddTextColumn(gridRegistrations, "Picture", 1);
-        AddTextColumn(gridRegistrations, "Status", 1);
+        AddTextColumn(gridRegistrations, "Status", 2);
         AddTextColumn(gridRegistrations, "Submitted", 2);
-        AddTextColumn(gridRegistrations, "Note", 3);
+        AddTextColumn(gridRegistrations, "Note", 2);
 
         AddTextColumn(gridTenants, "Tenant", 3);
         AddTextColumn(gridTenants, "Plan", 2);
@@ -506,7 +506,8 @@ public partial class AdminPanelView : UserControl
             tiles.Controls.Add(ClickableTile("Active subscriptions", overview.ActiveSubscriptions.ToString(),
                 "Show active subscriptions.", () => DrillDownSubscriptions(SubscriptionStatusFilter.Active)));
             tiles.Controls.Add(ClickableTile("Monthly recurring revenue", Peso(overview.MonthlyRecurringRevenue),
-                "Show the active subscriptions in the monthly recurring revenue.", () => DrillDownSubscriptions(SubscriptionStatusFilter.Active)));
+                "Show the active subscriptions in the monthly recurring revenue.", () => DrillDownSubscriptions(SubscriptionStatusFilter.Active),
+                compactValue: true));
             tiles.Controls.Add(ClickableTile($"Expiring within {PlatformOverviewRules.ExpiringWindowDays} days",
                 overview.ExpiringWithin30Days.ToString(),
                 "Show subscriptions that expire within 30 days.", () => DrillDownSubscriptions(SubscriptionStatusFilter.ExpiringSoon)));
@@ -589,7 +590,7 @@ public partial class AdminPanelView : UserControl
         overviewHost.ResumeLayout(true);
     }
 
-    private SummaryTile ClickableTile(string label, string value, string toolTip, Action onClick)
+    private SummaryTile ClickableTile(string label, string value, string toolTip, Action onClick, bool compactValue = false)
     {
         var tile = new SummaryTile
         {
@@ -597,6 +598,11 @@ public partial class AdminPanelView : UserControl
             Value = value,
             Margin = new Padding(0, 0, Theme.SpaceMd, Theme.SpaceMd)
         };
+        if (compactValue)
+        {
+            tile.ValueFont = Theme.Title;
+            tile.MinimumSize = new Size(tile.LogicalToDeviceUnits(210), tile.LogicalToDeviceUnits(96));
+        }
         WireClick(tile, onClick);
         actionToolTip.SetToolTip(tile, toolTip);
         return tile;
@@ -620,6 +626,9 @@ public partial class AdminPanelView : UserControl
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             Margin = margin
         };
+        card.Content.Dock = DockStyle.Top;
+        card.Content.AutoSize = true;
+        card.Content.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         var host = new TableLayoutPanel
         {
             Dock = DockStyle.Top,

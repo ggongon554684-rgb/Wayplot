@@ -183,6 +183,9 @@ namespace WayPlot.Views.SuperAdmin.AdminPanel
             headerCard.Dock = DockStyle.Fill;
             headerCard.AutoSize = true;
             headerCard.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            headerCard.Content.Dock = DockStyle.Top;
+            headerCard.Content.AutoSize = true;
+            headerCard.Content.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             headerCard.Margin = new Padding(0, 0, 0, Theme.SpaceMd);
             var headerRow = new TableLayoutPanel
             {
@@ -227,7 +230,7 @@ namespace WayPlot.Views.SuperAdmin.AdminPanel
 
             tabs.Dock = DockStyle.Fill;
             tabs.Appearance = TabAppearance.FlatButtons;
-            tabs.ItemSize = new Size(1, 1);
+            tabs.ItemSize = new Size(0, 1);
             tabs.SizeMode = TabSizeMode.Fixed;
             tabs.Multiline = false;
             tabs.Margin = Padding.Empty;
@@ -385,6 +388,9 @@ namespace WayPlot.Views.SuperAdmin.AdminPanel
                 AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 Margin = new Padding(0, 0, 0, Theme.SpaceMd)
             };
+            filterCard.Content.Dock = DockStyle.Top;
+            filterCard.Content.AutoSize = true;
+            filterCard.Content.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             var filters = new FlowLayoutPanel
             {
                 Dock = DockStyle.Top,
