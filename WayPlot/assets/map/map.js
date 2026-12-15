@@ -2,7 +2,7 @@
   "use strict";
 
   const map = L.map("map", { zoomControl: true, attributionControl: true })
-    .setView([12.8797, 121.774], 5);
+    .setView([7.0731, 125.6128], 11);
   const mapContainer = map.getContainer();
   mapContainer.setAttribute("tabindex", "0");
 
@@ -101,7 +101,7 @@
     if (bounds.isValid()) {
       map.fitBounds(bounds, { padding: [28, 28], maxZoom: 17 });
     } else {
-      map.setView([12.8797, 121.774], 5);
+      map.setView([7.0731, 125.6128], 11);
     }
   }
 

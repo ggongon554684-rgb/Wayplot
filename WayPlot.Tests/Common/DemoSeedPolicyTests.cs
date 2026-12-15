@@ -1,3 +1,5 @@
+using System.Text.Json;
+using WayPlot.domain.Services.DataCollection;
 using WayPlot.infrastructure.Data.Seed;
 using Xunit;
 
@@ -43,5 +45,36 @@ public sealed class DemoSeedPolicyTests
         Assert.Null(DemoSeedPolicy.UsableState(DemoSeedPolicy.InProgress));
         Assert.Equal(DemoSeedPolicy.Complete, DemoSeedPolicy.UsableState(DemoSeedPolicy.Complete));
         Assert.Null(DemoSeedPolicy.UsableState(null));
+    }
+
+    [Theory]
+    [InlineData("WayPlot_TenantA", false, "Catalunan")]
+    [InlineData("WayPlot_TenantB", false, "Cabantian")]
+    [InlineData("WayPlot_TenantC", false, "Matina")]
+    [InlineData("WayPlot_TenantC", true, "Mintal")]
+    public void Demo_seed_locations_for_tenants_a_b_and_c_are_valid_polygons_in_davao_mindanao(
+        string databaseName, bool secondaryBranch, string expectedPrefix)
+    {
+        var (lat, lon, prefix) = TenantSeeder.LocationForDatabase(databaseName, secondaryBranch);
+
+        Assert.Equal(expectedPrefix, prefix);
+        Assert.InRange(lat, 6.5, 8.5);
+        Assert.InRange(lon, 124.5, 126.5);
+
+        var geoJson = TenantSeeder.BuildPolygonGeoJson(lat, lon, -30, -20, 20, 15);
+        using var doc = JsonDocument.Parse(geoJson);
+        Assert.Equal("Polygon", doc.RootElement.GetProperty("type").GetString());
+        var ring = doc.RootElement.GetProperty("coordinates")[0];
+        Assert.Equal(5, ring.GetArrayLength());
+
+        var points = Enumerable.Range(0, 4)
+            .Select(i => new ParcelCoordinate(ring[i][0].GetDouble(), ring[i][1].GetDouble()))
+            .ToList();
+        Assert.All(points, point =>
+        {
+            Assert.InRange(point.Latitude, 6.5, 8.5);
+            Assert.InRange(point.Longitude, 124.5, 126.5);
+        });
+        Assert.True(ParcelGeometry.Validate("polygon", points).Ok);
     }
 }

@@ -159,7 +159,7 @@ ignores. Low risk. Check anyway:
 SELECT PhoneNormalized, COUNT(*) AS Rows
 FROM dbo.ExternalReferrers
 WHERE PhoneNormalized IS NOT NULL AND IsDeleted = 0
-GROUP BY PhoneNormalized
+GROUP BY PhoneNormalizedw
 HAVING COUNT(*) > 1;
 ```
 

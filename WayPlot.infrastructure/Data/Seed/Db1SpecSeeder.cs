@@ -157,7 +157,7 @@ public sealed class Db1SpecSeeder(
                 Price = price,
                 ReservationFee = 20_000m,
                 Status = ParcelStatus.Available,
-                GeoJson = Polygon(i, column, row),
+                GeoJson = Polygon(spec, i, column, row),
                 TaxDeclarationNo = $"TD-DB1-{spec.Key}-{1000 + i:D4}",
                 TitleNo = $"TCT-DB1-{spec.Key}-{210000 + i * 331}",
                 RoadAccess = "Barangay road, 5 m wide",
@@ -247,13 +247,14 @@ public sealed class Db1SpecSeeder(
         return plan;
     }
 
-    private static string Polygon(int index, int column, int row)
+    private static string Polygon(Db1TenantSeedSpec spec, int index, int column, int row)
     {
+        var (centerLat, centerLon, _) = TenantSeeder.LocationForDatabase(spec.DatabaseName);
         var x = -60 + column * 30;
         var y = -50 + row * 34;
         var width = 18 + index % 4;
         var height = 14 + index % 3;
-        return $"{{\"type\":\"Polygon\",\"coordinates\":[[[{x},{y}],[{x + width},{y}],[{x + width},{y + height}],[{x},{y + height}],[{x},{y}]]]}}";
+        return TenantSeeder.BuildPolygonGeoJson(centerLat, centerLon, x, y, width, height);
     }
 
     private async Task<Dictionary<LeadStage, List<Guid>>> ReadLeadIdsAsync(
