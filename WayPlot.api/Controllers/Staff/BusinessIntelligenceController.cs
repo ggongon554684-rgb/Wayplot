@@ -6,7 +6,7 @@ using WayPlot.domain.Contracts.Staff.BusinessIntelligence;
 using WayPlot.domain.Contracts.Common;
 using WayPlot.domain.Services.Staff.BusinessIntelligence;
 
-namespace WayPlot.api.Controllers.Staff.BusinessIntelligence;
+namespace WayPlot.api.Controllers.Staff;
 
 /// <summary>
 /// Tier B Business Intelligence and Agent My Performance endpoint. Deliberately thin: bind the

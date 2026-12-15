@@ -7,7 +7,7 @@ using WayPlot.domain.Contracts.Common;
 using WayPlot.domain.Contracts.Staff.MainTransaction;
 using WayPlot.domain.Services.Staff.BusinessIntelligence;
 
-namespace WayPlot.api.Controllers.Admin.MainTransaction;
+namespace WayPlot.api.Controllers.Admin;
 
 /// <summary>
 /// Tenant Admin pipeline stage configuration and lead scoring rules endpoints. Deliberately thin:

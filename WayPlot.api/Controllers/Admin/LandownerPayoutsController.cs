@@ -8,7 +8,7 @@ using WayPlot.domain.Contracts.Admin.DealsPayments;
 using WayPlot.domain.Entities;
 using WayPlot.domain.Services.Admin.DealsPayments;
 
-namespace WayPlot.api.Controllers.Admin.DealsPayments;
+namespace WayPlot.api.Controllers.Admin;
 
 /// <summary>
 /// Tenant Admin landowner payout endpoints. Deliberately thin: bind the request, call

@@ -2,7 +2,7 @@ using System.Data;
 using System.Reflection;
 using System.Windows.Forms;
 using Microsoft.AspNetCore.Authorization;
-using WayPlot.api.Controllers.Public.Auth;
+using WayPlot.api.Controllers.Public;
 using WayPlot.domain.Common;
 using WayPlot.domain.Common.Security;
 using WayPlot.domain.Contracts.Common;

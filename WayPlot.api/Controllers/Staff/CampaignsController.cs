@@ -6,7 +6,7 @@ using WayPlot.domain.Common.Security;
 using WayPlot.domain.Contracts.Staff.Campaigns;
 using WayPlot.domain.Contracts.Common;
 
-namespace WayPlot.api.Controllers.Staff.Campaigns;
+namespace WayPlot.api.Controllers.Staff;
 
 /// <summary>
 /// Tier B promo campaign lifecycle and message-log endpoints. Deliberately thin: bind the request,

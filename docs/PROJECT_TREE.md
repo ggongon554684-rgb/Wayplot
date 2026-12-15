@@ -368,42 +368,29 @@
 |   |   \-- JwtSetup.cs
 |   +-- Controllers/
 |   |   +-- Admin/
-|   |   |   +-- Admin/
-|   |   |   |   +-- CompanyProfileController.cs
-|   |   |   |   \-- StaffController.cs
-|   |   |   +-- Branching/
-|   |   |   |   \-- BranchesController.cs
-|   |   |   +-- DealsPayments/
-|   |   |   |   \-- LandownerPayoutsController.cs
-|   |   |   \-- MainTransaction/
-|   |   |       \-- PipelineConfigController.cs
+|   |   |   +-- BranchesController.cs
+|   |   |   +-- CompanyProfileController.cs
+|   |   |   +-- LandownerPayoutsController.cs
+|   |   |   +-- PipelineConfigController.cs
+|   |   |   \-- StaffController.cs
 |   |   +-- Public/
-|   |   |   +-- Auth/
-|   |   |   |   \-- AuthController.cs
-|   |   |   \-- Registration/
-|   |   |       \-- RegistrationsController.cs
+|   |   |   +-- AuthController.cs
+|   |   |   \-- RegistrationsController.cs
 |   |   +-- Staff/
-|   |   |   +-- Actions/
-|   |   |   |   \-- ActionsController.cs
-|   |   |   +-- BusinessIntelligence/
-|   |   |   |   \-- BusinessIntelligenceController.cs
-|   |   |   +-- Campaigns/
-|   |   |   |   \-- CampaignsController.cs
-|   |   |   +-- DataCollection/
-|   |   |   |   +-- ContactsController.cs
-|   |   |   |   +-- ParcelPhotosController.cs
-|   |   |   |   \-- ParcelsController.cs
-|   |   |   +-- DealsPayments/
-|   |   |   |   +-- CommissionsController.cs
-|   |   |   |   +-- DealsController.cs
-|   |   |   |   \-- DocumentsController.cs
-|   |   |   \-- MainTransaction/
-|   |   |       +-- InteractionsController.cs
-|   |   |       +-- LeadsController.cs
-|   |   |       \-- ServiceCasesController.cs
+|   |   |   +-- ActionsController.cs
+|   |   |   +-- BusinessIntelligenceController.cs
+|   |   |   +-- CampaignsController.cs
+|   |   |   +-- CommissionsController.cs
+|   |   |   +-- ContactsController.cs
+|   |   |   +-- DealsController.cs
+|   |   |   +-- DocumentsController.cs
+|   |   |   +-- InteractionsController.cs
+|   |   |   +-- LeadsController.cs
+|   |   |   +-- ParcelPhotosController.cs
+|   |   |   +-- ParcelsController.cs
+|   |   |   \-- ServiceCasesController.cs
 |   |   \-- SuperAdmin/
-|   |       \-- AdminPanel/
-|   |           \-- AdminPanelController.cs
+|   |       \-- AdminPanelController.cs
 |   +-- Properties/
 |   |   \-- launchSettings.json
 |   +-- Tenancy/

@@ -7,7 +7,7 @@ using WayPlot.domain.Contracts.Common;
 using WayPlot.domain.Contracts.Staff.DataCollection;
 using WayPlot.domain.Entities;
 
-namespace WayPlot.api.Controllers.Staff.DataCollection;
+namespace WayPlot.api.Controllers.Staff;
 
 /// <summary>
 /// Parcel photo endpoints. Deliberately thin: bind the request, call IParcelPhotoService, return

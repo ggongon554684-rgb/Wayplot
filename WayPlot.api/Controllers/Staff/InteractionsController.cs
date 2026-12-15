@@ -8,7 +8,7 @@ using WayPlot.domain.Contracts.Staff.MainTransaction;
 using WayPlot.domain.Entities;
 using WayPlot.domain.Services.Staff.MainTransaction;
 
-namespace WayPlot.api.Controllers.Staff.MainTransaction;
+namespace WayPlot.api.Controllers.Staff;
 
 /// <summary>
 /// Lead interaction endpoints. Deliberately thin: bind the request, call IInteractionService, return

@@ -5,7 +5,7 @@ using WayPlot.domain.Services.SuperAdmin.Platform;
 using WayPlot.domain.Contracts.Common;
 using WayPlot.domain.Contracts.SuperAdmin.Platform;
 
-namespace WayPlot.api.Controllers.Public.Registration;
+namespace WayPlot.api.Controllers.Public;
 
 /// <summary>
 /// The only anonymous endpoints in the API: a business asks for a workspace, and reads the plans

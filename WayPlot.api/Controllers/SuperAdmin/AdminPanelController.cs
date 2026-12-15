@@ -8,7 +8,7 @@ using WayPlot.domain.Contracts.SuperAdmin.Platform;
 using WayPlot.domain.Events;
 using WayPlot.domain.Master;
 
-namespace WayPlot.api.Controllers.SuperAdmin.AdminPanel;
+namespace WayPlot.api.Controllers.SuperAdmin;
 
 /// <summary>
 /// The Admin Panel. Deliberately thin: bind the request, call IPlatformAdminService, return the

@@ -5,7 +5,7 @@ using WayPlot.domain.Contracts.Admin.Admin;
 using WayPlot.domain.Contracts.Common;
 using WayPlot.domain.Services.Admin.Admin;
 
-namespace WayPlot.api.Controllers.Admin.Branching;
+namespace WayPlot.api.Controllers.Admin;
 
 /// <summary>
 /// Tier C Branching endpoints: branch roster/detail for Tenant Admin and Branch Manager,

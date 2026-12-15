@@ -15,7 +15,7 @@ using WayPlot.domain.Contracts.Common;
 using WayPlot.domain.Entities;
 using WayPlot.domain.Master;
 
-namespace WayPlot.api.Controllers.Public.Auth;
+namespace WayPlot.api.Controllers.Public;
 
 [ApiController]
 [Route("api/v1/auth")]

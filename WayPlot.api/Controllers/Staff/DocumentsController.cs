@@ -8,7 +8,7 @@ using WayPlot.domain.Contracts.Staff.DealsPayments;
 using WayPlot.domain.Entities;
 using WayPlot.domain.Services.Staff.DealsPayments;
 
-namespace WayPlot.api.Controllers.Staff.DealsPayments;
+namespace WayPlot.api.Controllers.Staff;
 
 /// <summary>
 /// Deal and parcel document attachment endpoints. Deliberately thin: bind the request, call
