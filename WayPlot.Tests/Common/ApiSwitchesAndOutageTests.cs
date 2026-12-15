@@ -306,12 +306,16 @@ public sealed class ApiSwitchesAndOutageTests
 
     private static string FindRepoRoot()
     {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null)
+        foreach (var start in new[] { AppContext.BaseDirectory, Environment.GetEnvironmentVariable("WAYPLOT_REPO_ROOT") })
         {
-            if (File.Exists(Path.Combine(directory.FullName, "WayPlot", "appsettings.json")))
-                return directory.FullName;
-            directory = directory.Parent;
+            if (string.IsNullOrWhiteSpace(start)) continue;
+            var directory = new DirectoryInfo(start);
+            while (directory is not null)
+            {
+                if (File.Exists(Path.Combine(directory.FullName, "WayPlot", "appsettings.json")))
+                    return directory.FullName;
+                directory = directory.Parent;
+            }
         }
         throw new InvalidOperationException(
             $"Could not locate repository root from {AppContext.BaseDirectory}.");

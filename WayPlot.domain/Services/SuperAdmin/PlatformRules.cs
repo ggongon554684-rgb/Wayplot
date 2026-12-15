@@ -18,6 +18,10 @@ public static partial class RegistrationRules
     public const int EmailMaxLength = 200;
     public const int PhoneMaxLength = 30;
     public const int PaymentReferenceMaxLength = 100;
+    public const int PaymentProofMaxBytes = 2 * 1024 * 1024;
+    public const int PaymentProofFileNameMaxLength = 200;
+    public const string PaymentProofPng = "image/png";
+    public const string PaymentProofJpeg = "image/jpeg";
 
     /// <summary>The one message a duplicate gets, so it never reveals another registration.</summary>
     public const string DuplicateMessage =
@@ -48,9 +52,47 @@ public static partial class RegistrationRules
             return RuleResult.Fail("Enter the payment reference.");
         if (paymentRef.Length > PaymentReferenceMaxLength)
             return RuleResult.Fail($"The payment reference can be at most {PaymentReferenceMaxLength} characters.");
+        var proofValidation = ValidatePaymentProof(request.PaymentProofImage);
+        if (!proofValidation.Ok)
+            return proofValidation;
         if (plan is null || !plan.IsActive)
             return RuleResult.Fail("Choose an available plan.");
         return RuleResult.Success();
+    }
+
+    /// <summary>Checks the optional payment receipt picture: PNG or JPEG, up to 2 MB.</summary>
+    public static RuleResult ValidatePaymentProof(byte[]? image)
+    {
+        if (image is null) return RuleResult.Success();
+        if (image.Length == 0)
+            return RuleResult.Fail("The payment proof picture is empty.");
+        if (image.Length > PaymentProofMaxBytes)
+            return RuleResult.Fail("The payment proof picture can be at most 2 MB.");
+        return DetectPaymentProofContentType(image) is null
+            ? RuleResult.Fail("The payment proof picture must be a PNG or JPEG image.")
+            : RuleResult.Success();
+    }
+
+    /// <summary>Returns the image type from the file bytes, or null when the bytes are not PNG/JPEG.</summary>
+    public static string? DetectPaymentProofContentType(byte[]? image)
+    {
+        if (image is null || image.Length < 4) return null;
+        if (image[0] == 0x89 && image[1] == 0x50 && image[2] == 0x4E && image[3] == 0x47)
+            return PaymentProofPng;
+        if (image[0] == 0xFF && image[1] == 0xD8 && image[2] == 0xFF)
+            return PaymentProofJpeg;
+        return null;
+    }
+
+    /// <summary>Keeps only the file name (no path), capped to the column length.</summary>
+    public static string NormalizePaymentProofFileName(string? fileName, string? contentType)
+    {
+        var name = Path.GetFileName(fileName?.Trim() ?? string.Empty);
+        if (string.IsNullOrWhiteSpace(name))
+            name = contentType == PaymentProofJpeg ? "payment-proof.jpg" : "payment-proof.png";
+        return name.Length > PaymentProofFileNameMaxLength
+            ? name[^PaymentProofFileNameMaxLength..]
+            : name;
     }
 
     public static bool IsEmail(string? email)
@@ -189,4 +231,101 @@ public static class PlatformOverviewRules
             subscription.Status == SubscriptionStatus.Active
             && subscription.ExpiresAtUtc >= nowUtc
             && subscription.ExpiresAtUtc <= nowUtc.AddDays(ExpiringWindowDays));
+}
+
+/// <summary>Which subscription rows the Subscriptions filter shows.</summary>
+public enum SubscriptionStatusFilter { All, Active, ExpiringSoon, Suspended, Expired, Replaced, None }
+
+public sealed record RegistrationFilter(
+    string? Search = null,
+    TenantRegistrationStatus? Status = null,
+    string? PlanName = null);
+
+public sealed record TenantFilter(
+    string? Search = null,
+    TenantStatus? TenantStatus = null,
+    Tier? Tier = null,
+    string? PlanName = null,
+    bool BehindLatestSchemaOnly = false,
+    int LatestSchemaVersion = 0);
+
+public sealed record SubscriptionFilter(
+    string? Search = null,
+    SubscriptionStatusFilter Status = SubscriptionStatusFilter.All,
+    Tier? Tier = null,
+    string? PlanName = null,
+    DateTime? NowUtc = null);
+
+/// <summary>
+/// The one filter logic for the Admin Panel lists. The KPI tiles, the graph bars and the filter
+/// fields all call these methods, so one drilldown always shows the same rows as its figure.
+/// </summary>
+public static class PlatformFilters
+{
+    public static bool Matches(TenantRegistrationListItem item, RegistrationFilter filter)
+    {
+        if (filter.Status is { } status && item.Status != status) return false;
+        if (!string.IsNullOrWhiteSpace(filter.PlanName)
+            && !string.Equals(item.PlanName, filter.PlanName.Trim(), StringComparison.OrdinalIgnoreCase))
+            return false;
+        return MatchesSearch(filter.Search,
+            item.BusinessName, item.ContactName, item.Email, item.Phone, item.PaymentReference, item.PlanName);
+    }
+
+    public static bool Matches(TenantSubscriptionRow row, TenantFilter filter)
+    {
+        if (filter.TenantStatus is { } tenantStatus && EffectiveTenantStatus(row) != tenantStatus) return false;
+        if (filter.Tier is { } tier && row.PlanTier != tier) return false;
+        if (!string.IsNullOrWhiteSpace(filter.PlanName)
+            && !string.Equals(row.PlanName, filter.PlanName.Trim(), StringComparison.OrdinalIgnoreCase))
+            return false;
+        if (filter.BehindLatestSchemaOnly)
+        {
+            var latest = filter.LatestSchemaVersion > 0 ? filter.LatestSchemaVersion : row.SchemaVersion;
+            if (row.SchemaVersion >= latest) return false;
+        }
+        return MatchesSearch(filter.Search, row.TenantName, row.PlanName, row.SuspendedReason);
+    }
+
+    public static bool Matches(TenantSubscriptionRow row, SubscriptionFilter filter)
+    {
+        if (filter.Tier is { } tier && row.PlanTier != tier) return false;
+        if (!string.IsNullOrWhiteSpace(filter.PlanName)
+            && !string.Equals(row.PlanName, filter.PlanName.Trim(), StringComparison.OrdinalIgnoreCase))
+            return false;
+        if (!MatchesSubscriptionStatus(row, filter.Status, filter.NowUtc ?? DateTime.UtcNow)) return false;
+        return MatchesSearch(filter.Search, row.TenantName, row.PlanName, row.SuspendedReason);
+    }
+
+    /// <summary>A suspended subscription also shows its active tenant as Suspended, like the overview does.</summary>
+    public static TenantStatus EffectiveTenantStatus(TenantSubscriptionRow row) =>
+        row.TenantStatus == TenantStatus.Active && row.SubscriptionStatus == SubscriptionStatus.Suspended
+            ? TenantStatus.Suspended
+            : row.TenantStatus;
+
+    /// <summary>Uses the same status and expiry checks as the platform overview figures.</summary>
+    public static bool MatchesSubscriptionStatus(TenantSubscriptionRow row, SubscriptionStatusFilter status, DateTime nowUtc) =>
+        status switch
+        {
+            SubscriptionStatusFilter.All => true,
+            SubscriptionStatusFilter.Active => row.SubscriptionStatus == SubscriptionStatus.Active
+                && row.ExpiresAtUtc >= nowUtc,
+            SubscriptionStatusFilter.ExpiringSoon => row.SubscriptionStatus == SubscriptionStatus.Active
+                && row.ExpiresAtUtc >= nowUtc
+                && row.ExpiresAtUtc <= nowUtc.AddDays(PlatformOverviewRules.ExpiringWindowDays),
+            SubscriptionStatusFilter.Suspended => row.SubscriptionStatus == SubscriptionStatus.Suspended,
+            SubscriptionStatusFilter.Expired => row.SubscriptionStatus == SubscriptionStatus.Expired,
+            SubscriptionStatusFilter.Replaced => row.SubscriptionStatus == SubscriptionStatus.Replaced,
+            SubscriptionStatusFilter.None => row.SubscriptionStatus is null,
+            _ => false
+        };
+
+    private static bool MatchesSearch(string? search, params string?[] values)
+    {
+        var term = search?.Trim();
+        if (string.IsNullOrEmpty(term)) return true;
+        return values.Any(value =>
+            !string.IsNullOrWhiteSpace(value)
+            && value.Contains(term, StringComparison.OrdinalIgnoreCase));
+    }
 }

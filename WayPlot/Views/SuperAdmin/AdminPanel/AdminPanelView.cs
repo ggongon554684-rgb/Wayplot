@@ -15,36 +15,35 @@ using WayPlot.UI.Infrastructure;
 namespace WayPlot.Views.SuperAdmin.AdminPanel;
 
 /// <summary>
-/// The Super Admin's Admin Panel. Four sections over Master data only: overview, registrations,
-/// tenants and subscriptions, plans. Every call goes through the API.
+/// The Super Admin's Admin Panel. Five sections over Master data only: overview, registrations,
+/// tenants, subscriptions and plans. Every call goes through the API. The KPI tiles and graph
+/// bars use the same filter logic as the filter fields.
 /// </summary>
 public partial class AdminPanelView : UserControl
 {
+    private const string FilterActive = "active";
+    private const string FilterExpiring = "expiring";
+    private const string FilterSuspended = "suspended";
+    private const string FilterExpired = "expired";
+    private const string FilterReplaced = "replaced";
+    private const string FilterNone = "none";
+    private const string FilterBehindSchema = "behind";
+
     private IPlatformAdminService? _service;
     private IReadOnlyList<TenantRegistrationListItem> _registrations = [];
     private IReadOnlyList<TenantSubscriptionRow> _tenants = [];
     private IReadOnlyList<PlanListItem> _plans = [];
+    private PlatformOverview? _overview;
+    private bool _updatingFilters;
 
     public AdminPanelView()
     {
         InitializeComponent();
         AddColumns();
         ApplyTheme();
-        btnRefresh.Click += (_, _) => AsyncUiEvent.Run(this, () => RefreshAsync(), "Could not refresh the Admin Panel.");
-        btnApprove.Click += (_, _) => AsyncUiEvent.Run(this, ApproveAsync, "Could not approve the registration.");
-        btnReject.Click += (_, _) => AsyncUiEvent.Run(this, RejectAsync, "Could not reject the registration.");
-        btnRetry.Click += (_, _) => AsyncUiEvent.Run(this, RetryAsync, "Could not retry provisioning.");
-        btnRenew.Click += (_, _) => AsyncUiEvent.Run(this, RenewAsync, "Could not renew the subscription.");
-        btnChangePlan.Click += (_, _) => AsyncUiEvent.Run(this, ChangePlanAsync, "Could not change the plan.");
-        btnSuspend.Click += (_, _) => AsyncUiEvent.Run(this, SuspendAsync, "Could not suspend the tenant.");
-        btnReactivate.Click += (_, _) => AsyncUiEvent.Run(this, ReactivateAsync, "Could not reactivate the tenant.");
-        btnResetPassword.Click += (_, _) => AsyncUiEvent.Run(this, ResetPasswordAsync, "Could not reset the password.");
-        btnNewPlan.Click += (_, _) => AsyncUiEvent.Run(this, NewPlanAsync, "Could not create the plan.");
-        btnEditPlan.Click += (_, _) => AsyncUiEvent.Run(this, EditPlanAsync, "Could not save the plan.");
-        btnTogglePlan.Click += (_, _) => AsyncUiEvent.Run(this, TogglePlanAsync, "Could not change the plan.");
-        gridRegistrations.SelectionChanged += (_, _) => UpdateActions();
-        gridTenants.SelectionChanged += (_, _) => UpdateActions();
-        gridPlans.SelectionChanged += (_, _) => UpdateActions();
+        PopulateStaticFilters();
+        WireEvents();
+        UpdateSectionButtons();
         UpdateActions();
     }
 
@@ -68,6 +67,59 @@ public partial class AdminPanelView : UserControl
         AsyncUiEvent.Run(this, () => RefreshAsync(), "The Admin Panel could not be loaded.");
     }
 
+    private void WireEvents()
+    {
+        btnRefresh.Click += (_, _) => AsyncUiEvent.Run(this, () => RefreshAsync(), "Could not refresh the Admin Panel.");
+        btnViewRegistration.Click += (_, _) => AsyncUiEvent.Run(this, ViewRegistrationAsync, "Could not load the registration details.");
+        btnApprove.Click += (_, _) => AsyncUiEvent.Run(this, ApproveAsync, "Could not approve the registration.");
+        btnReject.Click += (_, _) => AsyncUiEvent.Run(this, RejectAsync, "Could not reject the registration.");
+        btnRetry.Click += (_, _) => AsyncUiEvent.Run(this, RetryAsync, "Could not retry provisioning.");
+        btnRenew.Click += (_, _) => AsyncUiEvent.Run(this, RenewAsync, "Could not renew the subscription.");
+        btnChangePlan.Click += (_, _) => AsyncUiEvent.Run(this, ChangePlanAsync, "Could not change the plan.");
+        btnSuspend.Click += (_, _) => AsyncUiEvent.Run(this, SuspendAsync, "Could not suspend the tenant.");
+        btnReactivate.Click += (_, _) => AsyncUiEvent.Run(this, ReactivateAsync, "Could not reactivate the tenant.");
+        btnResetPassword.Click += (_, _) => AsyncUiEvent.Run(this, ResetPasswordAsync, "Could not reset the password.");
+        btnNewPlan.Click += (_, _) => AsyncUiEvent.Run(this, NewPlanAsync, "Could not create the plan.");
+        btnEditPlan.Click += (_, _) => AsyncUiEvent.Run(this, EditPlanAsync, "Could not save the plan.");
+        btnTogglePlan.Click += (_, _) => AsyncUiEvent.Run(this, TogglePlanAsync, "Could not change the plan.");
+
+        btnNavOverview.Click += (_, _) => SelectTab(tabOverview);
+        btnNavRegistrations.Click += (_, _) => SelectTab(tabRegistrations);
+        btnNavTenants.Click += (_, _) => SelectTab(tabTenants);
+        btnNavSubscriptions.Click += (_, _) => SelectTab(tabSubscriptions);
+        btnNavPlans.Click += (_, _) => SelectTab(tabPlans);
+
+        txtRegistrationSearch.TextChanged += (_, _) => ApplyRegistrationFilter();
+        cboRegistrationStatus.SelectedIndexChanged += (_, _) => ApplyRegistrationFilter();
+        cboRegistrationPlan.SelectedIndexChanged += (_, _) => ApplyRegistrationFilter();
+
+        txtTenantSearch.TextChanged += (_, _) => ApplyTenantFilter();
+        cboTenantStatus.SelectedIndexChanged += (_, _) => ApplyTenantFilter();
+        cboTenantTier.SelectedIndexChanged += (_, _) => ApplyTenantFilter();
+        cboTenantPlan.SelectedIndexChanged += (_, _) => ApplyTenantFilter();
+        cboTenantSchema.SelectedIndexChanged += (_, _) => ApplyTenantFilter();
+
+        txtSubscriptionSearch.TextChanged += (_, _) => ApplySubscriptionFilter();
+        cboSubscriptionStatus.SelectedIndexChanged += (_, _) => ApplySubscriptionFilter();
+        cboSubscriptionTier.SelectedIndexChanged += (_, _) => ApplySubscriptionFilter();
+        cboSubscriptionPlan.SelectedIndexChanged += (_, _) => ApplySubscriptionFilter();
+
+        gridRegistrations.SelectionChanged += (_, _) => UpdateActions();
+        gridRegistrations.CellDoubleClick += (_, e) =>
+        {
+            if (e.RowIndex >= 0)
+                AsyncUiEvent.Run(this, ViewRegistrationAsync, "Could not load the registration details.");
+        };
+        gridTenants.SelectionChanged += (_, _) => UpdateActions();
+        gridSubscriptions.SelectionChanged += (_, _) => UpdateActions();
+        gridPlans.SelectionChanged += (_, _) => UpdateActions();
+        tabs.SelectedIndexChanged += (_, _) =>
+        {
+            UpdateSectionButtons();
+            UpdateActions();
+        };
+    }
+
     private void AddColumns()
     {
         AddTextColumn(gridRegistrations, "Business", 2);
@@ -76,6 +128,7 @@ public partial class AdminPanelView : UserControl
         AddTextColumn(gridRegistrations, "Phone", 2);
         AddTextColumn(gridRegistrations, "Plan", 2);
         AddTextColumn(gridRegistrations, "Payment reference", 2);
+        AddTextColumn(gridRegistrations, "Picture", 1);
         AddTextColumn(gridRegistrations, "Status", 1);
         AddTextColumn(gridRegistrations, "Submitted", 2);
         AddTextColumn(gridRegistrations, "Note", 3);
@@ -86,11 +139,15 @@ public partial class AdminPanelView : UserControl
         AddTextColumn(gridTenants, "Tenant status", 1);
         // The applied tenant migration count the Master row already holds; read-only.
         AddTextColumn(gridTenants, "Schema version", 1, rightAlign: true);
-        AddTextColumn(gridTenants, "Subscription", 1);
-        AddTextColumn(gridTenants, "Paid until", 2);
-        AddTextColumn(gridTenants, "Days left", 1);
-        AddTextColumn(gridTenants, "Monthly price", 2, rightAlign: true);
-        AddTextColumn(gridTenants, "Suspended reason", 3);
+
+        AddTextColumn(gridSubscriptions, "Tenant", 3);
+        AddTextColumn(gridSubscriptions, "Plan", 2);
+        AddTextColumn(gridSubscriptions, "Tier", 1);
+        AddTextColumn(gridSubscriptions, "Subscription", 2);
+        AddTextColumn(gridSubscriptions, "Paid until", 2);
+        AddTextColumn(gridSubscriptions, "Days left", 1, rightAlign: true);
+        AddTextColumn(gridSubscriptions, "Monthly price", 2, rightAlign: true);
+        AddTextColumn(gridSubscriptions, "Suspended reason", 3);
 
         AddTextColumn(gridPlans, "Name", 3);
         AddTextColumn(gridPlans, "Tier", 1);
@@ -125,6 +182,7 @@ public partial class AdminPanelView : UserControl
         lblStatus.ForeColor = Theme.TextMuted;
         tabs.Font = Theme.Body;
         ButtonStyle.Apply(btnRefresh, true);
+        ButtonStyle.Apply(btnViewRegistration, false);
         foreach (var button in new[] { btnApprove, btnRetry, btnRenew, btnChangePlan, btnReactivate, btnNewPlan })
             ButtonStyle.Apply(button, true);
         foreach (var button in new[] { btnEditPlan, btnTogglePlan, btnResetPassword })
@@ -132,6 +190,105 @@ public partial class AdminPanelView : UserControl
         foreach (var button in new[] { btnReject, btnSuspend })
             ButtonStyle.Apply(button, ButtonKind.Danger);
     }
+
+    private void PopulateStaticFilters()
+    {
+        _updatingFilters = true;
+        try
+        {
+            PopulateChoice(cboRegistrationStatus, "All statuses",
+                Enum.GetValues<TenantRegistrationStatus>().Select(status => new FilterChoice(status.ToString(), status.ToString())));
+            PopulateChoice(cboTenantStatus, "All statuses",
+                Enum.GetValues<TenantStatus>().Select(status => new FilterChoice(status.ToString(), status.ToString())));
+            PopulateChoice(cboTenantTier, "All tiers",
+                Enum.GetValues<Tier>().Select(tier => new FilterChoice($"Tier {tier}", tier.ToString())));
+            PopulateChoice(cboTenantSchema, "All versions", [new FilterChoice("Behind latest schema", FilterBehindSchema)]);
+            PopulateChoice(cboSubscriptionStatus, "All subscriptions",
+            [
+                new FilterChoice("Active", FilterActive),
+                new FilterChoice($"Expiring within {PlatformOverviewRules.ExpiringWindowDays} days", FilterExpiring),
+                new FilterChoice("Suspended", FilterSuspended),
+                new FilterChoice("Expired", FilterExpired),
+                new FilterChoice("Replaced", FilterReplaced),
+                new FilterChoice("None", FilterNone)
+            ]);
+            PopulateChoice(cboSubscriptionTier, "All tiers",
+                Enum.GetValues<Tier>().Select(tier => new FilterChoice($"Tier {tier}", tier.ToString())));
+        }
+        finally
+        {
+            _updatingFilters = false;
+        }
+    }
+
+    private void PopulatePlanFilters()
+    {
+        var previousRegistration = SelectedFilterValue(cboRegistrationPlan);
+        var previousTenant = SelectedFilterValue(cboTenantPlan);
+        var previousSubscription = SelectedFilterValue(cboSubscriptionPlan);
+        var planNames = _plans.Select(plan => plan.Name)
+            .Concat(_registrations.Select(registration => registration.PlanName))
+            .Concat(_tenants.Select(tenant => tenant.PlanName))
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
+            .Select(name => new FilterChoice(name, name))
+            .ToList();
+
+        _updatingFilters = true;
+        try
+        {
+            PopulateChoice(cboRegistrationPlan, "All plans", planNames, previousRegistration);
+            PopulateChoice(cboTenantPlan, "All plans", planNames, previousTenant);
+            PopulateChoice(cboSubscriptionPlan, "All plans", planNames, previousSubscription);
+        }
+        finally
+        {
+            _updatingFilters = false;
+        }
+    }
+
+    private static void PopulateChoice(ComboBox combo, string allLabel, IEnumerable<FilterChoice> choices, string? selected = null)
+    {
+        combo.Items.Clear();
+        combo.Items.Add(new FilterChoice(allLabel, null));
+        foreach (var choice in choices) combo.Items.Add(choice);
+        var index = 0;
+        if (selected is not null)
+        {
+            for (var i = 1; i < combo.Items.Count; i++)
+            {
+                if (combo.Items[i] is FilterChoice choice && choice.Value == selected)
+                {
+                    index = i;
+                    break;
+                }
+            }
+        }
+        combo.SelectedIndex = index;
+    }
+
+    private static void SetFilterValue(ComboBox combo, string? value)
+    {
+        var index = 0;
+        for (var i = 1; i < combo.Items.Count; i++)
+        {
+            if (combo.Items[i] is FilterChoice choice && choice.Value == value)
+            {
+                index = i;
+                break;
+            }
+        }
+        combo.SelectedIndex = index;
+    }
+
+    private static string? SelectedFilterValue(ComboBox combo) =>
+        combo.SelectedItem is FilterChoice choice ? choice.Value : null;
+
+    private static TEnum? ParseEnum<TEnum>(string? value) where TEnum : struct, Enum =>
+        value is not null && Enum.TryParse<TEnum>(value, ignoreCase: true, out var parsed) && Enum.IsDefined(parsed)
+            ? parsed
+            : null;
 
     private async Task RefreshAsync()
     {
@@ -147,10 +304,13 @@ public partial class AdminPanelView : UserControl
         _registrations = registrations.Value ?? [];
         _tenants = tenants.Value ?? [];
         _plans = plans.Value ?? [];
-        FillRegistrations();
-        FillTenants();
+        _overview = overview.Value;
+        PopulatePlanFilters();
+        ApplyRegistrationFilter();
+        ApplyTenantFilter();
+        ApplySubscriptionFilter();
         FillPlans();
-        FillOverview(overview.Value);
+        FillOverview(_overview);
 
         string? failure = !registrations.Ok ? registrations.Message
             : !tenants.Ok ? tenants.Message
@@ -164,10 +324,62 @@ public partial class AdminPanelView : UserControl
         UpdateActions();
     }
 
-    private void FillRegistrations()
+    private sealed record FilterChoice(string Label, string? Value)
+    {
+        public override string ToString() => Label;
+    }
+
+    private void ApplyRegistrationFilter()
+    {
+        if (_updatingFilters) return;
+        var filter = new RegistrationFilter(
+            txtRegistrationSearch.Text,
+            ParseEnum<TenantRegistrationStatus>(SelectedFilterValue(cboRegistrationStatus)),
+            SelectedFilterValue(cboRegistrationPlan));
+        FillRegistrations(_registrations.Where(registration => PlatformFilters.Matches(registration, filter)));
+    }
+
+    private void ApplyTenantFilter()
+    {
+        if (_updatingFilters) return;
+        var latest = _overview?.LatestSchemaVersion ?? 0;
+        if (latest <= 0 && _tenants.Count > 0) latest = _tenants.Max(tenant => tenant.SchemaVersion);
+        var filter = new TenantFilter(
+            txtTenantSearch.Text,
+            ParseEnum<TenantStatus>(SelectedFilterValue(cboTenantStatus)),
+            ParseEnum<Tier>(SelectedFilterValue(cboTenantTier)),
+            SelectedFilterValue(cboTenantPlan),
+            SelectedFilterValue(cboTenantSchema) == FilterBehindSchema,
+            latest);
+        FillTenants(_tenants.Where(tenant => PlatformFilters.Matches(tenant, filter)));
+    }
+
+    private void ApplySubscriptionFilter()
+    {
+        if (_updatingFilters) return;
+        var status = SelectedFilterValue(cboSubscriptionStatus) switch
+        {
+            FilterActive => SubscriptionStatusFilter.Active,
+            FilterExpiring => SubscriptionStatusFilter.ExpiringSoon,
+            FilterSuspended => SubscriptionStatusFilter.Suspended,
+            FilterExpired => SubscriptionStatusFilter.Expired,
+            FilterReplaced => SubscriptionStatusFilter.Replaced,
+            FilterNone => SubscriptionStatusFilter.None,
+            _ => SubscriptionStatusFilter.All
+        };
+        var filter = new SubscriptionFilter(
+            txtSubscriptionSearch.Text,
+            status,
+            ParseEnum<Tier>(SelectedFilterValue(cboSubscriptionTier)),
+            SelectedFilterValue(cboSubscriptionPlan),
+            DateTime.UtcNow);
+        FillSubscriptions(_tenants.Where(tenant => PlatformFilters.Matches(tenant, filter)));
+    }
+
+    private void FillRegistrations(IEnumerable<TenantRegistrationListItem> registrations)
     {
         gridRegistrations.Rows.Clear();
-        foreach (var registration in _registrations)
+        foreach (var registration in registrations)
         {
             var index = gridRegistrations.Rows.Add(
                 registration.BusinessName,
@@ -176,30 +388,46 @@ public partial class AdminPanelView : UserControl
                 registration.Phone,
                 registration.PlanName,
                 registration.PaymentReference,
+                registration.HasPaymentProof ? "Yes" : "No",
                 registration.Status.ToString(),
                 ShortDate(registration.SubmittedAtUtc),
                 registration.ProvisioningNote ?? string.Empty);
             gridRegistrations.Rows[index].Tag = registration;
         }
+        UpdateActions();
     }
 
-    private void FillTenants()
+    private void FillTenants(IEnumerable<TenantSubscriptionRow> tenants)
     {
         gridTenants.Rows.Clear();
-        foreach (var tenant in _tenants)
+        foreach (var tenant in tenants)
         {
             var index = gridTenants.Rows.Add(
                 tenant.TenantName,
                 tenant.PlanName,
                 tenant.PlanTier.ToString(),
-                tenant.TenantStatus.ToString(),
-                tenant.SchemaVersion,
+                PlatformFilters.EffectiveTenantStatus(tenant).ToString(),
+                tenant.SchemaVersion);
+            gridTenants.Rows[index].Tag = tenant;
+        }
+        UpdateActions();
+    }
+
+    private void FillSubscriptions(IEnumerable<TenantSubscriptionRow> tenants)
+    {
+        gridSubscriptions.Rows.Clear();
+        foreach (var tenant in tenants)
+        {
+            var index = gridSubscriptions.Rows.Add(
+                tenant.TenantName,
+                tenant.PlanName,
+                tenant.PlanTier.ToString(),
                 tenant.SubscriptionStatus?.ToString() ?? "None",
                 tenant.ExpiresAtUtc is { } expiry ? ShortDate(expiry) : "Not set",
                 tenant.DaysLeft,
                 Peso(tenant.MonthlyPrice),
                 tenant.SuspendedReason ?? string.Empty);
-            gridTenants.Rows[index].Tag = tenant;
+            gridSubscriptions.Rows[index].Tag = tenant;
         }
     }
 
@@ -230,12 +458,23 @@ public partial class AdminPanelView : UserControl
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             ColumnCount = 1,
-            RowCount = 2,
-            BackColor = Theme.Canvas
+            RowCount = 3,
+            BackColor = Theme.Canvas,
+            Margin = Padding.Empty
         };
         stack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-        stack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        stack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        for (var row = 0; row < 3; row++) stack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+        var hint = new Label
+        {
+            AutoSize = true,
+            Text = "Click a summary tile or a graph bar to open the matching filtered list.",
+            Font = Theme.Small,
+            ForeColor = Theme.TextMuted,
+            UseMnemonic = false,
+            Margin = new Padding(0, 0, 0, Theme.SpaceMd)
+        };
+        stack.Controls.Add(hint, 0, 0);
 
         if (overview is null)
         {
@@ -246,7 +485,8 @@ public partial class AdminPanelView : UserControl
                 Font = Theme.Body,
                 ForeColor = Theme.TextMuted,
                 UseMnemonic = false
-            }, 0, 0);
+            }, 0, 1);
+            stack.Controls.Add(new Panel { Dock = DockStyle.Top, AutoSize = true, BackColor = Theme.Canvas }, 0, 2);
         }
         else
         {
@@ -257,38 +497,324 @@ public partial class AdminPanelView : UserControl
                 AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 WrapContents = true,
                 BackColor = Theme.Canvas,
+                Margin = new Padding(0, 0, 0, Theme.SpaceSm)
+            };
+            tiles.Controls.Add(ClickableTile("Tenants", overview.TotalTenants.ToString(),
+                "Show all tenants.", () => DrillDownTenants(null)));
+            tiles.Controls.Add(ClickableTile("Pending registrations", overview.PendingRegistrations.ToString(),
+                "Show pending registrations.", () => DrillDownRegistrations(TenantRegistrationStatus.Pending)));
+            tiles.Controls.Add(ClickableTile("Active subscriptions", overview.ActiveSubscriptions.ToString(),
+                "Show active subscriptions.", () => DrillDownSubscriptions(SubscriptionStatusFilter.Active)));
+            tiles.Controls.Add(ClickableTile("Monthly recurring revenue", Peso(overview.MonthlyRecurringRevenue),
+                "Show the active subscriptions in the monthly recurring revenue.", () => DrillDownSubscriptions(SubscriptionStatusFilter.Active)));
+            tiles.Controls.Add(ClickableTile($"Expiring within {PlatformOverviewRules.ExpiringWindowDays} days",
+                overview.ExpiringWithin30Days.ToString(),
+                "Show subscriptions that expire within 30 days.", () => DrillDownSubscriptions(SubscriptionStatusFilter.ExpiringSoon)));
+            tiles.Controls.Add(ClickableTile("Failed provisioning", overview.FailedProvisioning.ToString(),
+                "Show failed tenants.", () => DrillDownTenants(TenantStatus.Failed)));
+            tiles.Controls.Add(ClickableTile("Behind latest schema", overview.NotOnLatestSchemaVersion.ToString(),
+                "Show tenants behind the latest schema version.", () => DrillDownTenantsBehindSchema()));
+            stack.Controls.Add(tiles, 0, 1);
+
+            var graphs = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 2,
+                RowCount = 2,
+                BackColor = Theme.Canvas,
                 Margin = Padding.Empty
             };
-            tiles.Controls.Add(Tile("Tenants", overview.TotalTenants.ToString()));
-            tiles.Controls.Add(Tile("Pending registrations", overview.PendingRegistrations.ToString()));
-            tiles.Controls.Add(Tile("Active subscriptions", overview.ActiveSubscriptions.ToString()));
-            tiles.Controls.Add(Tile("Monthly recurring revenue", Peso(overview.MonthlyRecurringRevenue)));
-            tiles.Controls.Add(Tile($"Expiring within {PlatformOverviewRules.ExpiringWindowDays} days",
-                overview.ExpiringWithin30Days.ToString()));
-            tiles.Controls.Add(Tile("Failed provisioning", overview.FailedProvisioning.ToString()));
-            tiles.Controls.Add(Tile("Behind latest schema", overview.NotOnLatestSchemaVersion.ToString()));
-            stack.Controls.Add(tiles, 0, 0);
+            graphs.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            graphs.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            for (var row = 0; row < 2; row++) graphs.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
-            var counts = new DetailSection { Heading = "Tenants", Dock = DockStyle.Top, Margin = Padding.Empty };
-            foreach (var count in overview.TenantsByStatus) counts.AddRow($"Status {count.Label}", count.Count.ToString());
-            foreach (var count in overview.TenantsByTier) counts.AddRow($"Plan {count.Label}", count.Count.ToString());
-            counts.AddRow("Schema check", PlatformAdminService.LatestSchemaRelativeNote);
-            if (overview.TenantsByStatus.Count == 0 && overview.TenantsByTier.Count == 0)
-                counts.AddRow("Tenants", "No tenants yet.");
-            stack.Controls.Add(counts, 0, 1);
+            graphs.Controls.Add(BuildBarCard("Tenants by status",
+                overview.TenantsByStatus.Select(count => (
+                    count.Label,
+                    count.Count,
+                    Action: (Action)(() =>
+                    {
+                        if (Enum.TryParse<TenantStatus>(count.Label, out var status))
+                            DrillDownTenants(status);
+                        else
+                            DrillDownTenants(null);
+                    }))).ToList(), new Padding(0, 0, Theme.SpaceMd, Theme.SpaceMd)), 0, 0);
+
+            graphs.Controls.Add(BuildBarCard("Tenants by plan tier",
+                overview.TenantsByTier.Select(count => (
+                    count.Label,
+                    count.Count,
+                    Action: (Action)(() =>
+                    {
+                        var tierText = count.Label.StartsWith("Tier ", StringComparison.OrdinalIgnoreCase)
+                            ? count.Label[5..].Trim()
+                            : count.Label;
+                        if (Enum.TryParse<Tier>(tierText, ignoreCase: true, out var tier) && Enum.IsDefined(tier))
+                            DrillDownTenantsTier(tier);
+                        else
+                            DrillDownTenants(null);
+                    }))).ToList(), new Padding(0, 0, 0, Theme.SpaceMd)), 1, 0);
+
+            graphs.Controls.Add(BuildBarCard("Registrations by status",
+                Enum.GetValues<TenantRegistrationStatus>().Select(status => (
+                    status.ToString(),
+                    _registrations.Count(registration => registration.Status == status),
+                    Action: (Action)(() => DrillDownRegistrations(status)))).ToList(),
+                new Padding(0, 0, Theme.SpaceMd, 0)), 0, 1);
+
+            var now = DateTime.UtcNow;
+            graphs.Controls.Add(BuildBarCard("Subscriptions by status",
+            [
+                ("Active", _tenants.Count(row => PlatformFilters.MatchesSubscriptionStatus(row, SubscriptionStatusFilter.Active, now)),
+                    () => DrillDownSubscriptions(SubscriptionStatusFilter.Active)),
+                ($"Expiring in {PlatformOverviewRules.ExpiringWindowDays} days",
+                    _tenants.Count(row => PlatformFilters.MatchesSubscriptionStatus(row, SubscriptionStatusFilter.ExpiringSoon, now)),
+                    () => DrillDownSubscriptions(SubscriptionStatusFilter.ExpiringSoon)),
+                ("Suspended", _tenants.Count(row => PlatformFilters.MatchesSubscriptionStatus(row, SubscriptionStatusFilter.Suspended, now)),
+                    () => DrillDownSubscriptions(SubscriptionStatusFilter.Suspended)),
+                ("Expired", _tenants.Count(row => PlatformFilters.MatchesSubscriptionStatus(row, SubscriptionStatusFilter.Expired, now)),
+                    () => DrillDownSubscriptions(SubscriptionStatusFilter.Expired)),
+                ("Replaced", _tenants.Count(row => PlatformFilters.MatchesSubscriptionStatus(row, SubscriptionStatusFilter.Replaced, now)),
+                    () => DrillDownSubscriptions(SubscriptionStatusFilter.Replaced)),
+                ("None", _tenants.Count(row => PlatformFilters.MatchesSubscriptionStatus(row, SubscriptionStatusFilter.None, now)),
+                    () => DrillDownSubscriptions(SubscriptionStatusFilter.None))
+            ], new Padding(0)), 1, 1);
+
+            stack.Controls.Add(graphs, 0, 2);
         }
 
         overviewHost.Controls.Add(stack);
         overviewHost.ResumeLayout(true);
     }
 
-    private static SummaryTile Tile(string label, string value, string? secondary = null) => new()
+    private SummaryTile ClickableTile(string label, string value, string toolTip, Action onClick)
     {
-        Label = label,
-        Value = value,
-        Secondary = secondary ?? string.Empty,
-        Margin = new Padding(0, 0, Theme.SpaceMd, Theme.SpaceMd)
-    };
+        var tile = new SummaryTile
+        {
+            Label = label,
+            Value = value,
+            Margin = new Padding(0, 0, Theme.SpaceMd, Theme.SpaceMd)
+        };
+        WireClick(tile, onClick);
+        actionToolTip.SetToolTip(tile, toolTip);
+        return tile;
+    }
+
+    private void WireClick(Control control, Action onClick)
+    {
+        control.Cursor = Cursors.Hand;
+        control.Click += (_, _) => onClick();
+        foreach (Control child in control.Controls)
+            WireClick(child, onClick);
+    }
+
+    private Card BuildBarCard(string heading, IReadOnlyList<(string Label, int Count, Action OnClick)> items, Padding margin)
+    {
+        var card = new Card
+        {
+            Title = heading,
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Margin = margin
+        };
+        var host = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 1,
+            RowCount = Math.Max(1, items.Count),
+            BackColor = Theme.Surface,
+            Margin = Padding.Empty
+        };
+        host.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+
+        if (items.Count == 0)
+        {
+            host.RowCount = 1;
+            host.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            host.Controls.Add(new Label
+            {
+                AutoSize = true,
+                Text = "No data yet.",
+                Font = Theme.Small,
+                ForeColor = Theme.TextMuted,
+                UseMnemonic = false
+            }, 0, 0);
+        }
+        else
+        {
+            var max = Math.Max(1, items.Max(item => item.Count));
+            for (var index = 0; index < items.Count; index++)
+            {
+                var item = items[index];
+                host.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+                var bar = new string('█', BarLength(item.Count, max)) + new string('·', 10 - BarLength(item.Count, max));
+                var button = new StyledButton
+                {
+                    Text = $"{item.Label}   {item.Count}   {bar}",
+                    Kind = ButtonKind.Secondary,
+                    TextAlign = ContentAlignment.MiddleLeft,
+                    AutoSize = false,
+                    Dock = DockStyle.Fill,
+                    Height = LogicalToDeviceUnits(Theme.ControlHeight),
+                    Margin = new Padding(0, 0, 0, Theme.SpaceSm),
+                    TabStop = true
+                };
+                button.Click += (_, _) => item.OnClick();
+                actionToolTip.SetToolTip(button, $"Show {item.Label} ({item.Count}).");
+                host.Controls.Add(button, 0, index);
+            }
+        }
+
+        card.Content.Controls.Add(host);
+        return card;
+    }
+
+    private static int BarLength(int count, int max)
+    {
+        if (count <= 0) return 0;
+        return Math.Clamp((int)Math.Round(count * 10.0 / max), 1, 10);
+    }
+
+    private void SelectTab(TabPage page)
+    {
+        if (tabs.SelectedTab != page) tabs.SelectedTab = page;
+        UpdateSectionButtons();
+        UpdateActions();
+    }
+
+    private void UpdateSectionButtons()
+    {
+        var active = tabs.SelectedTab;
+        btnNavOverview.Kind = active == tabOverview ? ButtonKind.Primary : ButtonKind.Secondary;
+        btnNavRegistrations.Kind = active == tabRegistrations ? ButtonKind.Primary : ButtonKind.Secondary;
+        btnNavTenants.Kind = active == tabTenants ? ButtonKind.Primary : ButtonKind.Secondary;
+        btnNavSubscriptions.Kind = active == tabSubscriptions ? ButtonKind.Primary : ButtonKind.Secondary;
+        btnNavPlans.Kind = active == tabPlans ? ButtonKind.Primary : ButtonKind.Secondary;
+    }
+
+    private void DrillDownRegistrations(TenantRegistrationStatus? status)
+    {
+        SelectTab(tabRegistrations);
+        _updatingFilters = true;
+        try
+        {
+            txtRegistrationSearch.Text = string.Empty;
+            SetFilterValue(cboRegistrationStatus, status?.ToString());
+            SetFilterValue(cboRegistrationPlan, null);
+        }
+        finally
+        {
+            _updatingFilters = false;
+        }
+        ApplyRegistrationFilter();
+    }
+
+    private void DrillDownTenants(TenantStatus? status)
+    {
+        SelectTab(tabTenants);
+        _updatingFilters = true;
+        try
+        {
+            txtTenantSearch.Text = string.Empty;
+            SetFilterValue(cboTenantStatus, status?.ToString());
+            SetFilterValue(cboTenantTier, null);
+            SetFilterValue(cboTenantPlan, null);
+            SetFilterValue(cboTenantSchema, null);
+        }
+        finally
+        {
+            _updatingFilters = false;
+        }
+        ApplyTenantFilter();
+    }
+
+    private void DrillDownTenantsTier(Tier tier)
+    {
+        SelectTab(tabTenants);
+        _updatingFilters = true;
+        try
+        {
+            txtTenantSearch.Text = string.Empty;
+            SetFilterValue(cboTenantStatus, null);
+            SetFilterValue(cboTenantTier, tier.ToString());
+            SetFilterValue(cboTenantPlan, null);
+            SetFilterValue(cboTenantSchema, null);
+        }
+        finally
+        {
+            _updatingFilters = false;
+        }
+        ApplyTenantFilter();
+    }
+
+    private void DrillDownTenantsBehindSchema()
+    {
+        SelectTab(tabTenants);
+        _updatingFilters = true;
+        try
+        {
+            txtTenantSearch.Text = string.Empty;
+            SetFilterValue(cboTenantStatus, null);
+            SetFilterValue(cboTenantTier, null);
+            SetFilterValue(cboTenantPlan, null);
+            SetFilterValue(cboTenantSchema, FilterBehindSchema);
+        }
+        finally
+        {
+            _updatingFilters = false;
+        }
+        ApplyTenantFilter();
+    }
+
+    private void DrillDownSubscriptions(SubscriptionStatusFilter status)
+    {
+        SelectTab(tabSubscriptions);
+        var value = status switch
+        {
+            SubscriptionStatusFilter.Active => FilterActive,
+            SubscriptionStatusFilter.ExpiringSoon => FilterExpiring,
+            SubscriptionStatusFilter.Suspended => FilterSuspended,
+            SubscriptionStatusFilter.Expired => FilterExpired,
+            SubscriptionStatusFilter.Replaced => FilterReplaced,
+            SubscriptionStatusFilter.None => FilterNone,
+            _ => null
+        };
+        _updatingFilters = true;
+        try
+        {
+            txtSubscriptionSearch.Text = string.Empty;
+            SetFilterValue(cboSubscriptionStatus, value);
+            SetFilterValue(cboSubscriptionTier, null);
+            SetFilterValue(cboSubscriptionPlan, null);
+        }
+        finally
+        {
+            _updatingFilters = false;
+        }
+        ApplySubscriptionFilter();
+    }
+
+    private async Task ViewRegistrationAsync()
+    {
+        if (_service is null || SelectedRegistration() is not { } registration) return;
+        ShowStatus("Loading registration details...", false);
+        var result = await _service.GetRegistrationAsync(registration.Id);
+        if (IsDisposed) return;
+        if (!result.Ok || result.Value is null)
+        {
+            ShowStatus(result.Message, true);
+            return;
+        }
+
+        ShowStatus($"Showing details for {registration.BusinessName}.", false);
+        using var dialog = new RegistrationDetailsDialog(result.Value);
+        dialog.ShowDialog(FindForm());
+    }
 
     private async Task ApproveAsync()
     {
@@ -495,19 +1021,19 @@ public partial class AdminPanelView : UserControl
     }
 
     private TenantRegistrationListItem? SelectedRegistration() =>
-        gridRegistrations.SelectedRows.Count > 0
-            ? gridRegistrations.SelectedRows[0].Tag as TenantRegistrationListItem
-            : null;
+        SelectedRow<TenantRegistrationListItem>(gridRegistrations);
 
-    private TenantSubscriptionRow? SelectedTenant() =>
-        gridTenants.SelectedRows.Count > 0
-            ? gridTenants.SelectedRows[0].Tag as TenantSubscriptionRow
-            : null;
+    private TenantSubscriptionRow? SelectedTenant()
+    {
+        if (tabs.SelectedTab == tabSubscriptions)
+            return SelectedRow<TenantSubscriptionRow>(gridSubscriptions);
+        return SelectedRow<TenantSubscriptionRow>(gridTenants);
+    }
 
-    private PlanListItem? SelectedPlan() =>
-        gridPlans.SelectedRows.Count > 0
-            ? gridPlans.SelectedRows[0].Tag as PlanListItem
-            : null;
+    private PlanListItem? SelectedPlan() => SelectedRow<PlanListItem>(gridPlans);
+
+    private static T? SelectedRow<T>(DataGridView grid) where T : class =>
+        grid.SelectedRows.Count > 0 ? grid.SelectedRows[0].Tag as T : null;
 
     /// <summary>
     /// A rejected action stays visible and muted, with a tooltip that says why. Nothing here is
@@ -533,6 +1059,8 @@ public partial class AdminPanelView : UserControl
 
         ButtonStyle.ApplyAvailability(
         [
+            new(btnViewRegistration, true, registration is not null,
+                registration is null ? "Select a registration." : null, ButtonKind.Secondary),
             new(btnApprove, true, pending,
                 registration is null ? "Select a registration." : "Only a pending registration can be approved.", ButtonKind.Primary),
             new(btnReject, true, pending,

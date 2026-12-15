@@ -396,7 +396,7 @@ public sealed class CampaignTests
             branchCampaign.Id, branchCampaign.Version);
 
         Assert.False(refused.Ok);
-        Assert.Contains("read-only", refused.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(TenantAccessPolicy.BranchManagerScopeMessage, refused.Message);
         Assert.False(branchCampaign.IsDeleted);
     }
 

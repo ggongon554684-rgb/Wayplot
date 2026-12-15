@@ -1,3 +1,5 @@
+using System.Drawing;
+using System.Drawing.Imaging;
 using System.Net;
 using System.Reflection;
 using System.Security.Claims;
@@ -812,6 +814,179 @@ public sealed class PlatformAdminTests
         Assert.IsType<PlatformAdminService>(service);
     }
 
+    // ---- Payment proof picture, detail view and shared filters --------------------------------
+
+    [Fact]
+    public async Task Registration_stores_payment_proof_picture_and_detail_shows_it()
+    {
+        var harness = new PlatformHarness(Roles.SuperAdmin);
+        var plan = harness.SeedPlan("Starter", Tier.A, 1000m, true);
+        var png = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3 };
+
+        var submitted = await harness.Service.RegisterAsync(new TenantRegistrationRequest(
+            "Pic Biz", "Ana", "pic@biz.test", "09171234567", plan.Id, "REF-PIC", png, @"C:\temp\receipt.png"));
+        Assert.True(submitted.Ok, submitted.Message);
+
+        var registration = Assert.Single(harness.Store.Registrations);
+        Assert.Equal(png, registration.PaymentProofImage);
+        Assert.Equal("image/png", registration.PaymentProofContentType);
+        Assert.Equal("receipt.png", registration.PaymentProofFileName);
+
+        var list = await harness.Service.ListRegistrationsAsync();
+        Assert.True(Assert.Single(list.Value!).HasPaymentProof);
+
+        var detail = await harness.Service.GetRegistrationAsync(registration.Id);
+        Assert.True(detail.Ok, detail.Message);
+        Assert.Equal(png, detail.Value!.PaymentProofImage);
+        Assert.Equal("image/png", detail.Value.PaymentProofContentType);
+        Assert.Equal("receipt.png", detail.Value.PaymentProofFileName);
+        Assert.Equal("Starter", detail.Value.PlanName);
+        Assert.Equal("Pic Biz", detail.Value.BusinessName);
+
+        harness.SetRole(Roles.TenantAdmin);
+        Assert.False((await harness.Service.GetRegistrationAsync(registration.Id)).Ok);
+    }
+
+    [Fact]
+    public async Task Registration_refuses_invalid_payment_proof_pictures()
+    {
+        var harness = new PlatformHarness(Roles.SuperAdmin);
+        var plan = harness.SeedPlan("Starter", Tier.A, 1000m, true);
+
+        var notImage = await harness.Service.RegisterAsync(new TenantRegistrationRequest(
+            "Bad Pic", "Ana", "bad@biz.test", "09171234567", plan.Id, "REF-1", [1, 2, 3, 4]));
+        Assert.False(notImage.Ok);
+        Assert.Contains("PNG or JPEG", notImage.Message);
+
+        var empty = await harness.Service.RegisterAsync(new TenantRegistrationRequest(
+            "Empty Pic", "Ana", "empty@biz.test", "09171234567", plan.Id, "REF-2", []));
+        Assert.False(empty.Ok);
+        Assert.Contains("empty", empty.Message, StringComparison.OrdinalIgnoreCase);
+
+        var tooBig = new byte[RegistrationRules.PaymentProofMaxBytes + 1];
+        tooBig[0] = 0x89; tooBig[1] = 0x50; tooBig[2] = 0x4E; tooBig[3] = 0x47;
+        var big = await harness.Service.RegisterAsync(new TenantRegistrationRequest(
+            "Big Pic", "Ana", "big@biz.test", "09171234567", plan.Id, "REF-3", tooBig));
+        Assert.False(big.Ok);
+        Assert.Contains("2 MB", big.Message);
+        Assert.Empty(harness.Store.Registrations);
+    }
+
+    [Fact]
+    public async Task Registration_detail_reports_missing_and_review_fields()
+    {
+        var harness = new PlatformHarness(Roles.SuperAdmin);
+        var plan = harness.SeedPlan("Starter", Tier.A, 1000m, true);
+        var missing = await harness.Service.GetRegistrationAsync(Guid.NewGuid());
+        Assert.False(missing.Ok);
+        Assert.Contains("not found", missing.Message, StringComparison.OrdinalIgnoreCase);
+
+        var registration = harness.SeedRegistration("Review Biz", "review@biz.test", plan.Id, "REF-R");
+        registration.Status = TenantRegistrationStatus.Rejected;
+        registration.RejectionReason = "Payment not received";
+        registration.ReviewedAtUtc = Now;
+        var detail = await harness.Service.GetRegistrationAsync(registration.Id);
+        Assert.True(detail.Ok, detail.Message);
+        Assert.Equal(TenantRegistrationStatus.Rejected, detail.Value!.Status);
+        Assert.Equal("Payment not received", detail.Value.RejectionReason);
+        Assert.Equal(Now, detail.Value.ReviewedAtUtc);
+        Assert.Null(detail.Value.PaymentProofImage);
+    }
+
+    [Fact]
+    public void Registration_filter_matches_search_status_and_plan()
+    {
+        var item = new TenantRegistrationListItem(
+            Guid.NewGuid(), "Mabuhay Land", "Maria Reyes", "maria@mabuhay.test", "09171234567",
+            "Prime", Tier.A, "REF-100", TenantRegistrationStatus.Pending, Now, null, null);
+
+        Assert.True(PlatformFilters.Matches(item, new RegistrationFilter("mabuhay")));
+        Assert.True(PlatformFilters.Matches(item, new RegistrationFilter("ref-100")));
+        Assert.False(PlatformFilters.Matches(item, new RegistrationFilter("missing")));
+        Assert.True(PlatformFilters.Matches(item, new RegistrationFilter(Status: TenantRegistrationStatus.Pending)));
+        Assert.False(PlatformFilters.Matches(item, new RegistrationFilter(Status: TenantRegistrationStatus.Approved)));
+        Assert.True(PlatformFilters.Matches(item, new RegistrationFilter(PlanName: "prime")));
+        Assert.False(PlatformFilters.Matches(item, new RegistrationFilter(PlanName: "Basic")));
+    }
+
+    [Fact]
+    public void Tenant_filter_uses_effective_status_tier_plan_and_schema()
+    {
+        var planId = Guid.NewGuid();
+        var row = new TenantSubscriptionRow(
+            TenantId: Guid.NewGuid(), TenantName: "Green Valley", PlanId: planId, PlanName: "Prime",
+            PlanTier: Tier.C, TenantStatus: TenantStatus.Active, SubscriptionStatus: SubscriptionStatus.Suspended,
+            ExpiresAtUtc: Now.AddDays(5), DaysLeft: 5, MonthlyPrice: 2000m, SuspendedReason: "Unpaid", SchemaVersion: 15);
+
+        Assert.Equal(TenantStatus.Suspended, PlatformFilters.EffectiveTenantStatus(row));
+        Assert.True(PlatformFilters.Matches(row, new TenantFilter(TenantStatus: TenantStatus.Suspended)));
+        Assert.False(PlatformFilters.Matches(row, new TenantFilter(TenantStatus: TenantStatus.Active)));
+        Assert.True(PlatformFilters.Matches(row, new TenantFilter(Tier: Tier.C, PlanName: "Prime", Search: "unpaid")));
+        Assert.False(PlatformFilters.Matches(row, new TenantFilter(Tier: Tier.A)));
+        Assert.True(PlatformFilters.Matches(row,
+            new TenantFilter(BehindLatestSchemaOnly: true, LatestSchemaVersion: 16)));
+        Assert.False(PlatformFilters.Matches(row,
+            new TenantFilter(BehindLatestSchemaOnly: true, LatestSchemaVersion: 15)));
+    }
+
+    [Fact]
+    public void Subscription_filter_matches_status_dates_and_search()
+    {
+        var planId = Guid.NewGuid();
+        var active = new TenantSubscriptionRow(
+            Guid.NewGuid(), "Active Tenant", planId, "Prime", Tier.A, TenantStatus.Active,
+            SubscriptionStatus.Active, Now.AddDays(10), 10, 1500m, null, 16);
+        var expired = active with
+        {
+            TenantName = "Expired Tenant", ExpiresAtUtc = Now.AddDays(-1), DaysLeft = 0,
+            SubscriptionStatus = SubscriptionStatus.Expired
+        };
+        var none = active with { TenantName = "No Sub Tenant", SubscriptionStatus = null, ExpiresAtUtc = null };
+
+        Assert.True(PlatformFilters.Matches(active, new SubscriptionFilter(Status: SubscriptionStatusFilter.Active, NowUtc: Now)));
+        Assert.True(PlatformFilters.Matches(active, new SubscriptionFilter(Status: SubscriptionStatusFilter.ExpiringSoon, NowUtc: Now)));
+        Assert.False(PlatformFilters.Matches(expired, new SubscriptionFilter(Status: SubscriptionStatusFilter.Active, NowUtc: Now)));
+        Assert.True(PlatformFilters.Matches(expired, new SubscriptionFilter(Status: SubscriptionStatusFilter.Expired, NowUtc: Now)));
+        Assert.True(PlatformFilters.Matches(none, new SubscriptionFilter(Status: SubscriptionStatusFilter.None, NowUtc: Now)));
+        Assert.True(PlatformFilters.Matches(expired, new SubscriptionFilter(Search: "expired", Tier: Tier.A, PlanName: "Prime", NowUtc: Now)));
+    }
+
+    [Fact]
+    public async Task RegisterBusinessDialog_includes_the_uploaded_picture_in_the_request()
+    {
+        var plan = new PlanListItem(Guid.NewGuid(), "Tier A", Tier.A, 1500m, true);
+        TenantRegistrationRequest? captured = null;
+        using var dialog = new RegisterBusinessDialog
+        {
+            SubmitHandler = (request, _) =>
+            {
+                captured = request;
+                return Task.FromResult(ServiceResult<TenantRegistrationSubmitted>.Success(
+                    new TenantRegistrationSubmitted(Guid.NewGuid(), "Your request was received.")));
+            }
+        };
+        dialog.SetPlans([plan]);
+        using var bitmap = new Bitmap(2, 2);
+        using var stream = new MemoryStream();
+        bitmap.Save(stream, ImageFormat.Png);
+        var png = stream.ToArray();
+
+        SetText(dialog, "txtBusinessName", "Palawan Estates");
+        SetText(dialog, "txtContactName", "Carlo Cruz");
+        SetText(dialog, "txtEmail", "carlo@palawan.test");
+        SetText(dialog, "txtPhone", "09175551234");
+        SetText(dialog, "txtPaymentReference", "GCASH-9988");
+        Assert.True(dialog.SetPaymentProof(png, "receipt.png"));
+        Assert.False(dialog.SetPaymentProof([1, 2, 3, 4], "bad.png"));
+
+        var submitMethod = typeof(RegisterBusinessDialog).GetMethod("SubmitAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        await (Task)submitMethod.Invoke(dialog, null)!;
+
+        Assert.NotNull(captured);
+        Assert.Equal(png, captured!.PaymentProofImage);
+        Assert.Equal("receipt.png", captured.PaymentProofFileName);
+    }
+
     // ---- Test doubles --------------------------------------------------------------------------
 
     private static HttpResponseMessage JsonOk<T>(T value) => new(HttpStatusCode.OK)
@@ -942,7 +1117,9 @@ public sealed class PlatformAdminTests
         private static TenantRegistration Clone(TenantRegistration r) => new()
         {
             Id = r.Id, BusinessName = r.BusinessName, ContactName = r.ContactName, Email = r.Email,
-            Phone = r.Phone, PlanId = r.PlanId, PaymentReference = r.PaymentReference, Status = r.Status,
+            Phone = r.Phone, PlanId = r.PlanId, PaymentReference = r.PaymentReference,
+            PaymentProofImage = r.PaymentProofImage, PaymentProofFileName = r.PaymentProofFileName,
+            PaymentProofContentType = r.PaymentProofContentType, Status = r.Status,
             SubmittedAtUtc = r.SubmittedAtUtc, ReviewedByUserId = r.ReviewedByUserId,
             ReviewedAtUtc = r.ReviewedAtUtc, RejectionReason = r.RejectionReason, TenantId = r.TenantId,
             ProvisioningNote = r.ProvisioningNote

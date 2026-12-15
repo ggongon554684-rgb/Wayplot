@@ -593,6 +593,10 @@
 |   |   |   +-- 20261116101907_Init_Master.Designer.cs
 |   |   |   +-- 20261211063649_AddTenantRegistrations.cs
 |   |   |   +-- 20261211063649_AddTenantRegistrations.Designer.cs
+|   |   |   +-- 20261211141025_NormalizeMasterSchema.cs
+|   |   |   +-- 20261211141025_NormalizeMasterSchema.Designer.cs
+|   |   |   +-- 20261215000000_AddTenantRegistrationPaymentProof.cs
+|   |   |   +-- 20261215000000_AddTenantRegistrationPaymentProof.Designer.cs
 |   |   |   \-- MasterDbContextModelSnapshot.cs
 |   |   \-- Tenant/
 |   |       +-- 20261116101911_Init_Tenant.cs

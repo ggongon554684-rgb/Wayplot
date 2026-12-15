@@ -290,6 +290,17 @@ namespace WayPlot.infrastructure.Migrations.Master
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<string>("PaymentProofContentType")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("PaymentProofFileName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<byte[]>("PaymentProofImage")
+                        .HasColumnType("varbinary(max)");
+
                     b.Property<string>("PaymentReference")
                         .IsRequired()
                         .HasMaxLength(100)

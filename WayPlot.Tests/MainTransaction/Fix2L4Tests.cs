@@ -12,7 +12,6 @@ using WayPlot.domain.Common.Security;
 using WayPlot.domain.Contracts.Staff;
 using WayPlot.domain.Repositories.Admin;
 using WayPlot.domain.Repositories.Staff;
-using WayPlot.domain.Repositories.Admin;
 using WayPlot.Presenters.Shared.DataCollection;
 using WayPlot.Tests.UI;
 using WayPlot.UI.Controls;

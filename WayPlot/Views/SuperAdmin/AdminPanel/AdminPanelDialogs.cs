@@ -1,4 +1,6 @@
 using System.ComponentModel;
+using System.Drawing;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using WayPlot.domain.Common;
 using WayPlot.domain.Services.SuperAdmin;
@@ -400,4 +402,130 @@ public sealed class CredentialsDialog : DialogBase
         ReadOnly = true,
         Text = value
     };
+}
+
+/// <summary>
+/// Full detail of one tenant registration, including the uploaded payment proof picture.
+/// Read-only: actions stay on the Admin Panel list.
+/// </summary>
+public sealed class RegistrationDetailsDialog : DialogBase
+{
+    private Bitmap? _preview;
+
+    public RegistrationDetailsDialog(TenantRegistrationDetail detail)
+    {
+        ArgumentNullException.ThrowIfNull(detail);
+        Heading = $"Registration: {detail.BusinessName}";
+        Text = Heading;
+        var wrapWidth = LogicalToDeviceUnits(420);
+
+        var business = new FormSection("Business details");
+        business.AddRows(
+        [
+            DetailRow("Business", detail.BusinessName, bold: true),
+            DetailRow("Contact person", detail.ContactName),
+            DetailRow("Email", detail.Email),
+            DetailRow("Phone", detail.Phone),
+            DetailRow("Plan", detail.PlanTier is { } tier
+                ? $"{detail.PlanName} (Tier {tier})"
+                : detail.PlanName),
+            DetailRow("Payment reference", detail.PaymentReference),
+            DetailRow("Status", detail.Status.ToString()),
+            DetailRow("Submitted", detail.SubmittedAtUtc.ToLocalTime().ToString("MMM d, yyyy h:mm tt", CultureInfo.CurrentCulture))
+        ]);
+        AddSection(business);
+
+        var review = new FormSection("Review");
+        var reviewRows = new List<FieldRow>
+        {
+            DetailRow("Reviewed", detail.ReviewedAtUtc is { } reviewedAt
+                ? reviewedAt.ToLocalTime().ToString("MMM d, yyyy h:mm tt", CultureInfo.CurrentCulture)
+                : "Not reviewed yet")
+        };
+        if (!string.IsNullOrWhiteSpace(detail.RejectionReason))
+            reviewRows.Add(DetailRow("Rejection reason", detail.RejectionReason, wrapWidth));
+        if (!string.IsNullOrWhiteSpace(detail.ProvisioningNote))
+            reviewRows.Add(DetailRow("Provisioning note", detail.ProvisioningNote, wrapWidth));
+        reviewRows.Add(DetailRow("Tenant", detail.TenantName
+            ?? detail.TenantId?.ToString() ?? "No tenant yet"));
+        review.AddRows(reviewRows);
+        AddSection(review);
+
+        var proof = new FormSection("Payment proof picture");
+        if (detail.PaymentProofImage is { Length: > 0 } bytes)
+        {
+            var fileName = string.IsNullOrWhiteSpace(detail.PaymentProofFileName)
+                ? "payment-proof"
+                : detail.PaymentProofFileName;
+            var preview = new PictureBox
+            {
+                Dock = DockStyle.Fill,
+                SizeMode = PictureBoxSizeMode.Zoom,
+                BackColor = Theme.SurfaceAlt,
+                Height = LogicalToDeviceUnits(240),
+                TabStop = false
+            };
+            try
+            {
+                using var stream = new MemoryStream(bytes, writable: false);
+                using var image = Image.FromStream(stream);
+                _preview = new Bitmap(image);
+                preview.Image = _preview;
+            }
+            catch (Exception ex) when (ex is ArgumentException or ExternalException)
+            {
+                _preview = null;
+            }
+
+            if (_preview is null)
+            {
+                proof.AddRow(DetailRow("Picture", "The uploaded picture cannot be shown.", wrapWidth));
+            }
+            else
+            {
+                var host = new Panel
+                {
+                    Dock = DockStyle.Fill,
+                    Height = LogicalToDeviceUnits(240),
+                    Padding = new Padding(LogicalToDeviceUnits(Theme.SpaceSm)),
+                    BackColor = Theme.SurfaceAlt
+                };
+                host.Controls.Add(preview);
+                proof.AddRow(new FieldRow(host) { LabelText = "Picture" });
+                proof.AddRow(DetailRow("File", $"{fileName} ({Math.Max(1, bytes.Length / 1024)} KB)"));
+            }
+        }
+        else
+        {
+            proof.AddRow(DetailRow("Picture", "No payment proof picture was uploaded."));
+        }
+        AddSection(proof);
+
+        var close = AddFooterButton("Close", true, DialogResult.OK);
+        AcceptButton = close;
+        CancelButton = close;
+        FitToContent();
+    }
+
+    private static FieldRow DetailRow(string label, string value, int? wrapWidth = null, bool bold = false) =>
+        new(new Label
+        {
+            Text = value,
+            AutoSize = true,
+            MaximumSize = wrapWidth is { } width ? new Size(width, 0) : Size.Empty,
+            Font = bold ? Theme.BodyBold : Theme.Body,
+            ForeColor = Theme.TextPrimary,
+            UseMnemonic = false
+        })
+        { LabelText = label };
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _preview?.Dispose();
+            _preview = null;
+        }
+        base.Dispose(disposing);
+    }
 }

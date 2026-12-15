@@ -26,6 +26,10 @@ public sealed class AdminPanelController(IPlatformAdminService platform) : Contr
         ServiceResultEnvelope<IReadOnlyList<TenantRegistrationListItem>>.From(
             await platform.ListRegistrationsAsync(status));
 
+    [HttpGet("registrations/{id:guid}")]
+    public async Task<ServiceResultEnvelope<TenantRegistrationDetail>> GetRegistrationAsync(Guid id) =>
+        ServiceResultEnvelope<TenantRegistrationDetail>.From(await platform.GetRegistrationAsync(id));
+
     [HttpPost("registrations/{id:guid}/approve")]
     public async Task<ServiceResultEnvelope<ApproveRegistrationResult>> ApproveAsync(
         Guid id, [FromBody] ApproveRegistrationInput input) =>

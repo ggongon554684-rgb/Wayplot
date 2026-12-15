@@ -12,7 +12,6 @@ using WayPlot.domain.Contracts.Staff;
 using WayPlot.domain.Master;
 using WayPlot.domain.Repositories.Admin;
 using WayPlot.domain.Repositories.Staff;
-using WayPlot.domain.Repositories.Admin;
 
 namespace WayPlot.Tests.MainTransaction;
 

@@ -52,6 +52,10 @@ public class TenantRegistration
     public Guid PlanId { get; set; }
     public Plan? Plan { get; set; }
     public string PaymentReference { get; set; } = string.Empty;
+    /// <summary>The uploaded payment receipt picture. Null when none was provided.</summary>
+    public byte[]? PaymentProofImage { get; set; }
+    public string? PaymentProofFileName { get; set; }
+    public string? PaymentProofContentType { get; set; }
     public TenantRegistrationStatus Status { get; set; } = TenantRegistrationStatus.Pending;
     public DateTime SubmittedAtUtc { get; set; } = DateTime.UtcNow;
     public Guid? ReviewedByUserId { get; set; }

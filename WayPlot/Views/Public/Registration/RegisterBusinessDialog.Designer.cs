@@ -16,6 +16,10 @@ namespace WayPlot.Views.Public.Registration
         private ComboBox cboPlan;
         private TextBox txtPaymentReference;
         private Label lblPaymentHint;
+        private PictureBox picPaymentProof;
+        private Label lblPaymentProof;
+        private StyledButton btnUploadPicture;
+        private StyledButton btnRemovePicture;
         private Label lblStatus;
         private StyledButton btnReloadPlans;
         private StyledButton btnSubmit;
@@ -38,6 +42,10 @@ namespace WayPlot.Views.Public.Registration
             cboPlan = new ComboBox();
             txtPaymentReference = new TextBox();
             lblPaymentHint = new Label();
+            picPaymentProof = new PictureBox();
+            lblPaymentProof = new Label();
+            btnUploadPicture = new StyledButton();
+            btnRemovePicture = new StyledButton();
             lblStatus = new Label();
             btnReloadPlans = new StyledButton();
             toolTip = new ToolTip(components);
@@ -72,8 +80,30 @@ namespace WayPlot.Views.Public.Registration
             lblPaymentHint.AutoSize = true;
             lblPaymentHint.Font = Theme.Small;
             lblPaymentHint.ForeColor = Theme.TextMuted;
-            lblPaymentHint.Text = "Enter your payment reference number. Image upload for payment proof is not available yet.";
+            lblPaymentHint.Text = "Enter your payment reference number and upload a clear picture of the payment receipt.";
             lblPaymentHint.UseMnemonic = false;
+
+            picPaymentProof.Name = "picPaymentProof";
+            picPaymentProof.Dock = DockStyle.Fill;
+            picPaymentProof.SizeMode = PictureBoxSizeMode.Zoom;
+            picPaymentProof.BackColor = Theme.SurfaceAlt;
+            picPaymentProof.TabStop = false;
+
+            lblPaymentProof.Name = "lblPaymentProof";
+            lblPaymentProof.AutoSize = true;
+            lblPaymentProof.Font = Theme.Small;
+            lblPaymentProof.ForeColor = Theme.TextMuted;
+            lblPaymentProof.Text = "PNG or JPEG, up to 2 MB.";
+            lblPaymentProof.UseMnemonic = false;
+
+            btnUploadPicture.Name = "btnUploadPicture";
+            btnUploadPicture.Text = "Upload picture...";
+            btnUploadPicture.Kind = ButtonKind.Secondary;
+
+            btnRemovePicture.Name = "btnRemovePicture";
+            btnRemovePicture.Text = "Remove";
+            btnRemovePicture.Kind = ButtonKind.Link;
+            btnRemovePicture.Visible = false;
 
             lblStatus.Name = "lblStatus";
             lblStatus.AutoSize = true;

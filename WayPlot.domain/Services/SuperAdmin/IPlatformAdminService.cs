@@ -52,6 +52,8 @@ public interface IPlatformAdminService
     Task<ServiceResult<IReadOnlyList<TenantRegistrationListItem>>> ListRegistrationsAsync(
         TenantRegistrationStatus? status = null);
 
+    Task<ServiceResult<TenantRegistrationDetail>> GetRegistrationAsync(Guid registrationId);
+
     Task<ServiceResult<ApproveRegistrationResult>> ApproveAsync(
         ApproveRegistrationRequest request, CancellationToken ct = default);
 

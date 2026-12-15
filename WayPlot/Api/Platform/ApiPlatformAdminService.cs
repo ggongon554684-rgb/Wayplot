@@ -31,6 +31,10 @@ public sealed class ApiPlatformAdminService(HttpClient http, AuthClient auth) : 
             HttpMethod.Get,
             status is null ? $"{AdminRoute}/registrations" : $"{AdminRoute}/registrations?status={status}");
 
+    public Task<ServiceResult<TenantRegistrationDetail>> GetRegistrationAsync(Guid registrationId) =>
+        call.SendAsync<TenantRegistrationDetail>(
+            HttpMethod.Get, $"{AdminRoute}/registrations/{registrationId}");
+
     public Task<ServiceResult<ApproveRegistrationResult>> ApproveAsync(
         ApproveRegistrationRequest request, CancellationToken ct = default) =>
         call.SendAsync<ApproveRegistrationResult>(

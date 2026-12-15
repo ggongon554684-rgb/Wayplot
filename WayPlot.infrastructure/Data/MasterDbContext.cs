@@ -66,6 +66,8 @@ public class MasterDbContext(DbContextOptions<MasterDbContext> options)
             e.Property(r => r.Email).HasMaxLength(200).IsRequired();
             e.Property(r => r.Phone).HasMaxLength(30).IsRequired();
             e.Property(r => r.PaymentReference).HasMaxLength(100).IsRequired();
+            e.Property(r => r.PaymentProofFileName).HasMaxLength(200);
+            e.Property(r => r.PaymentProofContentType).HasMaxLength(100);
             e.Property(r => r.RejectionReason).HasMaxLength(500);
             e.Property(r => r.ProvisioningNote).HasMaxLength(500);
             e.HasIndex(r => new { r.Status, r.SubmittedAtUtc });

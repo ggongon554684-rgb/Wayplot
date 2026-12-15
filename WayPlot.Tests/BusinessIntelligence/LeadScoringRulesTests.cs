@@ -10,7 +10,6 @@ using Xunit;
 using WayPlot.domain.Common.Security;
 using WayPlot.domain.Repositories.Admin;
 using WayPlot.domain.Repositories.Staff;
-using WayPlot.domain.Repositories.Admin;
 
 namespace WayPlot.Tests.BusinessIntelligence;
 
@@ -128,7 +127,7 @@ public sealed class LeadScoringRulesTests
         var result = await service.SaveAsync(Request());
 
         Assert.False(result.Ok);
-        Assert.Contains("read-only", result.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(TenantAccessPolicy.BranchManagerScopeMessage, result.Message);
         Assert.Equal(0, uow.Saves);
     }
 

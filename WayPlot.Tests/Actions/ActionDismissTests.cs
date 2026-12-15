@@ -127,7 +127,7 @@ public sealed class ActionDismissTests
         var result = await branchManager.DismissAsync(item.Signature);
 
         Assert.False(result.Ok);
-        Assert.Contains("read-only", result.Message);
+        Assert.Contains(TenantAccessPolicy.BranchManagerScopeMessage, result.Message);
         Assert.Empty(store.Dismissals);
     }
 

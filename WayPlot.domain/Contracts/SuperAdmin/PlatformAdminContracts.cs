@@ -10,7 +10,9 @@ public sealed record TenantRegistrationRequest(
     string Email,
     string Phone,
     Guid PlanId,
-    string PaymentReference);
+    string PaymentReference,
+    byte[]? PaymentProofImage = null,
+    string? PaymentProofFileName = null);
 
 /// <summary>What the business sees after submitting. It never names another registration.</summary>
 public sealed record TenantRegistrationSubmitted(Guid RegistrationId, string Message);
@@ -28,7 +30,31 @@ public sealed record TenantRegistrationListItem(
     TenantRegistrationStatus Status,
     DateTime SubmittedAtUtc,
     string? ProvisioningNote,
-    Guid? TenantId);
+    Guid? TenantId)
+{
+    public bool HasPaymentProof { get; init; }
+}
+
+/// <summary>Full detail of one registration, shown to the Super Admin in a dialog.</summary>
+public sealed record TenantRegistrationDetail(
+    Guid Id,
+    string BusinessName,
+    string ContactName,
+    string Email,
+    string Phone,
+    string PlanName,
+    Tier? PlanTier,
+    string PaymentReference,
+    TenantRegistrationStatus Status,
+    DateTime SubmittedAtUtc,
+    DateTime? ReviewedAtUtc,
+    string? RejectionReason,
+    string? ProvisioningNote,
+    Guid? TenantId,
+    string? TenantName,
+    byte[]? PaymentProofImage,
+    string? PaymentProofFileName,
+    string? PaymentProofContentType);
 
 /// <summary>
 /// The Super Admin confirms the payment and says how many months were paid. The reference must
@@ -97,4 +123,7 @@ public sealed record PlatformOverview(
     decimal MonthlyRecurringRevenue,
     int ExpiringWithin30Days,
     int FailedProvisioning,
-    int NotOnLatestSchemaVersion);
+    int NotOnLatestSchemaVersion)
+{
+    public int LatestSchemaVersion { get; init; }
+}

@@ -105,13 +105,17 @@ public sealed class StaffRolePolicyTests
 
     private static string FindRepoRoot()
     {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null)
+        foreach (var start in new[] { AppContext.BaseDirectory, Environment.GetEnvironmentVariable("WAYPLOT_REPO_ROOT") })
         {
-            if (File.Exists(Path.Combine(directory.FullName, "WayPlot.slnx"))
-                || Directory.Exists(Path.Combine(directory.FullName, ".git")))
-                return directory.FullName;
-            directory = directory.Parent;
+            if (string.IsNullOrWhiteSpace(start)) continue;
+            var directory = new DirectoryInfo(start);
+            while (directory is not null)
+            {
+                if (File.Exists(Path.Combine(directory.FullName, "WayPlot.slnx"))
+                    || Directory.Exists(Path.Combine(directory.FullName, ".git")))
+                    return directory.FullName;
+                directory = directory.Parent;
+            }
         }
         throw new Xunit.Sdk.XunitException(
             $"Could not locate the repository root from {AppContext.BaseDirectory}; do not skip this check.");

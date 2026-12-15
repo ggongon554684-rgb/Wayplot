@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using WayPlot.domain.Common;
 using WayPlot.domain.Services.SuperAdmin;
 using WayPlot.UI;
@@ -23,6 +24,9 @@ public sealed partial class RegisterBusinessDialog : DialogBase
 {
     private readonly RegistrationClient? _client;
     private readonly FieldRow _statusRow;
+    private readonly Panel _proofPreviewHost;
+    private byte[]? _paymentProofBytes;
+    private string? _paymentProofFileName;
     private bool _loadingPlans;
     private bool _submitting;
     private bool _submitted;
@@ -70,12 +74,58 @@ public sealed partial class RegisterBusinessDialog : DialogBase
         planHost.Controls.Add(cboPlan, 0, 0);
         planHost.Controls.Add(btnReloadPlans, 1, 0);
 
+        _proofPreviewHost = new Panel
+        {
+            Dock = DockStyle.Fill,
+            Height = LogicalToDeviceUnits(140),
+            Padding = new Padding(LogicalToDeviceUnits(Theme.SpaceSm)),
+            BackColor = Theme.SurfaceAlt,
+            Visible = false,
+            Margin = new Padding(0, 0, LogicalToDeviceUnits(Theme.SpaceMd), 0)
+        };
+        _proofPreviewHost.Controls.Add(picPaymentProof);
+
+        var proofButtons = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            FlowDirection = FlowDirection.TopDown,
+            WrapContents = false,
+            BackColor = Theme.Surface,
+            Margin = Padding.Empty
+        };
+        btnUploadPicture.Margin = Padding.Empty;
+        btnRemovePicture.Margin = new Padding(0, LogicalToDeviceUnits(Theme.SpaceSm), 0, 0);
+        proofButtons.Controls.Add(btnUploadPicture);
+        proofButtons.Controls.Add(btnRemovePicture);
+
+        var proofHost = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            ColumnCount = 2,
+            RowCount = 2,
+            BackColor = Theme.Surface,
+            Margin = Padding.Empty
+        };
+        proofHost.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        proofHost.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        proofHost.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        proofHost.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        proofHost.Controls.Add(_proofPreviewHost, 0, 0);
+        proofHost.Controls.Add(proofButtons, 1, 0);
+        proofHost.Controls.Add(lblPaymentProof, 0, 1);
+        proofHost.SetColumnSpan(lblPaymentProof, 2);
+        lblPaymentProof.Margin = new Padding(0, LogicalToDeviceUnits(Theme.SpaceSm), 0, 0);
+
         _statusRow = new FieldRow(lblStatus) { LabelText = "Status" };
         var planSection = new FormSection("Subscription and payment");
         planSection.AddRows([
             new FieldRow(planHost) { LabelText = "Plan", Required = true },
             new FieldRow(txtPaymentReference) { LabelText = "Payment reference", Required = true },
             new FieldRow(lblPaymentHint) { LabelText = "Payment proof" },
+            new FieldRow(proofHost) { LabelText = "Picture" },
             _statusRow
         ]);
         AddSection(planSection);
@@ -89,6 +139,8 @@ public sealed partial class RegisterBusinessDialog : DialogBase
             AsyncUiEvent.Run(this, LoadPlansAsync, "Could not load available plans.");
         btnSubmit.Click += (_, _) =>
             AsyncUiEvent.Run(this, SubmitAsync, "Could not submit your registration. Try again.");
+        btnUploadPicture.Click += (_, _) => ChoosePaymentProof();
+        btnRemovePicture.Click += (_, _) => ClearPaymentProof();
 
         txtBusinessName.TextChanged += (_, _) => UpdateAvailability();
         txtContactName.TextChanged += (_, _) => UpdateAvailability();
@@ -198,7 +250,9 @@ public sealed partial class RegisterBusinessDialog : DialogBase
             txtEmail.Text.Trim(),
             txtPhone.Text.Trim(),
             selected.Plan.Id,
-            txtPaymentReference.Text.Trim());
+            txtPaymentReference.Text.Trim(),
+            _paymentProofBytes,
+            _paymentProofFileName);
 
         var localCheck = ValidateLocally(request);
         if (!localCheck.Ok)
@@ -257,7 +311,83 @@ public sealed partial class RegisterBusinessDialog : DialogBase
             return RuleResult.Fail("Enter a valid phone number.");
         if (string.IsNullOrWhiteSpace(request.PaymentReference))
             return RuleResult.Fail("Enter the payment reference.");
-        return RuleResult.Success();
+        return RegistrationRules.ValidatePaymentProof(request.PaymentProofImage);
+    }
+
+    /// <summary>Reads the chosen receipt picture, checks it and shows a preview.</summary>
+    private void ChoosePaymentProof()
+    {
+        using var picker = new OpenFileDialog
+        {
+            Title = "Choose payment proof picture",
+            Filter = "Images (*.png;*.jpg;*.jpeg)|*.png;*.jpg;*.jpeg",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+        if (picker.ShowDialog(this) != DialogResult.OK) return;
+
+        byte[] bytes;
+        try
+        {
+            bytes = File.ReadAllBytes(picker.FileName);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _statusRow.SetError("Could not read that picture. Choose another file.");
+            return;
+        }
+
+        SetPaymentProof(bytes, Path.GetFileName(picker.FileName));
+    }
+
+    /// <summary>Applies a receipt picture to the form. Used by the picker and by headless tests.</summary>
+    public bool SetPaymentProof(byte[] bytes, string? fileName)
+    {
+        var validation = RegistrationRules.ValidatePaymentProof(bytes);
+        if (!validation.Ok)
+        {
+            _statusRow.SetError(validation.Message);
+            return false;
+        }
+
+        try
+        {
+            using var stream = new MemoryStream(bytes, writable: false);
+            using var image = Image.FromStream(stream);
+            var preview = new Bitmap(image);
+            picPaymentProof.Image?.Dispose();
+            picPaymentProof.Image = preview;
+        }
+        catch (Exception ex) when (ex is ArgumentException or ExternalException)
+        {
+            _statusRow.SetError("That file is not a valid picture.");
+            return false;
+        }
+
+        _paymentProofBytes = bytes;
+        _paymentProofFileName = string.IsNullOrWhiteSpace(fileName) ? "payment-proof" : fileName.Trim();
+        _statusRow.ClearError();
+        lblPaymentProof.ForeColor = Theme.TextPrimary;
+        lblPaymentProof.Text = $"{_paymentProofFileName} ({Math.Max(1, bytes.Length / 1024)} KB)";
+        _proofPreviewHost.Visible = true;
+        btnRemovePicture.Visible = !_submitted;
+        FitToContent();
+        UpdateAvailability();
+        return true;
+    }
+
+    private void ClearPaymentProof()
+    {
+        _paymentProofBytes = null;
+        _paymentProofFileName = null;
+        picPaymentProof.Image?.Dispose();
+        picPaymentProof.Image = null;
+        _proofPreviewHost.Visible = false;
+        btnRemovePicture.Visible = false;
+        lblPaymentProof.ForeColor = Theme.TextMuted;
+        lblPaymentProof.Text = "PNG or JPEG, up to 2 MB.";
+        FitToContent();
+        UpdateAvailability();
     }
 
     private void SetInputsReadOnly(bool readOnly)
@@ -269,6 +399,8 @@ public sealed partial class RegisterBusinessDialog : DialogBase
         txtPaymentReference.ReadOnly = readOnly;
         cboPlan.Enabled = !readOnly;
         btnReloadPlans.Visible = false;
+        btnUploadPicture.Enabled = !readOnly;
+        btnRemovePicture.Visible = !readOnly && _paymentProofBytes is not null;
     }
 
     private void UpdateAvailability()

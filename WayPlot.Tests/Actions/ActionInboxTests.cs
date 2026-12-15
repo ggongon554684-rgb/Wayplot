@@ -253,9 +253,9 @@ public sealed class ActionInboxTests
     [Fact]
     public void The_reminder_queries_are_uncapped_and_never_the_paged_browse_list()
     {
-        var repository = SourceFile("WayPlot.infrastructure", "Repositories", "MainTransaction", "LeadRepository.cs")
+        var repository = SourceFile("WayPlot.infrastructure", "Repositories", "Staff", "LeadRepository.cs")
             + Environment.NewLine
-            + SourceFile("WayPlot.infrastructure", "Repositories", "DealsPayments", "DealRepository.cs");
+            + SourceFile("WayPlot.infrastructure", "Repositories", "Staff", "DealRepository.cs");
         var reminderQueries = MethodBlocks(repository, "ListForRemindersAsync");
         Assert.Equal(2, reminderQueries.Count);
         foreach (var query in reminderQueries)
@@ -264,7 +264,7 @@ public sealed class ActionInboxTests
             Assert.DoesNotContain("Take(", query);
         }
 
-        var service = SourceFile("WayPlot.domain", "Services", "Actions", "ActionInboxService.cs");
+        var service = SourceFile("WayPlot.domain", "Services", "Staff", "ActionInboxService.cs");
         Assert.Equal(2, CountOf(service, ".ListForRemindersAsync("));
         Assert.DoesNotContain(".Leads.ListAsync(", service);
         Assert.DoesNotContain(".Deals.ListAsync(", service);
@@ -273,14 +273,23 @@ public sealed class ActionInboxTests
     /// <summary>Reads a source file by walking up from the test output folder to the repository root.</summary>
     private static string SourceFile(params string[] parts)
     {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !Directory.Exists(Path.Combine(directory.FullName, "WayPlot.infrastructure")))
-            directory = directory.Parent;
+        var directory = FindRepositoryRoot(AppContext.BaseDirectory)
+            ?? FindRepositoryRoot(Environment.CurrentDirectory)
+            ?? FindRepositoryRoot(Environment.GetEnvironmentVariable("WAYPLOT_REPO_ROOT"));
 
         Assert.False(directory is null, "Could not find the repository root above the test output folder.");
         var path = Path.Combine(new[] { directory!.FullName }.Concat(parts).ToArray());
         Assert.True(File.Exists(path), $"Expected source file at {path}.");
         return File.ReadAllText(path);
+    }
+
+    private static DirectoryInfo? FindRepositoryRoot(string? start)
+    {
+        if (string.IsNullOrWhiteSpace(start)) return null;
+        var directory = new DirectoryInfo(start);
+        while (directory is not null && !Directory.Exists(Path.Combine(directory.FullName, "WayPlot.infrastructure")))
+            directory = directory.Parent;
+        return directory;
     }
 
     /// <summary>

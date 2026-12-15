@@ -47,6 +47,8 @@ public sealed class PlatformAdminService(
         if (await uow.Registrations.HasPendingAsync(email))
             return ServiceResult<TenantRegistrationSubmitted>.Fail(RegistrationRules.DuplicateMessage);
 
+        var proof = request.PaymentProofImage is { Length: > 0 } ? request.PaymentProofImage : null;
+        var proofContentType = RegistrationRules.DetectPaymentProofContentType(proof);
         var registration = new TenantRegistration
         {
             BusinessName = request.BusinessName.Trim(),
@@ -55,6 +57,11 @@ public sealed class PlatformAdminService(
             Phone = request.Phone.Trim(),
             PlanId = plan!.Id,
             PaymentReference = request.PaymentReference.Trim(),
+            PaymentProofImage = proof,
+            PaymentProofContentType = proofContentType,
+            PaymentProofFileName = proof is null
+                ? null
+                : RegistrationRules.NormalizePaymentProofFileName(request.PaymentProofFileName, proofContentType),
             Status = TenantRegistrationStatus.Pending,
             SubmittedAtUtc = clock.UtcNow
         };
@@ -110,10 +117,47 @@ public sealed class PlatformAdminService(
                     registration.Status,
                     registration.SubmittedAtUtc,
                     registration.ProvisioningNote,
-                    registration.TenantId);
+                    registration.TenantId)
+                {
+                    HasPaymentProof = registration.PaymentProofImage is { Length: > 0 }
+                };
             })
             .ToList();
         return ServiceResult<IReadOnlyList<TenantRegistrationListItem>>.Success(items);
+    }
+
+    public async Task<ServiceResult<TenantRegistrationDetail>> GetRegistrationAsync(Guid registrationId)
+    {
+        var permission = RequireSuperAdmin();
+        if (!permission.Ok)
+            return ServiceResult<TenantRegistrationDetail>.Fail(permission.Message);
+
+        await using var uow = uowFactory.Create();
+        var registration = await uow.Registrations.GetAsync(registrationId);
+        if (registration is null)
+            return ServiceResult<TenantRegistrationDetail>.Fail("That registration was not found.");
+        var plan = await uow.Plans.GetAsync(registration.PlanId);
+        var tenant = registration.TenantId is { } tenantId ? await uow.Tenants.GetAsync(tenantId) : null;
+        var detail = new TenantRegistrationDetail(
+            registration.Id,
+            registration.BusinessName,
+            registration.ContactName,
+            registration.Email,
+            registration.Phone,
+            plan?.Name ?? "Plan removed",
+            plan?.Tier,
+            registration.PaymentReference,
+            registration.Status,
+            registration.SubmittedAtUtc,
+            registration.ReviewedAtUtc,
+            registration.RejectionReason,
+            registration.ProvisioningNote,
+            registration.TenantId,
+            tenant?.Name,
+            registration.PaymentProofImage,
+            registration.PaymentProofFileName,
+            registration.PaymentProofContentType);
+        return ServiceResult<TenantRegistrationDetail>.Success(detail);
     }
 
     public async Task<ServiceResult<ApproveRegistrationResult>> ApproveAsync(
@@ -654,7 +698,10 @@ public sealed class PlatformAdminService(
             MonthlyRecurringRevenue: PlatformOverviewRules.MonthlyRecurringRevenue(subscriptions, plans, now),
             ExpiringWithin30Days: PlatformOverviewRules.ExpiringSoon(subscriptions, now),
             FailedProvisioning: tenants.Count(tenant => tenant.Status == TenantStatus.Failed),
-            NotOnLatestSchemaVersion: tenants.Count(tenant => tenant.SchemaVersion < latestSchema));
+            NotOnLatestSchemaVersion: tenants.Count(tenant => tenant.SchemaVersion < latestSchema))
+        {
+            LatestSchemaVersion = latestSchema
+        };
 
         return ServiceResult<PlatformOverview>.Success(overview);
     }
