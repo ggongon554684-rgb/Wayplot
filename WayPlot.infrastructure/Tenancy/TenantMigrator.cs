@@ -192,24 +192,6 @@ public sealed class TenantMigrator(
         var staffProvisioned = await TenantStaffProvisioner.ProvisionAsync(master, db, tenant.Id, ct);
         log.LogInformation("Tenant {Tenant}: {Count} staff provisioned", tenant.Name, staffProvisioned);
 
-        progress.Step = "ensure branches";
-        // Tier C branches are created in the same pass as the schema, also when the caller is the
-        // approval (activateOnSuccess = false): the approval makes the tenant Active straight after
-        // this call, so waiting for the next startup migration would leave a new Tier C business
-        // with an empty Branches screen. Provisioning is idempotent, so a retry or the next startup
-        // migration only tops the branches up.
-        if (tier == Tier.C)
-        {
-            var branches = await TenantBranchProvisioner.EnsureTierCAsync(db, ct);
-            log.LogInformation(
-                "Tenant {Tenant}: branches ensured ({BranchCount}), assignments set ({AssignmentCount})",
-                tenant.Name, branches.BranchesEnsured, branches.AssignmentsSet);
-        }
-        else
-        {
-            log.LogInformation("Tenant {Tenant}: branches ensured (skipped)", tenant.Name);
-        }
-
         if (pending.Length > 0)
         {
             progress.Step = "migrate remaining pending migrations";
@@ -228,6 +210,26 @@ public sealed class TenantMigrator(
         if (discovered.Length > appliedAfter)
             throw new InvalidOperationException(
                 $"Tenant reports {appliedAfter} applied migrations but {discovered.Length} were discovered.");
+
+        progress.Step = "ensure branches";
+        // Tier C branch provisioning assigns legacy rows across tables, including columns from
+        // migrations after the staff boundary. Run it after the full schema is applied. It still
+        // runs in the same pass, also when the caller is the approval (activateOnSuccess = false):
+        // the approval makes the tenant Active straight after this call, so waiting for the next
+        // startup migration would leave a new Tier C business with an empty Branches screen.
+        // Provisioning is idempotent, so a retry or the next startup migration only tops the
+        // branches up.
+        if (tier == Tier.C)
+        {
+            var branches = await TenantBranchProvisioner.EnsureTierCAsync(db, ct);
+            log.LogInformation(
+                "Tenant {Tenant}: branches ensured ({BranchCount}), assignments set ({AssignmentCount})",
+                tenant.Name, branches.BranchesEnsured, branches.AssignmentsSet);
+        }
+        else
+        {
+            log.LogInformation("Tenant {Tenant}: branches ensured (skipped)", tenant.Name);
+        }
 
         if (pending.Length > 0)
         {
